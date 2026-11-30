@@ -43,6 +43,8 @@ jobs:
         run: XDG_DATA_HOME=$(mktemp -d) timeout 300 godot --headless --path . --script tools/mission_flow_check.gd 2>&1 | tee flow.log; grep -q "^ALL OK" flow.log && ! grep -q "SCRIPT ERROR" flow.log
       - name: QoL check (pause, back button, saves)
         run: XDG_DATA_HOME=$(mktemp -d) timeout 300 godot --headless --path . --script tools/qol_check.gd 2>&1 | tee qol.log; grep -q "^QOL PASS" qol.log && ! grep -q "SCRIPT ERROR" qol.log
+      - name: Card touch check (brief Go on iPhone web, touch, thumb down, rotation, repeated taps)
+        run: XDG_DATA_HOME=$(mktemp -d) timeout 300 godot --headless --path . --script tools/card_touch_check.gd 2>&1 | tee card.log; grep -q "^CARD TOUCH PASS" card.log && ! grep -q "SCRIPT ERROR" card.log
       - name: Texture policy (lossy imports keep the APK small)
         run: python3 tools/texture_policy.py --check
       - name: Sound check (each event plays its clip)
@@ -90,6 +92,13 @@ jobs:
           echo "pack: $PCK bytes"
           test "$PCK" -lt 50000000
           ls -la build/web
+      - name: Keep the web build as a download (PRs; nothing is published)
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-${{ github.sha }}
+          path: build/web
+          retention-days: 7
       - name: Publish web build to GitHub Pages (main only)
         if: github.ref == 'refs/heads/main'
         run: |

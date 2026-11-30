@@ -98,6 +98,10 @@ var goal_btn: Button
 var hud_layer: CanvasLayer
 var brief_panel: PanelContainer   # 8.5 pass: what the mission wants, before turn 1 and on "Goal"
 var regime_panel: PanelContainer  # 8.5 pass: what the regime just did, one line per event
+var card_closed_ms := -100000  # when a card last closed: the taps right after it don't reach the map
+var card_closed_frame := -100
+const CARD_TAP_GUARD_MS := 450  # a second tap on Go (slow phone, double tap) mustn't move or deselect anyone
+const CARD_TAP_GUARD_FRAMES := 3  # ...also counted in frames: on a slow frame the queued taps land after 450 ms
 var tip_label: Label              # 8.5 pass: one-time tips (?, Wavering, ALARM, nerve)
 
 
@@ -1483,6 +1487,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if (brief_panel != null and brief_panel.visible) or (regime_panel != null and regime_panel.visible):
 		_close_card()   # a tap on the map closes the card; it doesn't also move someone
 		return
+	if Time.get_ticks_msec() - card_closed_ms < CARD_TAP_GUARD_MS or Engine.get_process_frames() - card_closed_frame <= CARD_TAP_GUARD_FRAMES:
+		return  # the rest of a double tap on Go lands here: don't move or deselect anyone (iPhone web, Nov 30)
 	_coach_done_soft()
 	var o := cam.project_ray_origin(at)
 	var d := cam.project_ray_normal(at)
@@ -2459,18 +2465,48 @@ func _show_card(title: String, body: String, buttons: Array, wide := 640) -> Pan
 	row.add_theme_constant_override("separation", 12)
 	row.alignment = BoxContainer.ALIGNMENT_END
 	v.add_child(row)
+	# Each card acts once, however the tap arrives (click, touch, or both for one tap).
+	var fired := [false]
+	var once := func(cb: Callable) -> void:
+		if fired[0]:
+			return
+		fired[0] = true
+		cb.call()
 	for bt in buttons:
-		var btn := _hud_button(bt[0], bt[1])
+		var act: Callable = once.bind(bt[1])
+		var btn := _hud_button(bt[0], act)
 		btn.custom_minimum_size = Vector2(200, 64)
+		btn.gui_input.connect(_card_touch.bind(btn, act))
 		row.add_child(btn)
+	# One-button cards (brief, regime turn): a tap anywhere on the card does what the button does.
+	if buttons.size() == 1:
+		p.gui_input.connect(_card_touch.bind(p, once.bind(buttons[0][1]), true))
 	brief_panel = p
 	return p
+
+
+## Touch path for card taps (iPhone Safari, Nov 30, 2026: build 62's brief "Go" did nothing).
+## Godot turns only one finger at a time into a mouse click. With a thumb resting on the glass
+## (holding the phone sideways) that finger owns the click, so a second finger's tap reaches the
+## Button only as a screen touch and Button.pressed never fires. Act on the touch release itself.
+## `whole`: the card body, which acts on any tap that lands and lifts on it (touch or mouse).
+func _card_touch(ev: InputEvent, ctl: Control, act: Callable, whole := false) -> void:
+	var up := false
+	if ev is InputEventScreenTouch and not ev.pressed and not ev.canceled:
+		up = whole or Rect2(Vector2.ZERO, ctl.size).grow(8).has_point(ev.position)
+	elif whole and ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		up = true
+	if up:
+		ctl.accept_event()
+		act.call()
 
 
 func _close_card() -> void:
 	for p in [brief_panel, regime_panel]:
 		if p != null and is_instance_valid(p):
 			p.queue_free()
+			card_closed_ms = Time.get_ticks_msec()
+			card_closed_frame = Engine.get_process_frames()
 	brief_panel = null
 	regime_panel = null
 

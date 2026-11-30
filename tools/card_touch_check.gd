@@ -1,0 +1,224 @@
+extends SceneTree
+## Card touch check (Nov 30, 2026): the Signal Box brief's "Go" did nothing on an iPhone in Safari
+## (build 62). Godot turns only one finger at a time into a mouse click; a second finger reaches a
+## Button only as a screen touch, so Button.pressed never fired. Cards now act on the touch itself.
+## Taps go in through Input.parse_input_event, like the web build's touch events.
+## Checks: a normal tap dismisses, a tap with a thumb resting on the glass dismisses, it still works
+## after the window turns portrait and back, and repeated taps act once.
+## godot --headless --path . --script tools/card_touch_check.gd -> CARD TOUCH PASS
+
+var ok := true
+var t  # the tactical scene
+
+
+func _init() -> void:
+	_run.call_deferred()
+
+
+func _frames(n: int) -> void:
+	for i in range(n):
+		await process_frame
+
+
+func expect(cond: bool, msg: String) -> void:
+	print(("ok   " if cond else "FAIL ") + msg)
+	ok = ok and cond
+
+
+## Viewport point (the 1280x720 game) -> window point, where real touches arrive.
+func _to_window(p: Vector2) -> Vector2:
+	return root.get_final_transform() * p
+
+
+func _touch(idx: int, at_viewport: Vector2, down: bool) -> void:
+	var ev := InputEventScreenTouch.new()
+	ev.index = idx
+	ev.position = _to_window(at_viewport)
+	ev.pressed = down
+	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+
+
+func _tap(idx: int, at_viewport: Vector2) -> void:
+	_touch(idx, at_viewport, true)
+	_touch(idx, at_viewport, false)
+
+
+func _card_open() -> bool:
+	return t.brief_panel != null and is_instance_valid(t.brief_panel) and not t.brief_panel.is_queued_for_deletion()
+
+
+func _go_center() -> Vector2:
+	var b: Button = t.brief_panel.find_children("*", "Button", true, false)[0]
+	return b.get_global_rect().get_center()
+
+
+func _body_point() -> Vector2:
+	var r: Rect2 = t.brief_panel.get_global_rect()
+	return r.position + Vector2(40, 60)
+
+
+## A viewport point over an empty in-bounds tile, clear of the HUD, or (-1, -1).
+func _empty_map_point() -> Vector2:
+	for y in range(20):
+		for x in range(20):
+			var p := Vector2i(x, y)
+			if not t.Battle.in_bounds(p) or t.battle.unit_at(p) != null:
+				continue
+			var sp: Vector2 = t.cam.unproject_position(t.to_world(p))
+			if sp.x > 300 and sp.x < 900 and sp.y > 160 and sp.y < 520 and t.to_tile(_ground_hit(sp)) == p:
+				return sp
+	return Vector2(-1, -1)
+
+
+func _ground_hit(sp: Vector2) -> Vector3:
+	var o: Vector3 = t.cam.project_ray_origin(sp)
+	var d: Vector3 = t.cam.project_ray_normal(sp)
+	return o + d * ((0.3 - o.y) / d.y)
+
+
+func _run() -> void:
+	Engine.set_meta("mission", {"params": {"guards": 5, "legitimacy": 1, "seed": 4, "squad": [
+		{"name": "You", "op": 0, "is_you": true}, {"name": "Mara", "op": 1, "is_you": false},
+		{"name": "Kesh", "op": 2, "is_you": false}, {"name": "Teodor", "op": 3, "is_you": false}]}})
+	change_scene_to_file("res://scenes/tactical.tscn")
+	await _frames(8)
+	t = current_scene
+	expect(_card_open(), "a fresh Signal Box fight opens on the brief")
+
+	# 1. Normal touch: one finger taps Go.
+	_tap(0, _go_center())
+	await _frames(3)
+	expect(not _card_open(), "one finger tapping Go dismisses the brief")
+
+	# 2. Landscape grip: a thumb rests on the top bar (it owns the touch->mouse click), then another
+	#    finger taps Go. Build 62 ignored this tap.
+	t._show_brief()
+	await _frames(3)
+	_touch(3, Vector2(300, 20), true)
+	await _frames(2)
+	_tap(4, _go_center())
+	await _frames(3)
+	expect(not _card_open(), "Go works with a thumb resting on the screen")
+	_touch(3, Vector2(300, 20), false)
+	await _frames(2)
+
+	# 3. A tap on the card body (missed the small Go) dismisses too; the map underneath doesn't move.
+	t._show_brief()
+	await _frames(3)
+	var sel = t.selected
+	_tap(0, _body_point())
+	await _frames(3)
+	expect(not _card_open() and t.selected == sel, "a tap on the brief's text dismisses it, nothing else")
+
+	# 4. Orientation: the window turns portrait and back while the brief is up, then Go.
+	var land: Vector2i = root.size
+	t._show_brief()
+	await _frames(3)
+	root.size = Vector2i(414, 896)
+	await _frames(4)
+	root.size = Vector2i(896, 414)
+	await _frames(4)
+	expect(_card_open(), "the brief survives turning the phone")
+	_tap(0, _go_center())
+	await _frames(3)
+	expect(not _card_open(), "Go dismisses after portrait -> landscape")
+	t._show_brief()
+	await _frames(3)
+	root.size = Vector2i(414, 896)
+	await _frames(4)
+	_tap(0, _go_center())
+	await _frames(3)
+	expect(not _card_open(), "Go dismisses in portrait too")
+	root.size = land
+	await _frames(4)
+
+	# 5. Repeated taps act once (touch + its emulated click, a double tap, a third tap after close).
+	var count := [0]
+	t._show_card("TEST", "body", [["Go", func(): count[0] += 1; t._close_card()]])
+	await _frames(3)
+	var at := _go_center()
+	_tap(0, at)
+	_tap(0, at)
+	await _frames(2)
+	_tap(0, at)
+	await _frames(3)
+	expect(count[0] == 1 and not _card_open(), "three quick taps on Go act once (got %d)" % count[0])
+	# The extra taps land on the map once the card is gone: they mustn't move or deselect anyone.
+	# Probe: a guard's threat view is up; any tap that reaches the map dismisses it (first tap away).
+	# (Wait out any move the taps above started: the map ignores taps while someone walks.)
+	await create_timer(1.0).timeout
+	while t.busy:
+		await process_frame
+	var guard = t.battle.alive_units("regime")[0]
+	t._show_brief()
+	await _frames(3)
+	var spot := _empty_map_point()
+	expect(spot.x >= 0, "found an empty map tile on screen for the probe")
+	var before = t.selected
+	var before_state := var_to_str(t.battle.to_dict())
+	t.aimed = guard
+	_tap(0, _go_center())
+	await _frames(1)
+	_tap(0, spot)   # the second tap of a double tap, right after Go closed the card
+	await _frames(3)
+	expect(not _card_open() and t.selected == before and t.aimed == guard and var_to_str(t.battle.to_dict()) == before_state,
+		"a tap right after Go closes the brief doesn't reach the map")
+	# Slow phone: the queued second tap arrives after a long frame (WebKit's software renderer runs
+	# ~600 ms a frame). Still the rest of the same double tap: ignored.
+	t._show_brief()
+	await _frames(3)
+	_tap(0, _go_center())
+	OS.delay_msec(600)
+	_tap(0, spot)
+	await _frames(2)
+	expect(t.aimed == guard, "a double tap's second half after a 600 ms frame still doesn't reach the map")
+	await create_timer(0.6).timeout
+	await _frames(5)
+	_tap(0, spot)
+	await _frames(3)
+	expect(t.aimed == null, "a tap on the map a moment later works as usual")
+	await create_timer(0.6).timeout
+	# ...with a thumb down as well.
+	count[0] = 0
+	t._show_card("TEST", "body", [["Go", func(): count[0] += 1; t._close_card()]])
+	await _frames(3)
+	_touch(3, Vector2(300, 20), true)
+	at = _go_center()
+	_tap(4, at)
+	_tap(5, at)
+	await _frames(3)
+	expect(count[0] == 1, "repeated taps with a thumb down act once (got %d)" % count[0])
+	_touch(3, Vector2(300, 20), false)
+	await _frames(2)
+
+	# 6. Two-button cards only act on the button tapped: a tap on the body does nothing.
+	var stay := [0]
+	var go := [0]
+	t._show_card("TWO", "body", [["Stay", func(): stay[0] += 1; t._close_card()], ["Leave anyway", func(): go[0] += 1; t._close_card()]])
+	await _frames(3)
+	_tap(0, _body_point())
+	await _frames(3)
+	expect(stay[0] == 0 and go[0] == 0 and _card_open(), "a two-button card ignores taps on its text")
+	var bs: Array = t.brief_panel.find_children("*", "Button", true, false)
+	_tap(0, bs[0].get_global_rect().get_center())
+	await _frames(3)
+	expect(stay[0] == 1 and go[0] == 0 and not _card_open(), "a two-button card does only the tapped button")
+
+	# 7. Mouse (desktop web) still works.
+	t._show_brief()
+	await _frames(3)
+	var c := _go_center()
+	for down in [true, false]:
+		var mb := InputEventMouseButton.new()
+		mb.button_index = MOUSE_BUTTON_LEFT
+		mb.pressed = down
+		mb.position = _to_window(c)
+		mb.global_position = mb.position
+		Input.parse_input_event(mb)
+		Input.flush_buffered_events()
+	await _frames(3)
+	expect(not _card_open(), "a mouse click on Go dismisses the brief")
+
+	print("CARD TOUCH PASS" if ok else "CARD TOUCH FAIL")
+	quit(0 if ok else 1)
