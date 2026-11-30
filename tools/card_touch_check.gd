@@ -164,7 +164,17 @@ func _run() -> void:
 	await _frames(3)
 	expect(not _card_open() and t.selected == before and t.aimed == guard and var_to_str(t.battle.to_dict()) == before_state,
 		"a tap right after Go closes the brief doesn't reach the map")
+	# Slow phone: the queued second tap arrives after a long frame (WebKit's software renderer runs
+	# ~600 ms a frame). Still the rest of the same double tap: ignored.
+	t._show_brief()
+	await _frames(3)
+	_tap(0, _go_center())
+	OS.delay_msec(600)
+	_tap(0, spot)
+	await _frames(2)
+	expect(t.aimed == guard, "a double tap's second half after a 600 ms frame still doesn't reach the map")
 	await create_timer(0.6).timeout
+	await _frames(5)
 	_tap(0, spot)
 	await _frames(3)
 	expect(t.aimed == null, "a tap on the map a moment later works as usual")

@@ -99,7 +99,9 @@ var hud_layer: CanvasLayer
 var brief_panel: PanelContainer   # 8.5 pass: what the mission wants, before turn 1 and on "Goal"
 var regime_panel: PanelContainer  # 8.5 pass: what the regime just did, one line per event
 var card_closed_ms := -100000  # when a card last closed: the taps right after it don't reach the map
+var card_closed_frame := -100
 const CARD_TAP_GUARD_MS := 450  # a second tap on Go (slow phone, double tap) mustn't move or deselect anyone
+const CARD_TAP_GUARD_FRAMES := 3  # ...also counted in frames: on a slow frame the queued taps land after 450 ms
 var tip_label: Label              # 8.5 pass: one-time tips (?, Wavering, ALARM, nerve)
 
 
@@ -1485,7 +1487,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if (brief_panel != null and brief_panel.visible) or (regime_panel != null and regime_panel.visible):
 		_close_card()   # a tap on the map closes the card; it doesn't also move someone
 		return
-	if Time.get_ticks_msec() - card_closed_ms < CARD_TAP_GUARD_MS:
+	if Time.get_ticks_msec() - card_closed_ms < CARD_TAP_GUARD_MS or Engine.get_process_frames() - card_closed_frame <= CARD_TAP_GUARD_FRAMES:
 		return  # the rest of a double tap on Go lands here: don't move or deselect anyone (iPhone web, Nov 30)
 	_coach_done_soft()
 	var o := cam.project_ray_origin(at)
@@ -2504,6 +2506,7 @@ func _close_card() -> void:
 		if p != null and is_instance_valid(p):
 			p.queue_free()
 			card_closed_ms = Time.get_ticks_msec()
+			card_closed_frame = Engine.get_process_frames()
 	brief_panel = null
 	regime_panel = null
 
