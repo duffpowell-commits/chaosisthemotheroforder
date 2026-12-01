@@ -136,6 +136,9 @@ func _run() -> void:
 	if t.coach != null and is_instance_valid(t.coach) and t.coach.visible:
 		var cr: Rect2 = t.coach.get_global_rect()
 		expect(not marks.any(func(m): return cr.intersects(m)), "the 'Tap a blue tile' pill sits clear of the goal markers")
+		expect(cr.position.y >= t.TOP_H, "the pill stays below the top bar")
+		var under := tags.filter(func(r): return r.intersects(cr)).size()
+		expect(under == 0, "no tag sits under the 'Tap a blue tile' pill (%d did)" % under)
 
 	# 2. Landscape grip: a thumb rests on the top bar (it owns the touch->mouse click), then another
 	#    finger taps Go. Build 62 ignored this tap.

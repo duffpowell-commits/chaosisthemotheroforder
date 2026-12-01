@@ -1157,7 +1157,20 @@ func _marker_layout(font: Font, at: Vector2, t: String) -> Array:
 
 
 ## The goal markers' boxes this frame (UPLOAD HERE, EXIT), for layout. Empty outside the mission.
+var _marker_cache: Array[Rect2] = []
+var _marker_cache_frame := -1
+
+
 func goal_marker_rects() -> Array[Rect2]:
+	# Tags and the coach pill both ask every frame: project the markers once per frame.
+	var f := Engine.get_process_frames()
+	if f != _marker_cache_frame:
+		_marker_cache = _goal_marker_rects_now()
+		_marker_cache_frame = f
+	return _marker_cache
+
+
+func _goal_marker_rects_now() -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	if battle == null or not battle.mission:
 		return out
@@ -1274,6 +1287,8 @@ func _draw_tags() -> void:
 	# (Blitzo, build 76: "EXIT (after the upload)" was covered by Mara's tag).
 	var markers := goal_marker_rects()
 	var placed: Array[Rect2] = markers.duplicate()
+	if coach != null and is_instance_valid(coach) and coach.visible:
+		placed.append(coach.get_global_rect())   # the pill draws over tags; keep them out from under it
 	var h := TAG_SIZE + 4.0
 	for e in entries:
 		var u = e[0]
@@ -2534,7 +2549,7 @@ func _keep_coach_clear() -> void:
 		if r.grow(4).intersects(m):
 			home_y = minf(home_y, m.position.y - coach.size.y - 8)
 			r.position.y = home_y
-	coach.global_position.y = home_y
+	coach.global_position.y = maxf(home_y, TOP_H + 8.0)   # never onto the top bar (Blitzo, build 78)
 
 
 ## The first move teaches it: the hint goes, for good.
