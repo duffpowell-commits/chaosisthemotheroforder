@@ -167,6 +167,15 @@ Commands, standing rules and guards (push guard, fresh-eyes, rule lock): AGENTS.
   (`/userfs/godot/app_userdata/<name>`) and desktop, so renaming it hides every save (a custom user dir moves web saves too).
   Package id, signing, repo, URLs unchanged. Test `test_brand_title_keeps_save_identity`. Renders `docs/renders/brand/`.
 
+- **Dec 1: presentation candidate** (branch `ccr-be0ead2c-x9sbxv-candidate`, draft PR; NOT merged, waits for Duff's
+  creative OK + phone acceptance). Combines #41 (card touch fix), #42 (voice guide), #43 (chapter 1 proposal, web
+  check), #44 (title). Adds: fight **Pause** button + Esc/P + pause-and-save on a hidden web tab (`_watch_tab_visibility`);
+  **"Two Cuts"** opening on NEW RUN (`scripts/ui/opening.gd`, 18 s, SKIP/Esc/back; `tools/opening_check.gd`);
+  optional night-before **dream** (`dialogue/chapter1.dlg`, seen flag `user://story.cfg`) and Teodor's `joined_*`
+  scenes (words only, `Story.post_beats`); ending proposal `docs/narrative/ending_dialogue_proposal.md`.
+  **Test runner:** a script error now fails the test (a `Logger` counts them; it used to pass). Proof:
+  `tools/test_runner_selftest.sh` + `tests/fixtures/false_green_fixture.gd` (in CI).
+
 - **Nov 26: 8.5 pass** (Duff: plan to an 8.5 first-timer review, build in one pass; reviews skipped): mission brief +
   Goal button + map markers, fair stealth (`Battle.FIRST_CONTACT`, `_can_target`, `SEARCH_SIGHT`), one-guard-at-a-time
   regime turn + "Regime turn" card, ♥♡ hearts, cover bars, one-time tips (`TIPS` in tactical.gd), Support meter,

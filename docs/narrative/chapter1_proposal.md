@@ -1,6 +1,11 @@
 # Chapter 1 proposal: "Recipes" (for Duff's approval, NOT built)
 
-Status: **proposal only.** Nothing here is implemented. Per `docs/NARRATIVE_VOICE.md` (PR #42) the
+Status (Dec 1): **prototype in the candidate branch, not approved.** Asked for: opening titled "Two Cuts", 15-20 s and
+skippable; the Anchor as the regime's only visible face; the dream kept, brief and optional; Teodor's personal scenes.
+Built: `scripts/ui/opening.gd` (18 s), `dialogue/chapter1.dlg` (dream), Teodor's `joined_*` scenes and after-beats in
+`dialogue/teodor.dlg`. Not built: scenes 2-3 as written (soup line, crane-yard image), the brief line, the report
+closers. Placeholder art (Anchor = woodcut desk presenter, pot + steam drawn in code) waits for Duff's art OK.
+Original status: proposal only. Per `docs/NARRATIVE_VOICE.md` (PR #42) the
 outline, cast, sample dialogue and motifs need Duff's OK before any `.dlg`, scene or UI work.
 Canon kept: Rail Yards (Dormitories + Freight Depot), the dormitory raid footage, Teodor and his
 brother in Kell, the Signal Box broadcast, Mara (medic, late 30s), Kesh (wiry, suspicious), the
