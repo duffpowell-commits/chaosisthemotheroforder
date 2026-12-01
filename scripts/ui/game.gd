@@ -1305,7 +1305,34 @@ func _teodor_line() -> Control:
 	h.add_child(face)
 	var l := _typed("TEODOR, dock foreman: %s" % _teodor_status(), 20, C_INK, true)
 	h.add_child(l)
+	# It looks like a card, so a tap answers (Blitzo, build 75): one line on how to reach him, in the tag itself.
+	teodor_tag = tag
+	teodor_hint = ""
+	tag.mouse_filter = Control.MOUSE_FILTER_STOP
+	tag.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	tag.gui_input.connect(func(ev: InputEvent):
+		if (ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) \
+				or (ev is InputEventScreenTouch and not ev.pressed):
+			teodor_hint = _teodor_hint()
+			l.text = "TEODOR, dock foreman: %s\n%s" % [_teodor_status(), teodor_hint]
+			Sfx.fx("paper", -10.0))
 	return tag
+
+
+var teodor_tag: Control   # the desk's Teodor card (tests tap it)
+var teodor_hint := ""
+
+
+func _teodor_hint() -> String:
+	match String(s.teodor.state):
+		"unmet":
+			return "Assign a job › See Teodor to meet him at the Freight Depot."
+		"met":
+			return "Assign a job › See Teodor again. What you say decides how he joins."
+		"ally":
+			return "He's with you. His night shift moves your crates."
+		_:
+			return "He's gone. Nobody at the depot will say where."
 
 
 func _teodor_status() -> String:
@@ -1384,22 +1411,33 @@ func _overlay_box(title: String) -> VBoxContainer:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.7)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# A tap outside the sheet is a Cancel (Blitzo, build 75: "Recruit where?" stayed open). Every caller adds Cancel.
+	dim.gui_input.connect(func(ev: InputEvent):
+		if (ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) \
+				or (ev is InputEventScreenTouch and not ev.pressed):
+			_close_overlay())
 	overlay.add_child(dim)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE   # let taps beside the sheet reach the dim
 	overlay.add_child(center)
 	# Dossier look (8.5 pass, Nov 26): the zone/choice question is a sheet on the desk, not a grey box.
 	var p := _paper_panel("sheet")
 	p.custom_minimum_size = Vector2(min(get_viewport_rect().size.x - 40, 980), 0)
 	center.add_child(p)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, min(get_viewport_rect().size.y - 60, 640))
+	var max_h: float = min(get_viewport_rect().size.y - 60, 640)
+	scroll.custom_minimum_size = Vector2(0, max_h)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	p.add_child(scroll)
 	var box := _vbox(10)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(box)
 	box.add_child(_typed(title.to_upper(), 26, C_INK, true))
+	# Once the callers have filled it: the sheet is only as tall as its contents (no dead blank half), up to max_h.
+	(func():
+		if is_instance_valid(scroll):
+			scroll.custom_minimum_size.y = min(max_h, box.get_combined_minimum_size().y + 4)).call_deferred()
 	return box
 
 

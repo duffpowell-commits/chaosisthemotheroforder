@@ -36,7 +36,7 @@ const C_THREAT_SHOOT := Color(0.88, 0.35, 0.27, 0.08)
 const C_SMOKE := Color(0.82, 0.83, 0.85)
 const C_DARK := Color(0.0, 0.0, 0.0, 0.45)  # near-black: blue is taken by move range and the regime
 const C_TOOL := Color(0.92, 0.92, 0.88)  # tool targeting: neutral, not team or danger
-const TAG_SIZE := 19
+const TAG_SIZE := 22   # was 19; Blitzo (build 75): guard labels too small on the busy board
 const GRADE_GRAIN := 0.2  # the tactical map keeps the Frontline grade, lighter
 const GRADE_CRUSH := 0.45
 const GRADE_SAT := 0.6       # colour kept on the tactical map (street grade is 0.07)
@@ -118,6 +118,9 @@ func _ready() -> void:
 	_build_grade_only()
 	_build_hud()
 	_watch_tab_visibility()
+	var keys := _PauseKeys.new()   # Esc / P open and close the pause menu (desktop browsers)
+	keys.fight = self
+	add_child(keys)
 	feel = Feel.new()
 	add_child(feel)
 	feel.setup(cam, self)
@@ -1407,6 +1410,24 @@ func _back() -> void:
 	_set_paused(pause_layer == null)
 
 
+## Esc / P toggle the pause menu like Android's back button. It runs while the tree is paused (the fight itself
+## doesn't), so the same key also closes the menu; it reads keys in _input so a focused button can't swallow P
+## (Blitzo, build 75: P did nothing and a second Esc didn't close the menu).
+class _PauseKeys extends Node:
+	var fight: Node
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+
+	func _input(event: InputEvent) -> void:
+		var k := event as InputEventKey
+		if k == null or not k.pressed or k.echo:
+			return
+		if k.keycode == KEY_ESCAPE or k.physical_keycode == KEY_ESCAPE or k.keycode == KEY_P or k.physical_keycode == KEY_P:
+			get_viewport().set_input_as_handled()
+			fight._back()
+
+
 ## Web (Dec 1): a hidden tab (app switch, lock screen, another tab) saves and pauses, like focus-out on Android.
 ## Godot's web build doesn't send focus-out for these, so listen to the page's visibilitychange.
 func _watch_tab_visibility() -> void:
@@ -1504,10 +1525,6 @@ func _replan_week() -> void:
 # ---------- input ----------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE, KEY_P]:
-		get_viewport().set_input_as_handled()
-		_back()   # desktop browsers: Esc / P pause, like Android's back button
-		return
 	var pressed := false
 	var at := Vector2.ZERO
 	if event is InputEventScreenTouch and event.pressed:
@@ -2449,9 +2466,18 @@ func _build_coach(ui: CanvasLayer) -> void:
 	coach.position.y -= BOTTOM_H + 64
 	coach.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	coach.add_theme_constant_override("outline_size", 10)
+	# A solid pill, not see-through text (Blitzo, build 75: it read as semi-transparent over the board).
+	var pill := StyleBoxFlat.new()
+	pill.bg_color = Color(0.05, 0.06, 0.08, 0.92)
+	pill.set_corner_radius_all(10)
+	pill.content_margin_left = 22
+	pill.content_margin_right = 22
+	pill.content_margin_top = 6
+	pill.content_margin_bottom = 8
+	coach.add_theme_stylebox_override("normal", pill)
 	ui.add_child(coach)
 	var tw := create_tween().set_loops()
-	tw.tween_property(coach, "modulate:a", 0.45, 0.7)
+	tw.tween_property(coach, "modulate:a", 0.85, 0.7)
 	tw.tween_property(coach, "modulate:a", 1.0, 0.7)
 
 

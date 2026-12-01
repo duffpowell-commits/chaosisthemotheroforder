@@ -39,6 +39,16 @@ func _touch(idx: int, at_viewport: Vector2, down: bool) -> void:
 	Input.flush_buffered_events()
 
 
+func _key(code: Key) -> void:
+	for down in [true, false]:
+		var k := InputEventKey.new()
+		k.keycode = code
+		k.physical_keycode = code
+		k.pressed = down
+		Input.parse_input_event(k)
+		Input.flush_buffered_events()
+
+
 func _tap(idx: int, at_viewport: Vector2) -> void:
 	_touch(idx, at_viewport, true)
 	_touch(idx, at_viewport, false)
@@ -68,6 +78,17 @@ func _empty_map_point() -> Vector2:
 			var sp: Vector2 = t.cam.unproject_position(t.to_world(p))
 			if sp.x > 300 and sp.x < 900 and sp.y > 160 and sp.y < 520 and t.to_tile(_ground_hit(sp)) == p:
 				return sp
+	return Vector2(-1, -1)
+
+
+## A viewport point over a tile `u` can walk to, clear of the HUD, or (-1, -1).
+func _reachable_point(u) -> Vector2:
+	for p in t.battle.reachable(u, u.ap).keys():
+		if p == u.pos or t.battle.unit_at(p) != null:
+			continue
+		var sp: Vector2 = t.cam.unproject_position(t.to_world(p))
+		if sp.x > 200 and sp.x < 1000 and sp.y > 120 and sp.y < 540 and t.to_tile(_ground_hit(sp)) == p:
+			return sp
 	return Vector2(-1, -1)
 
 
@@ -243,8 +264,33 @@ func _run() -> void:
 	Input.flush_buffered_events()
 	await _frames(3)
 	expect(t.pause_layer != null and paused, "Esc pauses (desktop browsers)")
-	t._set_paused(false)
-	await _frames(2)
+	_key(KEY_ESCAPE)
+	await _frames(3)
+	expect(t.pause_layer == null and not paused, "a second Esc closes the pause menu")
+	_key(KEY_P)
+	await _frames(3)
+	expect(t.pause_layer != null and paused, "P pauses")
+	_key(KEY_P)
+	await _frames(3)
+	expect(t.pause_layer == null and not paused, "P again resumes")
+
+	# 9. After Pause -> Resume, the board takes taps again (Blitzo, build 75: "the board went dead after one
+	#    Pause/Resume"). Pause with the button, Resume with a tap, then tap a reachable tile: You moves.
+	_tap(0, t.pause_btn.get_global_rect().get_center())
+	await _frames(3)
+	var res2: Button = t.pause_layer.find_children("*", "Button", true, false)[0]
+	_tap(0, res2.get_global_rect().get_center())
+	await create_timer(0.6).timeout   # past the card tap guard, like a player would be
+	await _frames(3)
+	var mover = t.selected
+	var from: Vector2i = mover.pos
+	var dest := _reachable_point(mover)
+	expect(dest.x >= 0, "found a reachable tile on screen for the probe")
+	if dest.x >= 0:
+		_tap(0, dest)
+		await create_timer(1.5).timeout
+		await _frames(5)
+		expect(mover.pos != from, "after Pause -> Resume a tap on a blue tile moves %s (%s -> %s)" % [mover.name, from, mover.pos])
 
 	print("CARD TOUCH PASS" if ok else "CARD TOUCH FAIL")
 	quit(0 if ok else 1)

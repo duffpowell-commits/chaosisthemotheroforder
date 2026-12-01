@@ -84,6 +84,7 @@ func _run() -> void:
 	expect(bug_done, "bug report checks ran to the end")
 	await _fight_save_checks()
 	expect(fight_done, "mid-fight save checks ran to the end")
+	await _desk_tap_checks()
 	print("QOL PASS" if ok else "QOL FAIL")
 	quit(0 if ok else 1)
 
@@ -340,3 +341,45 @@ func _has_button(n: Node, text: String) -> bool:
 		if b.text == text:
 			return true
 	return false
+
+
+func _click(at: Vector2) -> void:
+	for down in [true, false]:
+		var mb := InputEventMouseButton.new()
+		mb.button_index = MOUSE_BUTTON_LEFT
+		mb.pressed = down
+		mb.position = root.get_final_transform() * at
+		mb.global_position = mb.position
+		Input.parse_input_event(mb)
+		Input.flush_buffered_events()
+		await process_frame
+
+
+## Dec 1 (Blitzo, build 75): "Recruit where?" stayed open after a tap beside Cancel; the unmet Teodor card looked
+## tappable and did nothing.
+func _desk_tap_checks() -> void:
+	change_scene_to_file("res://scenes/game.tscn")
+	await _frames(5)
+	var g = current_scene
+	g._new_run()
+	await _frames(3)
+	var op: int = g.s.ready_operatives()[0]
+	g._after_action(op, "recruit")
+	await _frames(4)
+	var sheet: Control = g.overlay.find_children("*", "ScrollContainer", true, false)[0]
+	expect(sheet.get_global_rect().size.y < 400, "the zone sheet is only as tall as its choices (%d px)" % sheet.get_global_rect().size.y)
+	await _click(Vector2(40, 650))
+	await _frames(3)
+	expect(g.overlay == null and g.plan.is_empty(), "a tap beside the zone sheet cancels it (nothing planned)")
+	g._after_action(op, "recruit")
+	await _frames(4)
+	var cancel: Button = g.overlay.find_children("*", "Button", true, false).filter(func(b): return b.text == "Cancel")[0]
+	await _click(cancel.get_global_rect().get_center())
+	await _frames(3)
+	expect(g.overlay == null, "Cancel closes the zone sheet")
+	g.show_district()
+	await _frames(3)
+	expect(g.teodor_tag != null and g.teodor_tag.is_visible_in_tree(), "the desk shows Teodor's tag")
+	await _click(g.teodor_tag.get_global_rect().get_center())
+	await _frames(3)
+	expect(g.teodor_hint != "", "tapping Teodor's tag before you've met him says how to meet him")
