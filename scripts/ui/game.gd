@@ -4,6 +4,7 @@ extends Control
 ## nothing on hover). Run with `-- --shots` to save screenshots of each screen.
 
 const Config = preload("res://scripts/config.gd")
+const Opening = preload("res://scripts/ui/opening.gd")
 const RunState = preload("res://scripts/sim/run_state.gd")
 const Rules = preload("res://scripts/sim/rules.gd")
 const Policies = preload("res://scripts/sim/policies.gd")
@@ -137,7 +138,7 @@ func show_title() -> void:
 	var fight := _ink_button("FIGHT NOW  ▶", _fight_now, true)
 	fight.custom_minimum_size.x = 280
 	row.add_child(fight)
-	for pair in ([["CONTINUE FIGHT" if FightSave.exists() else "CONTINUE", _continue_run]] if FileAccess.file_exists(SAVE_PATH) else []) + [["NEW RUN", _new_run]]:
+	for pair in ([["CONTINUE FIGHT" if FightSave.exists() else "CONTINUE", _continue_run]] if FileAccess.file_exists(SAVE_PATH) else []) + [["NEW RUN", _new_run.bind(true)]]:
 		var b := _ink_button(pair[0], pair[1], false)
 		b.custom_minimum_size.x = 270 if pair[0] == "CONTINUE FIGHT" else 220
 		b.add_theme_color_override("font_color", C_PAPER)
@@ -393,7 +394,7 @@ func show_ending() -> void:
 	box.add_child(_label("Week %d  ·  Legitimacy %d  ·  Kills %d  ·  Broadcast %s  ·  Teodor: %s" % [
 		mini(s.week, RunState.MAX_WEEKS), s.legitimacy, s.kills, "aired" if s.broadcast_aired else "never aired",
 		_teodor_status()], 17, C_MUTED, true))
-	var again := _ink_button("NEW RUN  ▶", _new_run, true)
+	var again := _ink_button("NEW RUN  ▶", _new_run.bind(true), true)
 	again.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	again.custom_minimum_size.x = 280
 	box.add_child(again)
@@ -404,14 +405,34 @@ func show_ending() -> void:
 
 # ---------- flow ----------
 
-func _new_run() -> void:
+## with_opening: the NEW RUN buttons play "Two Cuts" first (skippable). Scripts and fallbacks call it bare.
+func _new_run(with_opening := false) -> void:
 	s = RunState.create(int(Time.get_unix_time_from_system()) % 1000000)
 	Rules.start_week(s)
 	plan.clear()
 	FightSave.clear()
-	_save()
+	_save()   # saved before the opening: leaving mid-way, Continue lands on week 1
 	PlayStats.log_event("run_start", {"seed": s.run_seed})
-	show_district()
+	if with_opening:
+		_play_opening()
+	else:
+		show_district()
+
+
+var opening: Control   # "Two Cuts" while it plays (scripts/ui/opening.gd)
+
+
+func _play_opening() -> void:
+	_clear()
+	opening = Opening.new()
+	opening.name = "opening"
+	add_child(opening)
+	opening.finished.connect(func(skipped: bool):
+		PlayStats.log_event("opening", {"skipped": skipped, "at": snappedf(opening.t, 0.1)})
+		opening.queue_free()
+		opening = null
+		Sfx.music("music_dossier")
+		show_district())
 
 
 func _continue_run() -> void:
@@ -557,6 +578,9 @@ func bug_state() -> String:
 ## Back: closes the action picker, else leaves the run for the title (saved), else quits.
 func _go_back() -> void:
 	if SettingsSheet.close_open(self):
+		return
+	if opening != null:
+		opening.skip()   # back during "Two Cuts" skips it (the run is already saved on week 1)
 		return
 	if overlay:
 		_close_overlay()
