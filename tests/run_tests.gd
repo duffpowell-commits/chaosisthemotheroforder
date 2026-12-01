@@ -1278,3 +1278,49 @@ func test_brand_title_keeps_save_identity() -> void:
 	check(ui.contains("_typed(Config.TITLE.to_upper()") and ui.contains("get_window().title = Config.TITLE"),
 		"title screen heading + window/tab title")
 	check(not ui.to_lower().contains("mother of order"), "no old title on screen")
+
+
+## Dec 1: Teodor's personal scene plays the week he joins, one per path; words only.
+func test_story_joined_scenes() -> void:
+	var s := fresh()
+	story_week(s, [act("see_teodor", 0)])
+	s.zones.depot.aid_runs = 2
+	s.heat = 0
+	check(story_week(s, [act("see_teodor", 0)], ["Tell him"]).has("joined_trust"), "trust: the recipe scene")
+	var b := fresh()
+	story_week(b, [act("see_teodor", 0)])
+	b.teodor.knows_skim = true
+	b.heat = 0
+	check(story_week(b, [act("see_teodor", 0)], ["You know about the cargo"]).has("joined_leverage"), "leverage: the second list")
+	var l := fresh()
+	story_week(l, [act("see_teodor", 0)])
+	l.heat = 0
+	check(story_week(l, [act("see_teodor", 0)], ["I can get your brother"]).has("joined_lie"), "lie: the letter")
+	check(not story_week(l, [act("lay_low", 0)]).any(func(n): return n.begins_with("joined_")), "it plays once, not every week")
+	var nodes := Story.load_nodes()
+	for n in ["joined_trust", "joined_leverage", "joined_lie", "dream", "dream_in", "dream_skip", "dream_lie",
+			"dream_confessed", "dream_leverage", "dream_trust", "dream_blank", "dream_queue"]:
+		check(nodes.has(n) and not nodes[n].any(func(o): return o.op == "set"), "%s sets nothing the rules read" % n)
+
+
+## Dec 1: the night-before dream reads the Ledger so far; the Anchor is its only regime voice; staying up skips it.
+func test_dream_reads_the_ledger() -> void:
+	var nodes := Story.load_nodes()
+	var base := {"aid_runs": 0, "knows_skim": false, "lied": false, "confessed": false, "path": "", "loyalty": "",
+		"legitimacy": 0, "heat": 0, "week": 3, "kills": 0}
+	var want := {"lie": "A promise to a man about his brother", "leverage": "kept on file", "trust": "paid in full", "": "Nothing else yet"}
+	for path in want:
+		var ctx := base.duplicate()
+		ctx.path = path
+		var lines: Array = play(nodes, "dream", ctx, ["Sleep"])[0]
+		check(lines.any(func(x): return String(x).contains(want[path])), "path '%s' gets its receipt" % path)
+		var speakers := {}
+		for x in lines:
+			speakers[String(x).get_slice("|", 0)] = true
+		check(speakers.keys().all(func(k): return k in ["", "ANCHOR", "YOU"]), "only the Anchor speaks for the regime")
+	var c := base.duplicate()
+	c.path = "lie"
+	c.confessed = true
+	check((play(nodes, "dream", c, ["Sleep"])[0] as Array).any(func(x): return String(x).contains("returned")), "a confessed lie is 'returned'")
+	var awake: Array = play(nodes, "dream", base.duplicate(), ["Stay up"])[0]
+	check(not awake.any(func(x): return String(x).begins_with("ANCHOR")), "staying up skips the dream")

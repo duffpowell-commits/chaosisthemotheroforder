@@ -469,10 +469,11 @@ func _end_week() -> void:
 		message.text = err
 		return
 	# Teodor's scenes play first: what you say in them decides the plan's choice.
-	_play_scenes(Story.pre_scenes(s, entries), entries, func(): _resolve(entries))
+	_play_scenes(Story.pre_scenes(s, entries), entries, func(): _resolve(entries, true))
 
 
-func _resolve(entries: Array) -> void:
+## with_story: the UI passes true so the night-before dream can play (scripts call it bare and go straight on).
+func _resolve(entries: Array, with_story := false) -> void:
 	var before: Dictionary = s.teodor.duplicate(true)
 	if entries.any(func(e): return e.action == "signal_box"):
 		# M5: pay and run diversions, play the mission, finish the week after.
@@ -481,11 +482,32 @@ func _resolve(entries: Array) -> void:
 			Engine.set_meta("mission", {"state": s, "entries": entries, "teodor_before": before,
 				"params": Rules.mission_params(s, entries)})
 			_save_plan()  # "Quit and replan the week" brings this plan back, not an older half of it
-			get_tree().change_scene_to_file("res://scenes/tactical.tscn")
+			var go := func(_vars = {}): get_tree().change_scene_to_file("res://scenes/tactical.tscn")
+			if with_story and not _dream_seen():
+				_mark_dream_seen()   # once per run, whether you sleep or stay up (chapter1.dlg "dream")
+				show_dialogue("dream", go)
+			else:
+				go.call()
 			return
 	else:
 		Rules.resolve_week(s, entries)
 	_after_resolve(entries, before)
+
+
+const STORY_SEEN := "user://story.cfg"   # one-off scenes already played, per run seed (not in the run save)
+
+
+func _dream_seen() -> bool:
+	var c := ConfigFile.new()
+	c.load(STORY_SEEN)
+	return bool(c.get_value("dream", str(s.run_seed), false))
+
+
+func _mark_dream_seen() -> void:
+	var c := ConfigFile.new()
+	c.load(STORY_SEEN)
+	c.set_value("dream", str(s.run_seed), true)
+	c.save(STORY_SEEN)
 
 
 ## Back from the Signal Box with its result: finish the week it interrupted.
