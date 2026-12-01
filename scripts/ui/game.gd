@@ -79,6 +79,7 @@ var left_from := ""  # the run screen the player backed out of to reach the titl
 
 
 func _ready() -> void:
+	get_window().title = Config.TITLE  # browser tab + desktop window (config/name keeps saves)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	Sfx.music("music_dossier")
 	Sfx.bed("")  # the fight's rain stops at the desk
@@ -124,7 +125,7 @@ func show_title() -> void:
 	var box := _vbox(18)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	screen.add_child(box)
-	box.add_child(_typed("CHAOS IS THE MOTHER OF ORDER", 48, C_FG))
+	box.add_child(_typed(Config.TITLE.to_upper(), 48, C_FG))
 	box.add_child(_label("The Rail Yards  ·  District 7, Port Varga", 22, C_MUTED))
 	box.add_child(_spacer(12))
 	box.add_child(_label("Six weeks. One district. The Continuity Government is watching.", 20, C_FG, true))
