@@ -1,0 +1,37 @@
+# Manual only (Actions tab -> "Web first-move timer" -> Run workflow): times the fight's first tile move in a
+# GPU-less headless Chromium (tools/web_first_move.js) and prints the number in the run summary. Not on every PR:
+# on GPU-less runners the move stalls ~5 min, which would add that to every CI run.
+name: Web first-move timer
+on:
+  workflow_dispatch:
+jobs:
+  time:
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: 4.7.2-stable
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot + web export template
+        run: |
+          curl -sSL -o g.zip https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip
+          unzip -q g.zip && sudo mv Godot_v${GODOT_VERSION}_linux.x86_64 /usr/local/bin/godot
+          curl -sSL -o tpl.tpz https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION/-/.}
+          unzip -q -j tpl.tpz "templates/web_nothreads_*" "templates/version.txt" -d ~/.local/share/godot/export_templates/${GODOT_VERSION/-/.}
+      - name: Import and export web
+        run: |
+          godot --headless --path . --import || true
+          mkdir -p build/web && godot --headless --path . --export-release "Web" build/web/index.html
+      - name: Time the first move
+        run: |
+          npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+          (cd build/web && python3 -m http.server 8060 >/dev/null 2>&1 &)
+          sleep 2
+          node tools/web_first_move.js http://localhost:8060/ | tee move.log
+          echo "### $(grep 'FIRST MOVE' move.log) (GPU-less runner)" >> $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: first-move-screenshot
+          path: first_move.png
+          if-no-files-found: ignore
+          retention-days: 7
