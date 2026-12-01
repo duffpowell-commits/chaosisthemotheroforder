@@ -95,6 +95,8 @@ var result_panel: PanelContainer
 var result_label: Label
 var result_buttons: VBoxContainer
 var goal_btn: Button
+var pause_btn: Button   # Dec 1: the web has no back button, so the pause menu needs its own way in
+var _vis_cb: JavaScriptObject   # web: pause when the tab is hidden (keeps the callback alive)
 var hud_layer: CanvasLayer
 var brief_panel: PanelContainer   # 8.5 pass: what the mission wants, before turn 1 and on "Goal"
 var regime_panel: PanelContainer  # 8.5 pass: what the regime just did, one line per event
@@ -115,6 +117,7 @@ func _ready() -> void:
 	_build_tactical_camera()
 	_build_grade_only()
 	_build_hud()
+	_watch_tab_visibility()
 	feel = Feel.new()
 	add_child(feel)
 	feel.setup(cam, self)
@@ -454,6 +457,12 @@ func _build_hud() -> void:
 	goal_btn.custom_minimum_size = Vector2(96, 40)
 	goal_btn.add_theme_font_size_override("font_size", _fs(20))
 	tb.add_child(goal_btn)
+	pause_btn = _hud_button("Pause", func(): _set_paused(true))
+	pause_btn.name = "pause_btn"
+	pause_btn.custom_minimum_size = Vector2(112, 48)
+	pause_btn.add_theme_font_size_override("font_size", _fs(20))
+	pause_btn.tooltip_text = "Pause: settings, save and quit (Esc / P)"
+	tb.add_child(pause_btn)
 
 	var bottom := PanelContainer.new()
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -1398,6 +1407,27 @@ func _back() -> void:
 	_set_paused(pause_layer == null)
 
 
+## Web (Dec 1): a hidden tab (app switch, lock screen, another tab) saves and pauses, like focus-out on Android.
+## Godot's web build doesn't send focus-out for these, so listen to the page's visibilitychange.
+func _watch_tab_visibility() -> void:
+	if not OS.has_feature("web"):
+		return
+	_vis_cb = JavaScriptBridge.create_callback(_on_tab_visibility)
+	JavaScriptBridge.get_interface("document").addEventListener("visibilitychange", _vis_cb)
+
+
+func _on_tab_visibility(_args: Array) -> void:
+	if JavaScriptBridge.eval("document.hidden", true):
+		_save_fight()
+		_set_paused.call_deferred(true)
+
+
+func _exit_tree() -> void:
+	if _vis_cb != null:
+		JavaScriptBridge.get_interface("document").removeEventListener("visibilitychange", _vis_cb)
+		_vis_cb = null
+
+
 ## Mid-fight save (scripts/fight_save.gd). Only fights a run launched; never under autoplay.
 func _save_fight() -> void:
 	if "--autoplay" in OS.get_cmdline_user_args() or battle == null:
@@ -1474,6 +1504,10 @@ func _replan_week() -> void:
 # ---------- input ----------
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE, KEY_P]:
+		get_viewport().set_input_as_handled()
+		_back()   # desktop browsers: Esc / P pause, like Android's back button
+		return
 	var pressed := false
 	var at := Vector2.ZERO
 	if event is InputEventScreenTouch and event.pressed:

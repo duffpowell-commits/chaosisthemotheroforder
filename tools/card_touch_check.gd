@@ -220,5 +220,31 @@ func _run() -> void:
 	await _frames(3)
 	expect(not _card_open(), "a mouse click on Go dismisses the brief")
 
+	# 8. Pause (Dec 1): the web has no back button, so the top bar has one. A finger tap opens the menu,
+	#    Resume closes it; Esc does what Android's back does.
+	var has_pause: bool = t.pause_btn != null and t.pause_btn.is_inside_tree() and t.pause_btn.is_visible_in_tree()
+	expect(has_pause, "the fight shows a Pause button")
+	if not has_pause:
+		print("CARD TOUCH FAIL")
+		quit(1)
+		return
+	_tap(0, t.pause_btn.get_global_rect().get_center())
+	await _frames(3)
+	expect(t.pause_layer != null and paused, "tapping Pause opens the pause menu and stops the fight")
+	var resume: Button = t.pause_layer.find_children("*", "Button", true, false)[0]
+	expect(resume.text == "Resume" and resume.get_global_rect().size.y >= 64, "Resume is the first, full-size button")
+	_tap(0, resume.get_global_rect().get_center())
+	await _frames(3)
+	expect(t.pause_layer == null and not paused, "tapping Resume closes it and the fight runs again")
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	Input.flush_buffered_events()
+	await _frames(3)
+	expect(t.pause_layer != null and paused, "Esc pauses (desktop browsers)")
+	t._set_paused(false)
+	await _frames(2)
+
 	print("CARD TOUCH PASS" if ok else "CARD TOUCH FAIL")
 	quit(0 if ok else 1)
