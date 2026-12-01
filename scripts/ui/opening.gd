@@ -10,7 +10,7 @@ signal finished(skipped: bool)
 
 const Sfx = preload("res://scripts/audio.gd")
 const TV_FRAME := "res://assets/ui/woodcut/report_frame_cn24.png"
-const TV_STILL := "res://assets/ui/woodcut/opening_dormitory_raid.png"
+const TV_STILL := "res://assets/ui/opening/tv_raid.png"   # a copy: woodcut/opening_* is left out of exports
 const PHONE_STILL := "res://assets/ui/opening/phone_raid.png"
 const TYPE_FONT := preload("res://assets/fonts/SpecialElite-Regular.ttf")
 const C_RED := Color("c8322a")

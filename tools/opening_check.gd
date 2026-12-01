@@ -44,6 +44,20 @@ func _run() -> void:
 	expect(Opening.line_at(2.0)[2] == "ANCHOR" and Opening.line_at(10.0)[2] == "VOICE", "state TV first, then the phone")
 	expect(Opening.line_at(Opening.LINES[1][0] + 0.1)[3] == "No residents were harmed.", "the Anchor's line is intact")
 
+	# 1b. Every picture it loads ships: the web build once showed a blank TV because the still sat under an
+	#     export exclude pattern (assets/ui/woodcut/opening_*). Check against both presets' exclude filters.
+	var presets := ConfigFile.new()
+	presets.load("res://export_presets.cfg")
+	for sec in ["preset.0", "preset.1"]:
+		var pats: PackedStringArray = String(presets.get_value(sec, "exclude_filter", "")).split(",", false)
+		for path in [Opening.TV_FRAME, Opening.TV_STILL, Opening.PHONE_STILL]:
+			var rel: String = path.trim_prefix("res://")
+			var hit := ""
+			for pat in pats:
+				if rel.match(pat.strip_edges()):
+					hit = pat.strip_edges()
+			expect(hit == "", "%s ships in %s (excluded by '%s')" % [rel, presets.get_value(sec, "name", sec), hit])
+
 	# 2. Through the game: NEW RUN plays it, SKIP ends it on the desk.
 	change_scene_to_file("res://scenes/game.tscn")
 	await _frames(5)
