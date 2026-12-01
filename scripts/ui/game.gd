@@ -4,6 +4,7 @@ extends Control
 ## nothing on hover). Run with `-- --shots` to save screenshots of each screen.
 
 const Config = preload("res://scripts/config.gd")
+const Opening = preload("res://scripts/ui/opening.gd")
 const RunState = preload("res://scripts/sim/run_state.gd")
 const Rules = preload("res://scripts/sim/rules.gd")
 const Policies = preload("res://scripts/sim/policies.gd")
@@ -79,6 +80,7 @@ var left_from := ""  # the run screen the player backed out of to reach the titl
 
 
 func _ready() -> void:
+	get_window().title = Config.TITLE  # browser tab + desktop window (config/name keeps saves)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	Sfx.music("music_dossier")
 	Sfx.bed("")  # the fight's rain stops at the desk
@@ -124,7 +126,7 @@ func show_title() -> void:
 	var box := _vbox(18)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	screen.add_child(box)
-	box.add_child(_typed("CHAOS IS THE MOTHER OF ORDER", 48, C_FG))
+	box.add_child(_typed(Config.TITLE.to_upper(), 48, C_FG))
 	box.add_child(_label("The Rail Yards  ·  District 7, Port Varga", 22, C_MUTED))
 	box.add_child(_spacer(12))
 	box.add_child(_label("Six weeks. One district. The Continuity Government is watching.", 20, C_FG, true))
@@ -136,7 +138,7 @@ func show_title() -> void:
 	var fight := _ink_button("FIGHT NOW  ▶", _fight_now, true)
 	fight.custom_minimum_size.x = 280
 	row.add_child(fight)
-	for pair in ([["CONTINUE FIGHT" if FightSave.exists() else "CONTINUE", _continue_run]] if FileAccess.file_exists(SAVE_PATH) else []) + [["NEW RUN", _new_run]]:
+	for pair in ([["CONTINUE FIGHT" if FightSave.exists() else "CONTINUE", _continue_run]] if FileAccess.file_exists(SAVE_PATH) else []) + [["NEW RUN", _new_run.bind(true)]]:
 		var b := _ink_button(pair[0], pair[1], false)
 		b.custom_minimum_size.x = 270 if pair[0] == "CONTINUE FIGHT" else 220
 		b.add_theme_color_override("font_color", C_PAPER)
@@ -392,7 +394,7 @@ func show_ending() -> void:
 	box.add_child(_label("Week %d  ·  Legitimacy %d  ·  Kills %d  ·  Broadcast %s  ·  Teodor: %s" % [
 		mini(s.week, RunState.MAX_WEEKS), s.legitimacy, s.kills, "aired" if s.broadcast_aired else "never aired",
 		_teodor_status()], 17, C_MUTED, true))
-	var again := _ink_button("NEW RUN  ▶", _new_run, true)
+	var again := _ink_button("NEW RUN  ▶", _new_run.bind(true), true)
 	again.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	again.custom_minimum_size.x = 280
 	box.add_child(again)
@@ -403,14 +405,34 @@ func show_ending() -> void:
 
 # ---------- flow ----------
 
-func _new_run() -> void:
+## with_opening: the NEW RUN buttons play "Two Cuts" first (skippable). Scripts and fallbacks call it bare.
+func _new_run(with_opening := false) -> void:
 	s = RunState.create(int(Time.get_unix_time_from_system()) % 1000000)
 	Rules.start_week(s)
 	plan.clear()
 	FightSave.clear()
-	_save()
+	_save()   # saved before the opening: leaving mid-way, Continue lands on week 1
 	PlayStats.log_event("run_start", {"seed": s.run_seed})
-	show_district()
+	if with_opening:
+		_play_opening()
+	else:
+		show_district()
+
+
+var opening: Control   # "Two Cuts" while it plays (scripts/ui/opening.gd)
+
+
+func _play_opening() -> void:
+	_clear()
+	opening = Opening.new()
+	opening.name = "opening"
+	add_child(opening)
+	opening.finished.connect(func(skipped: bool):
+		PlayStats.log_event("opening", {"skipped": skipped, "at": snappedf(opening.t, 0.1)})
+		opening.queue_free()
+		opening = null
+		Sfx.music("music_dossier")
+		show_district())
 
 
 func _continue_run() -> void:
@@ -447,10 +469,11 @@ func _end_week() -> void:
 		message.text = err
 		return
 	# Teodor's scenes play first: what you say in them decides the plan's choice.
-	_play_scenes(Story.pre_scenes(s, entries), entries, func(): _resolve(entries))
+	_play_scenes(Story.pre_scenes(s, entries), entries, func(): _resolve(entries, true))
 
 
-func _resolve(entries: Array) -> void:
+## with_story: the UI passes true so the night-before dream can play (scripts call it bare and go straight on).
+func _resolve(entries: Array, with_story := false) -> void:
 	var before: Dictionary = s.teodor.duplicate(true)
 	if entries.any(func(e): return e.action == "signal_box"):
 		# M5: pay and run diversions, play the mission, finish the week after.
@@ -459,11 +482,32 @@ func _resolve(entries: Array) -> void:
 			Engine.set_meta("mission", {"state": s, "entries": entries, "teodor_before": before,
 				"params": Rules.mission_params(s, entries)})
 			_save_plan()  # "Quit and replan the week" brings this plan back, not an older half of it
-			get_tree().change_scene_to_file("res://scenes/tactical.tscn")
+			var go := func(_vars = {}): get_tree().change_scene_to_file("res://scenes/tactical.tscn")
+			if with_story and not _dream_seen():
+				_mark_dream_seen()   # once per run, whether you sleep or stay up (chapter1.dlg "dream")
+				show_dialogue("dream", go)
+			else:
+				go.call()
 			return
 	else:
 		Rules.resolve_week(s, entries)
 	_after_resolve(entries, before)
+
+
+const STORY_SEEN := "user://story.cfg"   # one-off scenes already played, per run seed (not in the run save)
+
+
+func _dream_seen() -> bool:
+	var c := ConfigFile.new()
+	c.load(STORY_SEEN)
+	return bool(c.get_value("dream", str(s.run_seed), false))
+
+
+func _mark_dream_seen() -> void:
+	var c := ConfigFile.new()
+	c.load(STORY_SEEN)
+	c.set_value("dream", str(s.run_seed), true)
+	c.save(STORY_SEEN)
 
 
 ## Back from the Signal Box with its result: finish the week it interrupted.
@@ -556,6 +600,9 @@ func bug_state() -> String:
 ## Back: closes the action picker, else leaves the run for the title (saved), else quits.
 func _go_back() -> void:
 	if SettingsSheet.close_open(self):
+		return
+	if opening != null:
+		opening.skip()   # back during "Two Cuts" skips it (the run is already saved on week 1)
 		return
 	if overlay:
 		_close_overlay()
@@ -1258,7 +1305,34 @@ func _teodor_line() -> Control:
 	h.add_child(face)
 	var l := _typed("TEODOR, dock foreman: %s" % _teodor_status(), 20, C_INK, true)
 	h.add_child(l)
+	# It looks like a card, so a tap answers (Blitzo, build 75): one line on how to reach him, in the tag itself.
+	teodor_tag = tag
+	teodor_hint = ""
+	tag.mouse_filter = Control.MOUSE_FILTER_STOP
+	tag.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	tag.gui_input.connect(func(ev: InputEvent):
+		if (ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) \
+				or (ev is InputEventScreenTouch and not ev.pressed):
+			teodor_hint = _teodor_hint()
+			l.text = "TEODOR, dock foreman: %s\n%s" % [_teodor_status(), teodor_hint]
+			Sfx.fx("paper", -10.0))
 	return tag
+
+
+var teodor_tag: Control   # the desk's Teodor card (tests tap it)
+var teodor_hint := ""
+
+
+func _teodor_hint() -> String:
+	match String(s.teodor.state):
+		"unmet":
+			return "Assign a job › See Teodor to meet him at the Freight Depot."
+		"met":
+			return "Assign a job › See Teodor again. What you say decides how he joins."
+		"ally":
+			return "He's with you. His night shift moves your crates."
+		_:
+			return "He's gone. Nobody at the depot will say where."
 
 
 func _teodor_status() -> String:
@@ -1309,8 +1383,11 @@ func _operative_row(i: int, used: int) -> Control:
 			b.expand_icon = false
 			b.add_theme_constant_override("icon_max_width", 40)
 		row.add_child(b)
-		var x := _ink_button("✕", func(): plan.erase(i); show_district(), false)
-		x.custom_minimum_size = Vector2(64, 64)
+		# Labelled, not a bare ✕ (Blitzo, build 76: "couldn't find a way to unplan it").
+		var x := _ink_button("✕ Clear", func(): plan.erase(i); _save_plan(); show_district(), false)
+		x.name = "clear_job"
+		x.custom_minimum_size = Vector2(128, 64)
+		x.tooltip_text = "Take this job off the plan"
 		row.add_child(x)
 	else:
 		var b := _button("Assign a job  ▶" if used < 3 else "Resting", func(): _pick_action(i), 0)
@@ -1337,22 +1414,33 @@ func _overlay_box(title: String) -> VBoxContainer:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.7)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# A tap outside the sheet is a Cancel (Blitzo, build 75: "Recruit where?" stayed open). Every caller adds Cancel.
+	dim.gui_input.connect(func(ev: InputEvent):
+		if (ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) \
+				or (ev is InputEventScreenTouch and not ev.pressed):
+			_close_overlay())
 	overlay.add_child(dim)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE   # let taps beside the sheet reach the dim
 	overlay.add_child(center)
 	# Dossier look (8.5 pass, Nov 26): the zone/choice question is a sheet on the desk, not a grey box.
 	var p := _paper_panel("sheet")
 	p.custom_minimum_size = Vector2(min(get_viewport_rect().size.x - 40, 980), 0)
 	center.add_child(p)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, min(get_viewport_rect().size.y - 60, 640))
+	var max_h: float = min(get_viewport_rect().size.y - 60, 640)
+	scroll.custom_minimum_size = Vector2(0, max_h)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	p.add_child(scroll)
 	var box := _vbox(10)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(box)
 	box.add_child(_typed(title.to_upper(), 26, C_INK, true))
+	# Once the callers have filled it: the sheet is only as tall as its contents (no dead blank half), up to max_h.
+	(func():
+		if is_instance_valid(scroll):
+			scroll.custom_minimum_size.y = min(max_h, box.get_combined_minimum_size().y + 4)).call_deferred()
 	return box
 
 
