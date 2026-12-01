@@ -39,6 +39,8 @@ jobs:
       - name: Unit tests
         # A test that crashes stops without failing a check, so a SCRIPT ERROR is a failure too.
         run: XDG_DATA_HOME=$(mktemp -d) timeout 300 godot --headless --path . --script tests/run_tests.gd 2>&1 | tee tests.log; grep -qE "^[0-9]+ passed, 0 failed" tests.log && ! grep -q "SCRIPT ERROR" tests.log
+      - name: Test runner self-test (a script error must fail, not pass)
+        run: XDG_DATA_HOME=$(mktemp -d) timeout 300 tools/test_runner_selftest.sh
       - name: Run -> mission -> run flow
         run: XDG_DATA_HOME=$(mktemp -d) timeout 300 godot --headless --path . --script tools/mission_flow_check.gd 2>&1 | tee flow.log; grep -q "^ALL OK" flow.log && ! grep -q "SCRIPT ERROR" flow.log
       - name: QoL check (pause, back button, saves)

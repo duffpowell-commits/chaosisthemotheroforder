@@ -14,15 +14,46 @@ var failures := 0
 var passed := 0
 
 
+## Counts script errors (bad property access, null calls, wrong types...). Before Dec 1, 2026 a test that hit
+## one stopped early and was counted as PASSED: a false green. Every test now also fails on a new script error.
+## push_error/push_warning are not script errors and don't count (some tests exercise those on purpose).
+class ScriptErrors extends Logger:
+	var count := 0
+	var last := ""
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String,
+			_editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_SCRIPT:
+			count += 1
+			last = "%s (%s:%d)" % [rationale if rationale != "" else code, file, line]
+
+
+var script_errors := ScriptErrors.new()
+
+
 func _init() -> void:
-	for m in get_method_list():
+	OS.add_logger(script_errors)
+	# `-- --fixture res://path.gd` runs that file's test_ methods with this same harness instead of ours
+	# (tools/test_runner_selftest.sh uses it to prove a script error fails).
+	var args := OS.get_cmdline_user_args()
+	var target: Object = self
+	var fx := args.find("--fixture")
+	if fx >= 0 and fx + 1 < args.size():
+		target = load(args[fx + 1]).new()
+		if target.has_method("bind"):
+			target.bind(self)
+	for m in target.get_method_list():
 		if m.name.begins_with("test_"):
 			var before := failures
-			call(m.name)
+			var errors_before := script_errors.count
+			target.call(m.name)
+			if script_errors.count > errors_before:
+				failures += 1
+				print("  script error: ", script_errors.last)
 			if failures == before:
 				passed += 1
 			else:
 				print("FAIL ", m.name)
+	OS.remove_logger(script_errors)
 	print("%d passed, %d failed" % [passed, failures])
 	quit(1 if failures > 0 else 0)
 
