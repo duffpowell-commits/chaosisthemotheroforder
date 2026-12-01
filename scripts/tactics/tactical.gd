@@ -459,7 +459,7 @@ func _build_hud() -> void:
 	tb.add_child(goal_btn)
 	pause_btn = _hud_button("Pause", func(): _set_paused(true))
 	pause_btn.name = "pause_btn"
-	pause_btn.custom_minimum_size = Vector2(112, 48)
+	pause_btn.custom_minimum_size = Vector2(150, TOP_H)   # as tall as the bar allows: ~76x28 pt on an iPhone 11
 	pause_btn.add_theme_font_size_override("font_size", _fs(20))
 	pause_btn.tooltip_text = "Pause: settings, save and quit (Esc / P)"
 	tb.add_child(pause_btn)
