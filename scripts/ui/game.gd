@@ -1383,8 +1383,11 @@ func _operative_row(i: int, used: int) -> Control:
 			b.expand_icon = false
 			b.add_theme_constant_override("icon_max_width", 40)
 		row.add_child(b)
-		var x := _ink_button("✕", func(): plan.erase(i); show_district(), false)
-		x.custom_minimum_size = Vector2(64, 64)
+		# Labelled, not a bare ✕ (Blitzo, build 76: "couldn't find a way to unplan it").
+		var x := _ink_button("✕ Clear", func(): plan.erase(i); _save_plan(); show_district(), false)
+		x.name = "clear_job"
+		x.custom_minimum_size = Vector2(128, 64)
+		x.tooltip_text = "Take this job off the plan"
 		row.add_child(x)
 	else:
 		var b := _button("Assign a job  ▶" if used < 3 else "Resting", func(): _pick_action(i), 0)

@@ -39,6 +39,13 @@ func _touch(idx: int, at_viewport: Vector2, down: bool) -> void:
 	Input.flush_buffered_events()
 
 
+func _sheet_open() -> bool:
+	for c in t.get_children():
+		if c is CanvasLayer and c.has_meta("sheet_close") and not c.is_queued_for_deletion():
+			return true
+	return false
+
+
 func _key(code: Key) -> void:
 	for down in [true, false]:
 		var k := InputEventKey.new()
@@ -111,6 +118,24 @@ func _run() -> void:
 	_tap(0, _go_center())
 	await _frames(3)
 	expect(not _card_open(), "one finger tapping Go dismisses the brief")
+	# 1b. Nothing covers the goal markers (Blitzo, build 76: "EXIT (after the upload)" sat under Mara's tag and
+	#     the coach pill). Tags avoid the marker boxes and each other; the pill sits clear of them.
+	await _frames(4)
+	var marks: Array[Rect2] = t.goal_marker_rects()
+	var tags: Array[Rect2] = t.drawn_tags
+	expect(marks.size() >= 1 and tags.size() >= 4, "markers and tags were laid out (%d markers, %d tags)" % [marks.size(), tags.size()])
+	var clash := ""
+	for i in range(tags.size()):
+		for m in marks:
+			if tags[i].intersects(m):
+				clash += " tag%d/marker" % i
+		for j in range(i + 1, tags.size()):
+			if tags[i].intersects(tags[j]):
+				clash += " tag%d/tag%d" % [i, j]
+	expect(clash == "", "no tag covers a goal marker or another tag" + clash)
+	if t.coach != null and is_instance_valid(t.coach) and t.coach.visible:
+		var cr: Rect2 = t.coach.get_global_rect()
+		expect(not marks.any(func(m): return cr.intersects(m)), "the 'Tap a blue tile' pill sits clear of the goal markers")
 
 	# 2. Landscape grip: a thumb rests on the top bar (it owns the touch->mouse click), then another
 	#    finger taps Go. Build 62 ignored this tap.
@@ -273,6 +298,19 @@ func _run() -> void:
 	_key(KEY_P)
 	await _frames(3)
 	expect(t.pause_layer == null and not paused, "P again resumes")
+	# Esc with Settings open from the pause menu: closes Settings first, the menu stays; the next Esc resumes.
+	_key(KEY_P)
+	await _frames(3)
+	var settings_btn: Button = t.pause_layer.find_children("*", "Button", true, false).filter(func(b): return b.text == "Settings")[0]
+	_tap(0, settings_btn.get_global_rect().get_center())
+	await _frames(3)
+	expect(_sheet_open(), "Settings opens from the pause menu")
+	_key(KEY_ESCAPE)
+	await _frames(3)
+	expect(not _sheet_open() and t.pause_layer != null and paused, "Esc closes Settings first; the pause menu stays")
+	_key(KEY_P)
+	await _frames(3)
+	expect(t.pause_layer == null and not paused, "then P resumes")
 
 	# 9. After Pause -> Resume, the board takes taps again (Blitzo, build 75: "the board went dead after one
 	#    Pause/Resume"). Pause with the button, Resume with a tap, then tap a reachable tile: You moves.

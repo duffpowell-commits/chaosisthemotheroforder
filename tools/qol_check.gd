@@ -383,3 +383,13 @@ func _desk_tap_checks() -> void:
 	await _click(g.teodor_tag.get_global_rect().get_center())
 	await _frames(3)
 	expect(g.teodor_hint != "", "tapping Teodor's tag before you've met him says how to meet him")
+	# A planned job comes off the plan with its labelled Clear button (Blitzo, build 76).
+	g.plan[op] = {"action": "recruit", "op": op, "zone": "dorms", "choice": ""}
+	g.show_district()
+	await _frames(3)
+	var clears: Array = g.find_children("clear_job", "Button", true, false)
+	expect(clears.size() == 1 and clears[0].text.contains("Clear"), "a planned job shows a labelled Clear button")
+	if clears.size() == 1:
+		await _click(clears[0].get_global_rect().get_center())
+		await _frames(3)
+	expect(g.plan.is_empty(), "tapping Clear takes the job off the plan")

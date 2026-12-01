@@ -1068,6 +1068,7 @@ static func _place_tag(r: Rect2, placed: Array[Rect2], dir: int) -> Rect2:
 
 func _process(delta: float) -> void:
 	super(delta)
+	_keep_coach_clear()
 	if overlay:
 		overlay.queue_redraw()  # rings and tags follow units while they tween
 		top_overlay.queue_redraw()
@@ -1135,7 +1136,15 @@ func _draw_goal_markers() -> void:
 
 
 func _marker(font: Font, at: Vector2, t: String, col: Color) -> void:
-	# Off the play area (the camera follows the squad): pin it to the nearest edge with an arrow.
+	var m := _marker_layout(font, at, t)
+	var r: Rect2 = m[0]
+	overlay.draw_rect(r, Color(0.05, 0.06, 0.07, 0.72))
+	overlay.draw_string(font, Vector2(r.position.x + 5, r.position.y + 18), m[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
+
+
+## Where a map marker's box lands: [Rect2, text]. Off the play area (the camera follows the squad) it's
+## pinned to the nearest edge with an arrow. Tags and the coach pill keep clear of these boxes.
+func _marker_layout(font: Font, at: Vector2, t: String) -> Array:
 	var vp := get_viewport().get_visible_rect().size
 	if at.y < TOP_H + 26:
 		t = "▲ " + t.trim_prefix("▣ ")
@@ -1144,9 +1153,22 @@ func _marker(font: Font, at: Vector2, t: String, col: Color) -> void:
 	at.y = clampf(at.y, TOP_H + 26, vp.y - BOTTOM_H - 8)
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 	at.x = clampf(at.x, w / 2 + 8, vp.x - COLUMN_W - w / 2 - 12)
-	var x := at.x - w / 2
-	overlay.draw_rect(Rect2(x - 5, at.y - 18, w + 10, 23), Color(0.05, 0.06, 0.07, 0.72))
-	overlay.draw_string(font, Vector2(x, at.y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
+	return [Rect2(at.x - w / 2 - 5, at.y - 18, w + 10, 23), t]
+
+
+## The goal markers' boxes this frame (UPLOAD HERE, EXIT), for layout. Empty outside the mission.
+func goal_marker_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if battle == null or not battle.mission:
+		return out
+	var font := ThemeDB.fallback_font
+	var aired: bool = battle.upload >= Battle.UPLOAD_TURNS
+	if not aired and battle.box.x >= 0:
+		var at := cam.unproject_position(to_world(battle.box) + Vector3(0, 2.4, 0))
+		out.append(_marker_layout(font, at, "▣ UPLOAD HERE %d/%d" % [battle.upload, Battle.UPLOAD_TURNS])[0])
+	var mid := cam.unproject_position(to_world(Vector2i(Battle.W / 2, Battle.H - 1)) + Vector3(0, 0.05, 0.6))
+	out.append(_marker_layout(font, mid, "▼ EXIT" + ("" if aired else " (after the upload)"))[0])
+	return out
 
 
 ## Cover on the move range (8.5 pass, veteran: "no cover markers"): a bar on each tile edge that
@@ -1228,7 +1250,11 @@ func _draw_threat_odds() -> void:
 ## Name/HP tags at a fixed screen size. Bunched units used to stack their tags
 ## into one unreadable blob: now nearer units keep their spot and the rest get
 ## pushed up, with a thin leader line back to the unit.
+var drawn_tags: Array[Rect2] = []   # last frame's tag boxes (tests read them)
+
+
 func _draw_tags() -> void:
+	drawn_tags.clear()
 	var font := ThemeDB.fallback_font
 	var entries := []
 	for u in unit_tags:
@@ -1244,7 +1270,10 @@ func _draw_tags() -> void:
 		if (a[0] == selected) != (b[0] == selected):
 			return a[0] == selected
 		return a[1].y > b[1].y)
-	var placed: Array[Rect2] = []
+	# The goal markers sit where they sit; tags slide clear of them like they do of each other
+	# (Blitzo, build 76: "EXIT (after the upload)" was covered by Mara's tag).
+	var markers := goal_marker_rects()
+	var placed: Array[Rect2] = markers.duplicate()
 	var h := TAG_SIZE + 4.0
 	for e in entries:
 		var u = e[0]
@@ -1262,9 +1291,15 @@ func _draw_tags() -> void:
 				if r.position.y < TOP_H + 2.0:
 					r = _place_tag(Rect2(anchor.x - w / 2, maxf(anchor.y - h, TOP_H + 2.0), w, h), placed, 1)
 		var vw := get_viewport().get_visible_rect().size.x
-		r.position.x = clampf(r.position.x, 4.0, vw - COLUMN_W - r.size.x - 6.0)  # never clipped by the edge or the column
-		r.position.y = minf(r.position.y, get_viewport().get_visible_rect().size.y - BOTTOM_H - r.size.y - 4.0)  # nor hidden under the bottom bar
+		var vh := get_viewport().get_visible_rect().size.y
+		r = _clamp_tag(r, vw, vh)
+		# The clamps can push a tag back onto a neighbour or a marker: slide again, away from the nearer bar.
+		for k in range(3):
+			if not _hits(r, placed):
+				break
+			r = _clamp_tag(_place_tag(r, placed, 1 if r.position.y < (TOP_H + vh - BOTTOM_H) / 2.0 else -1), vw, vh)
 		placed.append(r)
+		drawn_tags.append(r)
 		var ring: Color = C_RING_US if u.side == Battle.US else (C_RING_WAVER if u.wavering else C_RING_REGIME)
 		if r.end.y < anchor.y - 4.0 or r.position.y > anchor.y:
 			var feet := cam.unproject_position(_feet(u))
@@ -1275,6 +1310,13 @@ func _draw_tags() -> void:
 		var base := Vector2(r.position.x + 5, r.end.y - 5)
 		top_overlay.draw_string_outline(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, 5, Color.BLACK)
 		top_overlay.draw_string(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, unit_tags[u][1])
+
+
+## Never clipped by the screen edge or the button column, nor hidden under the top or bottom bar.
+static func _clamp_tag(r: Rect2, vw: float, vh: float) -> Rect2:
+	r.position.x = clampf(r.position.x, 4.0, vw - COLUMN_W - r.size.x - 6.0)
+	r.position.y = clampf(r.position.y, TOP_H + 2.0, vh - BOTTOM_H - r.size.y - 4.0)
+	return r
 
 
 static func _hits(r: Rect2, placed: Array[Rect2]) -> bool:
@@ -2479,6 +2521,20 @@ func _build_coach(ui: CanvasLayer) -> void:
 	var tw := create_tween().set_loops()
 	tw.tween_property(coach, "modulate:a", 0.85, 0.7)
 	tw.tween_property(coach, "modulate:a", 1.0, 0.7)
+
+
+## The coach pill sits above the bottom bar; if a goal marker would sit under it, lift the pill above the marker.
+func _keep_coach_clear() -> void:
+	if coach == null or not is_instance_valid(coach) or not coach.visible or battle == null:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var home_y := vp.y - BOTTOM_H - 64 - coach.size.y
+	var r := Rect2(coach.global_position.x, home_y, coach.size.x, coach.size.y)
+	for m in goal_marker_rects():
+		if r.grow(4).intersects(m):
+			home_y = minf(home_y, m.position.y - coach.size.y - 8)
+			r.position.y = home_y
+	coach.global_position.y = home_y
 
 
 ## The first move teaches it: the hint goes, for good.
