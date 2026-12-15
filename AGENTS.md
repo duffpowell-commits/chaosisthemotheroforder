@@ -14,8 +14,8 @@ git config core.hooksPath .githooks
 Turns on `.githooks/pre-push` for every agent, not just Claude Code (see Guards).
 
 ## Commands
-- Engine: Godot 4.7.2-stable (4.7.x only, never downgrade). Cloud sandbox: the 4.7.2-stable Linux
-  zip from GitHub releases -> `/usr/local/bin/godot`. Fresh clone: `godot --headless --path . --import`.
+- Engine: Godot 4.8-stable (4.8.x only, never downgrade). In the cloud sandbox, check `godot --version`
+  and put the 4.8-stable Linux binary first on `PATH`. Fresh clone: `godot --headless --path . --import`.
 - Tests: `tools/test.sh` -> `TESTS PASS` (runs `test_cmd` from `.claude/hooks/guard.cfg`: parse check
   `tools/check_scripts.gd`, `tests/run_tests.gd` -> `N passed, 0 failed`, and the run -> mission ->
   run flow check; records the passing tree for the push guard).
