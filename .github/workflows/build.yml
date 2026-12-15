@@ -39,10 +39,16 @@ jobs:
       - name: Unit tests
         # A test that crashes stops without failing a check, so a SCRIPT ERROR is a failure too.
         run: XDG_DATA_HOME=$(mktemp -d) timeout 300 godot --headless --path . --script tests/run_tests.gd 2>&1 | tee tests.log; grep -qE "^[0-9]+ passed, 0 failed" tests.log && ! grep -q "SCRIPT ERROR" tests.log
+      - name: Test runner self-test (a script error must fail, not pass)
+        run: XDG_DATA_HOME=$(mktemp -d) timeout 300 tools/test_runner_selftest.sh
       - name: Run -> mission -> run flow
         run: XDG_DATA_HOME=$(mktemp -d) timeout 300 godot --headless --path . --script tools/mission_flow_check.gd 2>&1 | tee flow.log; grep -q "^ALL OK" flow.log && ! grep -q "SCRIPT ERROR" flow.log
       - name: QoL check (pause, back button, saves)
         run: XDG_DATA_HOME=$(mktemp -d) timeout 300 godot --headless --path . --script tools/qol_check.gd 2>&1 | tee qol.log; grep -q "^QOL PASS" qol.log && ! grep -q "SCRIPT ERROR" qol.log
+      - name: Card touch check (brief Go on iPhone web, touch, thumb down, rotation, repeated taps)
+        run: XDG_DATA_HOME=$(mktemp -d) timeout 300 godot --headless --path . --script tools/card_touch_check.gd 2>&1 | tee card.log; grep -q "^CARD TOUCH PASS" card.log && ! grep -q "SCRIPT ERROR" card.log
+      - name: Opening check (Two Cuts length, skip, back, captions)
+        run: XDG_DATA_HOME=$(mktemp -d) timeout 300 godot --headless --path . --script tools/opening_check.gd 2>&1 | tee opening.log; grep -q "^OPENING PASS" opening.log && ! grep -q "SCRIPT ERROR" opening.log
       - name: Texture policy (lossy imports keep the APK small)
         run: python3 tools/texture_policy.py --check
       - name: Sound check (each event plays its clip)
@@ -90,6 +96,13 @@ jobs:
           echo "pack: $PCK bytes"
           test "$PCK" -lt 50000000
           ls -la build/web
+      - name: Keep the web build as a download (PRs; nothing is published)
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-${{ github.sha }}
+          path: build/web
+          retention-days: 7
       - name: Publish web build to GitHub Pages (main only)
         if: github.ref == 'refs/heads/main'
         run: |
@@ -145,7 +158,8 @@ jobs:
           REPO_NAME="${GITHUB_REPOSITORY#*/}"
           SLUG=$(echo "$REPO_NAME" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')
           case "$SLUG" in [0-9]*) SLUG="g$SLUG";; esac
-          TITLE=$(sed -n 's/^config\/name="\(.*\)"/\1/p' project.godot)
+          TITLE=$(sed -n 's/^const TITLE := "\(.*\)"/\1/p' scripts/config.gd)  # display name; config/name keeps the save folder
+          test -n "$TITLE"
           echo "${GITHUB_SHA::7} $(date -u +%Y-%m-%d) #${{ github.run_number }}" > build.txt
           echo "${{ github.run_number }}" > build_code.txt
           echo "$GITHUB_REPOSITORY" > repo.txt

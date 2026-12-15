@@ -14,15 +14,46 @@ var failures := 0
 var passed := 0
 
 
+## Counts script errors (bad property access, null calls, wrong types...). Before Dec 1, 2026 a test that hit
+## one stopped early and was counted as PASSED: a false green. Every test now also fails on a new script error.
+## push_error/push_warning are not script errors and don't count (some tests exercise those on purpose).
+class ScriptErrors extends Logger:
+	var count := 0
+	var last := ""
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String,
+			_editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_SCRIPT:
+			count += 1
+			last = "%s (%s:%d)" % [rationale if rationale != "" else code, file, line]
+
+
+var script_errors := ScriptErrors.new()
+
+
 func _init() -> void:
-	for m in get_method_list():
+	OS.add_logger(script_errors)
+	# `-- --fixture res://path.gd` runs that file's test_ methods with this same harness instead of ours
+	# (tools/test_runner_selftest.sh uses it to prove a script error fails).
+	var args := OS.get_cmdline_user_args()
+	var target: Object = self
+	var fx := args.find("--fixture")
+	if fx >= 0 and fx + 1 < args.size():
+		target = load(args[fx + 1]).new()
+		if target.has_method("bind"):
+			target.bind(self)
+	for m in target.get_method_list():
 		if m.name.begins_with("test_"):
 			var before := failures
-			call(m.name)
+			var errors_before := script_errors.count
+			target.call(m.name)
+			if script_errors.count > errors_before:
+				failures += 1
+				print("  script error: ", script_errors.last)
 			if failures == before:
 				passed += 1
 			else:
 				print("FAIL ", m.name)
+	OS.remove_logger(script_errors)
 	print("%d passed, %d failed" % [passed, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -1221,3 +1252,75 @@ func test_fox_cameo() -> void:
 	check(not b2.check_fox(you), "only once a fight")
 	var b3 = Battle.from_dict(b2.to_dict())
 	check(b3.fox == b2.fox and b3.fox_found, "a fight save keeps the fox")
+
+
+## Branding (Dec 1, 2026): players see No One Owns Tomorrow; the save identity stays Chaos.
+## Godot names user:// after config/name on web (/userfs/godot/app_userdata/<name>) and desktop, so
+## config/name must not change, and a custom user dir would move web saves too (/userfs/<custom>).
+func test_brand_title_keeps_save_identity() -> void:
+	# Read the constant through the map: a missing one would be a script error, which this runner counts as a pass.
+	var consts: Dictionary = load("res://scripts/config.gd").get_script_constant_map()
+	check(consts.get("TITLE", "") == "No One Owns Tomorrow", "display title")
+	var proj := ConfigFile.new()
+	proj.load("res://project.godot")
+	check(proj.get_value("application", "config/name", "") == "Chaos Is the Mother of Order",
+		"config/name unchanged (it names the save folder)")
+	check(not proj.get_value("application", "config/use_custom_user_dir", false), "no custom user dir")
+	check(OS.get_user_data_dir().ends_with("Chaos Is the Mother of Order"), "user:// is the old folder")
+	var pre := FileAccess.get_file_as_string("res://export_presets.cfg")
+	check(pre.contains("package/unique_name=\"com.duffpowell.chaosisthemotheroforder\""), "Android package unchanged")
+	check(pre.contains("package/name=\"No One Owns Tomorrow\""), "Android label is the new title")
+	check(pre.contains("document.title = 'No One Owns Tomorrow'"), "web tab title while loading")
+	var ci := FileAccess.get_file_as_string("res://.github/workflows/build.yml")
+	check(ci.contains("scripts/config.gd)") and ci.contains("package\\/name=\\\"$TITLE"),
+		"CI stamps the Android label from Config.TITLE")
+	var ui := FileAccess.get_file_as_string("res://scripts/ui/game.gd")
+	check(ui.contains("_typed(Config.TITLE.to_upper()") and ui.contains("get_window().title = Config.TITLE"),
+		"title screen heading + window/tab title")
+	check(not ui.to_lower().contains("mother of order"), "no old title on screen")
+
+
+## Dec 1: Teodor's personal scene plays the week he joins, one per path; words only.
+func test_story_joined_scenes() -> void:
+	var s := fresh()
+	story_week(s, [act("see_teodor", 0)])
+	s.zones.depot.aid_runs = 2
+	s.heat = 0
+	check(story_week(s, [act("see_teodor", 0)], ["Tell him"]).has("joined_trust"), "trust: the recipe scene")
+	var b := fresh()
+	story_week(b, [act("see_teodor", 0)])
+	b.teodor.knows_skim = true
+	b.heat = 0
+	check(story_week(b, [act("see_teodor", 0)], ["You know about the cargo"]).has("joined_leverage"), "leverage: the second list")
+	var l := fresh()
+	story_week(l, [act("see_teodor", 0)])
+	l.heat = 0
+	check(story_week(l, [act("see_teodor", 0)], ["I can get your brother"]).has("joined_lie"), "lie: the letter")
+	check(not story_week(l, [act("lay_low", 0)]).any(func(n): return n.begins_with("joined_")), "it plays once, not every week")
+	var nodes := Story.load_nodes()
+	for n in ["joined_trust", "joined_leverage", "joined_lie", "dream", "dream_in", "dream_skip", "dream_lie",
+			"dream_confessed", "dream_leverage", "dream_trust", "dream_blank", "dream_queue"]:
+		check(nodes.has(n) and not nodes[n].any(func(o): return o.op == "set"), "%s sets nothing the rules read" % n)
+
+
+## Dec 1: the night-before dream reads the Ledger so far; the Anchor is its only regime voice; staying up skips it.
+func test_dream_reads_the_ledger() -> void:
+	var nodes := Story.load_nodes()
+	var base := {"aid_runs": 0, "knows_skim": false, "lied": false, "confessed": false, "path": "", "loyalty": "",
+		"legitimacy": 0, "heat": 0, "week": 3, "kills": 0}
+	var want := {"lie": "A promise to a man about his brother", "leverage": "kept on file", "trust": "paid in full", "": "Nothing else yet"}
+	for path in want:
+		var ctx := base.duplicate()
+		ctx.path = path
+		var lines: Array = play(nodes, "dream", ctx, ["Sleep"])[0]
+		check(lines.any(func(x): return String(x).contains(want[path])), "path '%s' gets its receipt" % path)
+		var speakers := {}
+		for x in lines:
+			speakers[String(x).get_slice("|", 0)] = true
+		check(speakers.keys().all(func(k): return k in ["", "ANCHOR", "YOU"]), "only the Anchor speaks for the regime")
+	var c := base.duplicate()
+	c.path = "lie"
+	c.confessed = true
+	check((play(nodes, "dream", c, ["Sleep"])[0] as Array).any(func(x): return String(x).contains("returned")), "a confessed lie is 'returned'")
+	var awake: Array = play(nodes, "dream", base.duplicate(), ["Stay up"])[0]
+	check(not awake.any(func(x): return String(x).begins_with("ANCHOR")), "staying up skips the dream")

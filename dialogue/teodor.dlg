@@ -43,6 +43,7 @@ if aid_runs >= 2 -> honest_yes
 TEODOR: Everyone wants something back.
 TEODOR: Words are cheap at two in the morning. Show me, don't tell me.
 > He means the depot. He means his people eating.
+> He pours your tea out on the gravel. Not angry. Just not yet.
 -> END
 
 == honest_yes
@@ -60,6 +61,7 @@ TEODOR: And who would you tell?
 YOU: Nobody. If you help us.
 TEODOR: So that's what you are.
 TEODOR: Fine. I'll carry your boxes. Don't turn your back on me.
+> He doesn't look up as you go. The kettle screams and he lets it.
 -> END
 
 == lie
@@ -70,12 +72,14 @@ TEODOR: You can do that?
 YOU: We can do that.
 TEODOR: Then I'm yours. The whole shift is yours.
 > There is no one inside Kell. There never was.
+> On the way out you pass the wall of manifests. Your name isn't on any of them. Yet.
 -> END
 
 == around
 set choice = ""
 > You talk about the weather, the price of bread, a football match neither of you watched.
 TEODOR: Good tea. Come back when you've decided who you are.
+> The tea is still warm when you leave. You don't know what that means. Neither does he.
 -> END
 
 == confess
@@ -132,4 +136,29 @@ KESH: Teodor was the only one who knew the new address.
 TEODOR: They took my brother for four pages of recipes.
 TEODOR: Tonight the cranes stop. Nobody loads anything for anybody until they listen.
 > One by one, the floodlights go dark.
+-> END
+
+# --- Dec 1, 2026: Teodor's personal scenes. Played after the week he joins (Story.post_beats).
+# Words only: none of them sets anything the rules read.
+
+== joined_trust
+> Gate 4, after the shift. Teodor leaves his cup upside down on the tea shack shelf, next to yours.
+TEODOR: My brother's newsletter. Page three.
+> A folded page, soft from being carried. A recipe for barley soup. Someone has underlined "don't rush the onions."
+TEODOR: Make it the way he wrote it. Not the way the canteen does.
+YOU: What's the difference?
+TEODOR: Six years.
+-> END
+
+== joined_leverage
+> The crates are on the east gate before dawn. Counted, stacked, labelled in his hand.
+> Under the manifest there's a second list. Your names. Your addresses. Nothing else.
+> He doesn't come to the tea shack this week.
+-> END
+
+== joined_lie
+> Teodor catches you at the gate with a sealed envelope.
+TEODOR: For my brother. When your people get him out.
+TEODOR: Tell him I kept the newsletter. All four pages.
+> You put it in your jacket. It stays there.
 -> END
