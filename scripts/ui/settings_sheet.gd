@@ -182,7 +182,7 @@ static func _slider(col: Control, st: Node, title: String, key: String, lo: floa
 
 
 static func _grabber() -> Texture2D:
-	var img := Image.create(36, 36, false, Image.FORMAT_RGBA8)
+	var img := Image.create_empty(36, 36, false, Image.FORMAT_RGBA8)
 	for y in 36:
 		for x in 36:
 			var d := Vector2(x - 17.5, y - 17.5).length()
