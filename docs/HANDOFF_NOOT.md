@@ -12,6 +12,66 @@ other builder's branch or PR until both are labeled for review.
 - Web build: `godot --headless --path . --export-release "Web" build/web/index.html` (needs the 4.8 `web_nothreads` templates).
 - The APK comes from CI on the PR (no Android SDK in a cloud session; never make a signing key).
 
+## M7. Candidate (Dec 16, 2026)
+Every check below was run on the code of the M6 commit; this commit adds only this note. The PR stays a draft: not
+merged, not released, not published, no jam entry.
+
+**What plays:** title -> character creator (face, loss, class, level) -> the Two Cuts opening -> six weeks in the
+Rail Yards that teach one idea a week -> the city planner over 12 districts in three acts -> one tactical operation a
+district (broadcasts, break-ins, two strikes, two marches) -> rallies or seizures -> a coalition of six key people who
+can be won by trust, leverage or a lie, who watch the Ledger, and who walk out or sell you -> event cards (seats,
+foreign offers and their bills, the regime's moves, one card for each of the eight named volunteers) -> Kell and
+Continuity Square -> the Republic: seven articles, up to seven visitors -> one of 11 endings that reads back the
+Ledger, the people, the foreign paper and what the city remembers, with your people in faces or in visors -> credits
+-> New Game Plus.
+
+**Counts:** 12 districts, 12 tactical missions (8 "work the objective and get out" operations, two of them
+broadcasts; 2 strikes; 2 marches), 17 named people (3 core, 6 key recruits, 8 cast) plus 40 volunteer names, 46 event cards with 117
+answers, 7 articles with 22 options, 7 visitors, 14 Ledger methods and 12 marks, 11 endings, 472 lines of scene
+dialogue in 159 scenes (plus the cards' and endings' text). A bot run on standard is 62 weeks and 13 fights.
+**"About 20 hours" is not met.** My estimate for a first run is 5 to 7 hours; the other endings and New Game Plus
+add replays, not new districts.
+
+**Checks and where their output is:**
+- `tools/test.sh` -> TESTS PASS, 116 tests.
+- `tools/playthrough.gd -- 20 mix <level>` -> PLAYTHROUGH PASS at story, standard and brutal (docs/noot/BALANCE.md).
+- `tools/mission_table.gd -- 300 all [seeds N]` -> the 60 to 70 table on three sets of fights (docs/noot/BALANCE.md).
+- `tools/campaign_ui_check.gd` -> CAMPAIGN UI PASS (every screen, touch sizes, New Game Plus; pictures in
+  docs/renders/noot/m1 to m6).
+- `qol_check`, `opening_check`, `card_touch_check`, `sound_check`, `mission_flow_check`, `test_runner_selftest.sh` -> PASS.
+- Drawn bot fights to the end, exit 0: Signal Box, The Customs Gate (strike), The Square (march), Dead Air.
+- `tools/lite_bench.gd` -> normal against lite (docs/noot/BALANCE.md).
+- Web export from this commit: pack 46.5 MB. APK: the `apk` artifact of CI's build on the PR's head.
+
+**Left out, thin, or filled from a template (say this to anyone who plays it):**
+- The city is a list of district cards, not a drawn map (districts have map positions in data; no screen uses them).
+- All twelve fights share the Rail Yards street model behind the grid, tinted per district. The maps differ.
+- Six districts have no person of their own (Foundry Flats, The Exchange, Northgate, Broadcast Hill, Kell, the
+  Square): they are a blurb, a mission and whatever cards land there.
+- New people's faces and bodies are recoloured stand-ins of the four painted cast. No new art, models or sound.
+- The six seat cards are one template with each ally's own words. Volunteers past the named eight are names only.
+- Prisoners (White Flag) only matter to one card, The Exchange.
+- Every line of story is a first draft for Duff and the writing lane; the voice guide's outline review was skipped by
+  the scope doc's own rule for this build.
+- CI runs the tests and builds the APK; it does not run the UI check, the playthrough or the table (the workflow
+  files are not this build's to edit). Those were run by hand on this commit.
+
+**Not verified:** nothing has been played on a real phone or by a person. The web build was not opened in a browser
+this session. Frame rate on a phone is unknown; normal graphics is heavy (BALANCE.md). The balance is the bot's.
+
+**What a reviewer should look at first:**
+1. docs/noot/BALANCE.md, "What the numbers hide": the police jam at the Foundry Picket's gate, the eighth guard at
+   Kell, the one-guard cliff on stealth maps. The table passes; these are why I wouldn't trust it blind.
+2. The coalition rule (`Campaign._offend`, `shortcut`, `_coalition_strain`, `betray`): is strain legible enough from the
+   report line and the planner word, and is 4 the right number?
+3. `Campaign.decide_ending` against the new marks and visitors: The Doors and the three foreign visitors move
+   stability and Corruption after the thresholds were set in M1.
+4. `data/events.json`: 46 cards of free-form effects. The tests check every effect key and that every dirty answer
+   leaves a mark; they don't check that every card's numbers are sensible.
+5. The fight's top bar grew from 56 to 64 px (`TOP_H`) and the reflection probe is drawn once (`render_test.gd`):
+   both touch every fight's picture.
+6. The writing, as writing.
+
 ## M6. Replay, difficulty and phones (Dec 16, 2026)
 - **Three levels, tuned per mission.** One guard more or less was far too coarse a step (brutal was 5 percent at the
   Garden Party and 0 at the Motor Pool). Each mission now carries its own numbers for story and brutal
