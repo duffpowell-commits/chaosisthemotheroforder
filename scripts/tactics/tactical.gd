@@ -36,7 +36,7 @@ const C_THREAT_SHOOT := Color(0.88, 0.35, 0.27, 0.08)
 const C_SMOKE := Color(0.82, 0.83, 0.85)
 const C_DARK := Color(0.0, 0.0, 0.0, 0.45)  # near-black: blue is taken by move range and the regime
 const C_TOOL := Color(0.92, 0.92, 0.88)  # tool targeting: neutral, not team or danger
-const TAG_SIZE := 19
+const TAG_SIZE := 22   # was 19; Blitzo (build 75): guard labels too small on the busy board
 const GRADE_GRAIN := 0.2  # the tactical map keeps the Frontline grade, lighter
 const GRADE_CRUSH := 0.45
 const GRADE_SAT := 0.6       # colour kept on the tactical map (street grade is 0.07)
@@ -95,9 +95,15 @@ var result_panel: PanelContainer
 var result_label: Label
 var result_buttons: VBoxContainer
 var goal_btn: Button
+var pause_btn: Button   # Dec 1: the web has no back button, so the pause menu needs its own way in
+var _vis_cb: JavaScriptObject   # web: pause when the tab is hidden (keeps the callback alive)
 var hud_layer: CanvasLayer
 var brief_panel: PanelContainer   # 8.5 pass: what the mission wants, before turn 1 and on "Goal"
 var regime_panel: PanelContainer  # 8.5 pass: what the regime just did, one line per event
+var card_closed_ms := -100000  # when a card last closed: the taps right after it don't reach the map
+var card_closed_frame := -100
+const CARD_TAP_GUARD_MS := 450  # a second tap on Go (slow phone, double tap) mustn't move or deselect anyone
+const CARD_TAP_GUARD_FRAMES := 3  # ...also counted in frames: on a slow frame the queued taps land after 450 ms
 var tip_label: Label              # 8.5 pass: one-time tips (?, Wavering, ALARM, nerve)
 
 
@@ -111,6 +117,10 @@ func _ready() -> void:
 	_build_tactical_camera()
 	_build_grade_only()
 	_build_hud()
+	_watch_tab_visibility()
+	var keys := _PauseKeys.new()   # Esc / P open and close the pause menu (desktop browsers)
+	keys.fight = self
+	add_child(keys)
 	feel = Feel.new()
 	add_child(feel)
 	feel.setup(cam, self)
@@ -450,6 +460,12 @@ func _build_hud() -> void:
 	goal_btn.custom_minimum_size = Vector2(96, 40)
 	goal_btn.add_theme_font_size_override("font_size", _fs(20))
 	tb.add_child(goal_btn)
+	pause_btn = _hud_button("Pause", func(): _set_paused(true))
+	pause_btn.name = "pause_btn"
+	pause_btn.custom_minimum_size = Vector2(150, TOP_H)   # as tall as the bar allows: ~76x28 pt on an iPhone 11
+	pause_btn.add_theme_font_size_override("font_size", _fs(20))
+	pause_btn.tooltip_text = "Pause: settings, save and quit (Esc / P)"
+	tb.add_child(pause_btn)
 
 	var bottom := PanelContainer.new()
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -1052,6 +1068,7 @@ static func _place_tag(r: Rect2, placed: Array[Rect2], dir: int) -> Rect2:
 
 func _process(delta: float) -> void:
 	super(delta)
+	_keep_coach_clear()
 	if overlay:
 		overlay.queue_redraw()  # rings and tags follow units while they tween
 		top_overlay.queue_redraw()
@@ -1119,7 +1136,15 @@ func _draw_goal_markers() -> void:
 
 
 func _marker(font: Font, at: Vector2, t: String, col: Color) -> void:
-	# Off the play area (the camera follows the squad): pin it to the nearest edge with an arrow.
+	var m := _marker_layout(font, at, t)
+	var r: Rect2 = m[0]
+	overlay.draw_rect(r, Color(0.05, 0.06, 0.07, 0.72))
+	overlay.draw_string(font, Vector2(r.position.x + 5, r.position.y + 18), m[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
+
+
+## Where a map marker's box lands: [Rect2, text]. Off the play area (the camera follows the squad) it's
+## pinned to the nearest edge with an arrow. Tags and the coach pill keep clear of these boxes.
+func _marker_layout(font: Font, at: Vector2, t: String) -> Array:
 	var vp := get_viewport().get_visible_rect().size
 	if at.y < TOP_H + 26:
 		t = "▲ " + t.trim_prefix("▣ ")
@@ -1128,9 +1153,35 @@ func _marker(font: Font, at: Vector2, t: String, col: Color) -> void:
 	at.y = clampf(at.y, TOP_H + 26, vp.y - BOTTOM_H - 8)
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 	at.x = clampf(at.x, w / 2 + 8, vp.x - COLUMN_W - w / 2 - 12)
-	var x := at.x - w / 2
-	overlay.draw_rect(Rect2(x - 5, at.y - 18, w + 10, 23), Color(0.05, 0.06, 0.07, 0.72))
-	overlay.draw_string(font, Vector2(x, at.y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
+	return [Rect2(at.x - w / 2 - 5, at.y - 18, w + 10, 23), t]
+
+
+## The goal markers' boxes this frame (UPLOAD HERE, EXIT), for layout. Empty outside the mission.
+var _marker_cache: Array[Rect2] = []
+var _marker_cache_frame := -1
+
+
+func goal_marker_rects() -> Array[Rect2]:
+	# Tags and the coach pill both ask every frame: project the markers once per frame.
+	var f := Engine.get_process_frames()
+	if f != _marker_cache_frame:
+		_marker_cache = _goal_marker_rects_now()
+		_marker_cache_frame = f
+	return _marker_cache
+
+
+func _goal_marker_rects_now() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if battle == null or not battle.mission:
+		return out
+	var font := ThemeDB.fallback_font
+	var aired: bool = battle.upload >= Battle.UPLOAD_TURNS
+	if not aired and battle.box.x >= 0:
+		var at := cam.unproject_position(to_world(battle.box) + Vector3(0, 2.4, 0))
+		out.append(_marker_layout(font, at, "▣ UPLOAD HERE %d/%d" % [battle.upload, Battle.UPLOAD_TURNS])[0])
+	var mid := cam.unproject_position(to_world(Vector2i(Battle.W / 2, Battle.H - 1)) + Vector3(0, 0.05, 0.6))
+	out.append(_marker_layout(font, mid, "▼ EXIT" + ("" if aired else " (after the upload)"))[0])
+	return out
 
 
 ## Cover on the move range (8.5 pass, veteran: "no cover markers"): a bar on each tile edge that
@@ -1212,7 +1263,11 @@ func _draw_threat_odds() -> void:
 ## Name/HP tags at a fixed screen size. Bunched units used to stack their tags
 ## into one unreadable blob: now nearer units keep their spot and the rest get
 ## pushed up, with a thin leader line back to the unit.
+var drawn_tags: Array[Rect2] = []   # last frame's tag boxes (tests read them)
+
+
 func _draw_tags() -> void:
+	drawn_tags.clear()
 	var font := ThemeDB.fallback_font
 	var entries := []
 	for u in unit_tags:
@@ -1228,7 +1283,12 @@ func _draw_tags() -> void:
 		if (a[0] == selected) != (b[0] == selected):
 			return a[0] == selected
 		return a[1].y > b[1].y)
-	var placed: Array[Rect2] = []
+	# The goal markers sit where they sit; tags slide clear of them like they do of each other
+	# (Blitzo, build 76: "EXIT (after the upload)" was covered by Mara's tag).
+	var markers := goal_marker_rects()
+	var placed: Array[Rect2] = markers.duplicate()
+	if coach != null and is_instance_valid(coach) and coach.visible:
+		placed.append(coach.get_global_rect())   # the pill draws over tags; keep them out from under it
 	var h := TAG_SIZE + 4.0
 	for e in entries:
 		var u = e[0]
@@ -1246,9 +1306,15 @@ func _draw_tags() -> void:
 				if r.position.y < TOP_H + 2.0:
 					r = _place_tag(Rect2(anchor.x - w / 2, maxf(anchor.y - h, TOP_H + 2.0), w, h), placed, 1)
 		var vw := get_viewport().get_visible_rect().size.x
-		r.position.x = clampf(r.position.x, 4.0, vw - COLUMN_W - r.size.x - 6.0)  # never clipped by the edge or the column
-		r.position.y = minf(r.position.y, get_viewport().get_visible_rect().size.y - BOTTOM_H - r.size.y - 4.0)  # nor hidden under the bottom bar
+		var vh := get_viewport().get_visible_rect().size.y
+		r = _clamp_tag(r, vw, vh)
+		# The clamps can push a tag back onto a neighbour or a marker: slide again, away from the nearer bar.
+		for k in range(3):
+			if not _hits(r, placed):
+				break
+			r = _clamp_tag(_place_tag(r, placed, 1 if r.position.y < (TOP_H + vh - BOTTOM_H) / 2.0 else -1), vw, vh)
 		placed.append(r)
+		drawn_tags.append(r)
 		var ring: Color = C_RING_US if u.side == Battle.US else (C_RING_WAVER if u.wavering else C_RING_REGIME)
 		if r.end.y < anchor.y - 4.0 or r.position.y > anchor.y:
 			var feet := cam.unproject_position(_feet(u))
@@ -1259,6 +1325,13 @@ func _draw_tags() -> void:
 		var base := Vector2(r.position.x + 5, r.end.y - 5)
 		top_overlay.draw_string_outline(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, 5, Color.BLACK)
 		top_overlay.draw_string(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, unit_tags[u][1])
+
+
+## Never clipped by the screen edge or the button column, nor hidden under the top or bottom bar.
+static func _clamp_tag(r: Rect2, vw: float, vh: float) -> Rect2:
+	r.position.x = clampf(r.position.x, 4.0, vw - COLUMN_W - r.size.x - 6.0)
+	r.position.y = clampf(r.position.y, TOP_H + 2.0, vh - BOTTOM_H - r.size.y - 4.0)
+	return r
 
 
 static func _hits(r: Rect2, placed: Array[Rect2]) -> bool:
@@ -1394,6 +1467,45 @@ func _back() -> void:
 	_set_paused(pause_layer == null)
 
 
+## Esc / P toggle the pause menu like Android's back button. It runs while the tree is paused (the fight itself
+## doesn't), so the same key also closes the menu; it reads keys in _input so a focused button can't swallow P
+## (Blitzo, build 75: P did nothing and a second Esc didn't close the menu).
+class _PauseKeys extends Node:
+	var fight: Node
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+
+	func _input(event: InputEvent) -> void:
+		var k := event as InputEventKey
+		if k == null or not k.pressed or k.echo:
+			return
+		if k.keycode == KEY_ESCAPE or k.physical_keycode == KEY_ESCAPE or k.keycode == KEY_P or k.physical_keycode == KEY_P:
+			get_viewport().set_input_as_handled()
+			fight._back()
+
+
+## Web (Dec 1): a hidden tab (app switch, lock screen, another tab) saves and pauses, like focus-out on Android.
+## Godot's web build doesn't send focus-out for these, so listen to the page's visibilitychange.
+func _watch_tab_visibility() -> void:
+	if not OS.has_feature("web"):
+		return
+	_vis_cb = JavaScriptBridge.create_callback(_on_tab_visibility)
+	JavaScriptBridge.get_interface("document").addEventListener("visibilitychange", _vis_cb)
+
+
+func _on_tab_visibility(_args: Array) -> void:
+	if JavaScriptBridge.eval("document.hidden", true):
+		_save_fight()
+		_set_paused.call_deferred(true)
+
+
+func _exit_tree() -> void:
+	if _vis_cb != null:
+		JavaScriptBridge.get_interface("document").removeEventListener("visibilitychange", _vis_cb)
+		_vis_cb = null
+
+
 ## Mid-fight save (scripts/fight_save.gd). Only fights a run launched; never under autoplay.
 func _save_fight() -> void:
 	if "--autoplay" in OS.get_cmdline_user_args() or battle == null:
@@ -1483,6 +1595,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if (brief_panel != null and brief_panel.visible) or (regime_panel != null and regime_panel.visible):
 		_close_card()   # a tap on the map closes the card; it doesn't also move someone
 		return
+	if Time.get_ticks_msec() - card_closed_ms < CARD_TAP_GUARD_MS or Engine.get_process_frames() - card_closed_frame <= CARD_TAP_GUARD_FRAMES:
+		return  # the rest of a double tap on Go lands here: don't move or deselect anyone (iPhone web, Nov 30)
 	_coach_done_soft()
 	var o := cam.project_ray_origin(at)
 	var d := cam.project_ray_normal(at)
@@ -2409,10 +2523,33 @@ func _build_coach(ui: CanvasLayer) -> void:
 	coach.position.y -= BOTTOM_H + 64
 	coach.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	coach.add_theme_constant_override("outline_size", 10)
+	# A solid pill, not see-through text (Blitzo, build 75: it read as semi-transparent over the board).
+	var pill := StyleBoxFlat.new()
+	pill.bg_color = Color(0.05, 0.06, 0.08, 0.92)
+	pill.set_corner_radius_all(10)
+	pill.content_margin_left = 22
+	pill.content_margin_right = 22
+	pill.content_margin_top = 6
+	pill.content_margin_bottom = 8
+	coach.add_theme_stylebox_override("normal", pill)
 	ui.add_child(coach)
 	var tw := create_tween().set_loops()
-	tw.tween_property(coach, "modulate:a", 0.45, 0.7)
+	tw.tween_property(coach, "modulate:a", 0.85, 0.7)
 	tw.tween_property(coach, "modulate:a", 1.0, 0.7)
+
+
+## The coach pill sits above the bottom bar; if a goal marker would sit under it, lift the pill above the marker.
+func _keep_coach_clear() -> void:
+	if coach == null or not is_instance_valid(coach) or not coach.visible or battle == null:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var home_y := vp.y - BOTTOM_H - 64 - coach.size.y
+	var r := Rect2(coach.global_position.x, home_y, coach.size.x, coach.size.y)
+	for m in goal_marker_rects():
+		if r.grow(4).intersects(m):
+			home_y = minf(home_y, m.position.y - coach.size.y - 8)
+			r.position.y = home_y
+	coach.global_position.y = maxf(home_y, TOP_H + 8.0)   # never onto the top bar (Blitzo, build 78)
 
 
 ## The first move teaches it: the hint goes, for good.
@@ -2459,18 +2596,48 @@ func _show_card(title: String, body: String, buttons: Array, wide := 640) -> Pan
 	row.add_theme_constant_override("separation", 12)
 	row.alignment = BoxContainer.ALIGNMENT_END
 	v.add_child(row)
+	# Each card acts once, however the tap arrives (click, touch, or both for one tap).
+	var fired := [false]
+	var once := func(cb: Callable) -> void:
+		if fired[0]:
+			return
+		fired[0] = true
+		cb.call()
 	for bt in buttons:
-		var btn := _hud_button(bt[0], bt[1])
+		var act: Callable = once.bind(bt[1])
+		var btn := _hud_button(bt[0], act)
 		btn.custom_minimum_size = Vector2(200, 64)
+		btn.gui_input.connect(_card_touch.bind(btn, act))
 		row.add_child(btn)
+	# One-button cards (brief, regime turn): a tap anywhere on the card does what the button does.
+	if buttons.size() == 1:
+		p.gui_input.connect(_card_touch.bind(p, once.bind(buttons[0][1]), true))
 	brief_panel = p
 	return p
+
+
+## Touch path for card taps (iPhone Safari, Nov 30, 2026: build 62's brief "Go" did nothing).
+## Godot turns only one finger at a time into a mouse click. With a thumb resting on the glass
+## (holding the phone sideways) that finger owns the click, so a second finger's tap reaches the
+## Button only as a screen touch and Button.pressed never fires. Act on the touch release itself.
+## `whole`: the card body, which acts on any tap that lands and lifts on it (touch or mouse).
+func _card_touch(ev: InputEvent, ctl: Control, act: Callable, whole := false) -> void:
+	var up := false
+	if ev is InputEventScreenTouch and not ev.pressed and not ev.canceled:
+		up = whole or Rect2(Vector2.ZERO, ctl.size).grow(8).has_point(ev.position)
+	elif whole and ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		up = true
+	if up:
+		ctl.accept_event()
+		act.call()
 
 
 func _close_card() -> void:
 	for p in [brief_panel, regime_panel]:
 		if p != null and is_instance_valid(p):
 			p.queue_free()
+			card_closed_ms = Time.get_ticks_msec()
+			card_closed_frame = Engine.get_process_frames()
 	brief_panel = null
 	regime_panel = null
 
