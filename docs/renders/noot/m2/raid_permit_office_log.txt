@@ -1,0 +1,30 @@
+policy: quiet, turns: 11, frames: 52, stalled: false
+{ "aired": true, "success": true, "mission": "permit_office", "first_shot": false, "kind": "upload", "kills": 2, "defections": 0, "subdued": 4, "dead": [], "hurt": [], "out": ["You", "Mara", "Kesh", "Teodor"], "you_dead": false, "prisoners": 0, "fled": 0, "radio_used": false, "turns": 11 }
+The floodlight dies. The north yard goes black
+Guard 3 goes to check the junction box
+You subdue Guard 3
+Guard 1 spots Teodor (2 tiles: too close to stay hidden) and shouts
+Guard 1 takes aim but holds fire
+Rookie 2 is alerted: You fire
+You hit Rookie 2 (80%)
+The alarm sounds
+You hit Rookie 2 (80%), down
+Teodor subdues Guard 1
+The floodlight comes back on
+Mara starts pulling the debt files
+Mara is on overwatch
+Kesh is on overwatch
+Teodor is on overwatch
+Reinforcements pour in from the north
+You subdue Riot 1
+Mara subdues Riot 3
+The debt files are gone. Nobody in Saltmarket owes the inspectors a thing
+Kesh pops a smoke flare
+Every guard stares at the screens
+Mara hits Riot 2 (65%)
+Riot 2 breaks and runs
+Mara hits Riot 2 (65%), down
+Teodor gets out
+You get out
+Kesh gets out
+Mara gets out

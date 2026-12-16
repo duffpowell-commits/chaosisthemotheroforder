@@ -139,8 +139,9 @@
      ]
     ]
    ],
-   "guards": 4,
+   "guards": 3,
    "extra": 1,
+   "extra_pct": 50,
    "ref_squad": 3,
    "fox_walls": true,
    "reward": {
@@ -287,9 +288,19 @@
      ]
     ]
    ],
+   "kinds": [
+    "",
+    "rookie",
+    "",
+    "",
+    "shield",
+    "",
+    "rookie",
+    ""
+   ],
    "guards": 3,
    "extra": 0,
-   "extra_pct": 42,
+   "extra_pct": 50,
    "ref_squad": 4,
    "reward": {
     "control": 60,
@@ -298,38 +309,37 @@
   },
   {
    "id": "lantern_march",
-   "name": "The Clock Tower",
+   "name": "The Lantern Row March",
    "district": "lantern_row",
-   "kind": "upload",
+   "kind": "escort",
    "theme": "campus",
-   "brief": "The campus clock tower has the only loudspeakers the university never switched off. Reach the tower door, work it on two separate turns, and the whole quarter hears the names of the detained. Leave by the south edge.",
+   "brief": "Four thousand students are walking from the union to the clock tower to read out the names of the detained. Keep the road ahead of them clear and they get there. Police in the road stop the march; police pushing into it break it, and if it breaks, everyone of yours still on the street is arrested. No rifles today, unless you bring them.",
    "objective": {
-    "noun": "tower door",
-    "verb": "Wire speakers",
-    "start": "wiring the tower speakers",
-    "done": "The clock tower reads the names of the detained to the whole quarter",
-    "marker": "TOWER DOOR",
-    "after": "ON AIR: get out south"
+    "noun": "march",
+    "verb": "March",
+    "done": "The march reaches the clock tower. Four thousand people read the names out loud",
+    "marker": "THE MARCH",
+    "after": "THEY MADE IT: get out south"
    },
    "map": [
     "..............",
-    "...FF....FF...",
-    "...FF.B..FF...",
+    ".FF........FF.",
+    ".FF..h.....FF.",
     "..............",
-    ".h....hh....h.",
+    ".h..FF..FF..h.",
+    "....FF..FF....",
     "..............",
-    "..FF......FF..",
-    "..FF..GG..FF..",
-    "......GG......",
-    ".h..........h.",
-    "....F....F....",
-    "J...F....F....",
     "..h........h..",
+    ".FF........FF.",
+    ".FF..h.....FF.",
+    "..............",
+    "J...h....h....",
+    "..............",
     ".............."
    ],
    "spawns": [
     [
-     3,
+     5,
      13
     ],
     [
@@ -337,20 +347,46 @@
      13
     ],
     [
-     10,
+     4,
+     12
+    ],
+    [
+     8,
+     12
+    ],
+    [
+     3,
      13
     ],
     [
-     1,
+     9,
      13
+    ]
+   ],
+   "crowd": [
+    [
+     6,
+     12
     ],
     [
-     5,
-     13
+     6,
+     10
     ],
     [
-     12,
-     13
+     6,
+     8
+    ],
+    [
+     6,
+     6
+    ],
+    [
+     6,
+     4
+    ],
+    [
+     6,
+     2
     ]
    ],
    "routes": [
@@ -360,84 +396,96 @@
       3
      ],
      [
-      8,
+      6,
       3
      ]
     ],
     [
      [
-      0,
-      2
+      7,
+      3
      ],
      [
-      0,
-      6
+      7,
+      5
      ]
     ],
     [
      [
-      13,
-      2
-     ],
-     [
-      13,
+      3,
       6
-     ]
-    ],
-    [
+     ],
      [
       5,
-      5
+      6
+     ]
+    ],
+    [
+     [
+      10,
+      6
      ],
      [
       8,
-      5
-     ]
-    ],
-    [
-     [
-      1,
-      8
-     ],
-     [
-      4,
-      8
-     ]
-    ],
-    [
-     [
-      9,
-      8
-     ],
-     [
-      12,
-      8
+      6
      ]
     ],
     [
      [
       6,
-      10
+      0
      ],
      [
-      7,
-      12
+      6,
+      1
      ]
     ],
     [
      [
       2,
+      3
+     ],
+     [
+      3,
+      5
+     ]
+    ],
+    [
+     [
+      11,
+      3
+     ],
+     [
+      10,
+      5
+     ]
+    ],
+    [
+     [
+      8,
       0
      ],
      [
-      11,
-      0
+      7,
+      1
      ]
     ]
    ],
-   "guards": 5,
+   "kinds": [
+    "",
+    "rookie",
+    "",
+    "",
+    "rookie",
+    "shield",
+    "",
+    "shield"
+   ],
+   "wave_n": 1,
+   "wave_until": 6,
+   "guards": 4,
    "extra": 0,
-   "extra_pct": 31,
+   "extra_pct": 74,
    "ref_squad": 4,
    "reward": {
     "control": 60,
@@ -446,38 +494,41 @@
   },
   {
    "id": "customs_shed",
-   "name": "The Customs Shed",
+   "name": "The Customs Gate",
    "district": "harbor_gate",
-   "kind": "upload",
+   "kind": "hold",
    "theme": "port",
-   "brief": "Customs holds the manifests that show who really owns the cargo nobody inspects. Reach the manifest cage, work it on two separate turns, and the port's dirty books are yours. Leave by the south edge.",
+   "brief": "The dock is out and customs wants the trucks through. Put a line across the gate and hold it: three of the six places manned at the end of your turn, six turns running. They'll come with batons. If you swing first, or shoot, it stops being a strike.",
    "objective": {
-    "noun": "manifest cage",
-    "verb": "Copy manifests",
-    "start": "copying the manifests",
-    "done": "You have the manifests. The port's owners have a problem",
-    "marker": "MANIFESTS HERE",
-    "after": "COPIED: get out south"
+    "noun": "picket line",
+    "verb": "Hold",
+    "done": "The gate stayed shut. Not one truck left Harbor Gate tonight",
+    "marker": "HOLD THE LINE",
+    "after": "HELD: get out south"
    },
    "map": [
-    "..........B...",
-    ".FFFF.........",
-    "......h..FF...",
-    "..h......FF...",
-    "......GGG.....",
-    ".FF...........",
-    ".FF..h....h...",
-    "..........FFF.",
-    "...GG.........",
-    "J..GG....h....",
-    "..........FF..",
-    ".h...FF.......",
-    ".....FF...h...",
+    "..............",
+    "..FF......FF..",
+    "..FF......FF..",
+    "......hh......",
+    "..............",
+    ".h..........h.",
+    "FF..........FF",
+    "FF..........FF",
+    "..............",
+    "..h..GG..h....",
+    ".....GG.......",
+    ".FF........FF.",
+    "J..h......h...",
     ".............."
    ],
    "spawns": [
     [
-     2,
+     4,
+     13
+    ],
+    [
+     6,
      13
     ],
     [
@@ -485,147 +536,7 @@
      13
     ],
     [
-     12,
-     13
-    ],
-    [
-     0,
-     13
-    ],
-    [
-     4,
-     13
-    ],
-    [
-     10,
-     13
-    ]
-   ],
-   "routes": [
-    [
-     [
-      6,
-      1
-     ],
-     [
-      12,
-      1
-     ]
-    ],
-    [
-     [
-      13,
-      2
-     ],
-     [
-      13,
-      6
-     ]
-    ],
-    [
-     [
-      4,
-      3
-     ],
-     [
-      8,
-      3
-     ]
-    ],
-    [
-     [
-      0,
-      2
-     ],
-     [
-      0,
-      4
-     ]
-    ],
-    [
-     [
-      6,
-      7
-     ],
-     [
-      9,
-      7
-     ]
-    ],
-    [
-     [
-      3,
-      5
-     ],
-     [
-      4,
-      7
-     ]
-    ],
-    [
-     [
-      11,
-      8
-     ],
-     [
-      13,
-      9
-     ]
-    ],
-    [
-     [
-      7,
-      10
-     ],
-     [
-      9,
-      11
-     ]
-    ]
-   ],
-   "guards": 5,
-   "extra": 0,
-   "extra_pct": 47,
-   "ref_squad": 4,
-   "reward": {
-    "control": 60,
-    "support": 15
-   }
-  },
-  {
-   "id": "foundry_gate",
-   "name": "The Foundry Gate",
-   "district": "foundry_flats",
-   "kind": "upload",
-   "theme": "foundry",
-   "brief": "The plant's time clock decides who gets paid and who gets reported. Reach the clock room, work it on two separate turns, and the blacklist dies with it. Leave by the south edge.",
-   "objective": {
-    "noun": "clock room",
-    "verb": "Wipe blacklist",
-    "start": "wiping the blacklist",
-    "done": "The blacklist is gone. Every name on it clocks in tomorrow",
-    "marker": "CLOCK ROOM",
-    "after": "WIPED: get out south"
-   },
-   "map": [
-    "..............",
-    ".B....FFFF....",
-    "..........h...",
-    "FF............",
-    "FF..hh....GG..",
-    "..........GG..",
-    "...F..........",
-    "...F...h..FF..",
-    "..........FF..",
-    ".GG...F.......",
-    ".GG...F....h..",
-    "..............",
-    "J...h....FF...",
-    ".............."
-   ],
-   "spawns": [
-    [
-     3,
+     5,
      13
     ],
     [
@@ -633,11 +544,182 @@
      13
     ],
     [
-     11,
+     9,
+     13
+    ]
+   ],
+   "pickets": [
+    [
+     4,
+     7
+    ],
+    [
+     5,
+     7
+    ],
+    [
+     6,
+     7
+    ],
+    [
+     7,
+     7
+    ],
+    [
+     8,
+     7
+    ],
+    [
+     9,
+     7
+    ]
+   ],
+   "hold_need": 3,
+   "work_turns": 6,
+   "routes": [
+    [
+     [
+      5,
+      2
+     ],
+     [
+      5,
+      4
+     ]
+    ],
+    [
+     [
+      8,
+      2
+     ],
+     [
+      8,
+      4
+     ]
+    ],
+    [
+     [
+      6,
+      1
+     ],
+     [
+      6,
+      2
+     ]
+    ],
+    [
+     [
+      9,
+      1
+     ],
+     [
+      9,
+      3
+     ]
+    ],
+    [
+     [
+      4,
+      0
+     ],
+     [
+      4,
+      2
+     ]
+    ],
+    [
+     [
+      7,
+      0
+     ],
+     [
+      7,
+      1
+     ]
+    ],
+    [
+     [
+      11,
+      3
+     ],
+     [
+      10,
+      4
+     ]
+    ],
+    [
+     [
+      2,
+      3
+     ],
+     [
+      3,
+      4
+     ]
+    ]
+   ],
+   "kinds": [
+    "",
+    "rookie",
+    "shield",
+    "",
+    "rookie",
+    "",
+    "shield",
+    ""
+   ],
+   "wave_n": 4,
+   "wave_until": 6,
+   "guards": 4,
+   "extra": 0,
+   "extra_pct": 0,
+   "ref_squad": 4,
+   "reward": {
+    "control": 60,
+    "support": 20
+   }
+  },
+  {
+   "id": "foundry_gate",
+   "name": "The Foundry Picket",
+   "district": "foundry_flats",
+   "kind": "hold",
+   "theme": "foundry",
+   "brief": "Three shifts are out and management has called the police to walk the night shift back in. Hold the gate: four of the six places manned at the end of your turn, six turns running. Batons, shields, a few kids in uniform who'd rather be anywhere else.",
+   "objective": {
+    "noun": "picket line",
+    "verb": "Hold",
+    "done": "The night shift went home. The furnaces are cold for the first time in thirty years",
+    "marker": "HOLD THE LINE",
+    "after": "HELD: get out south"
+   },
+   "map": [
+    "..............",
+    "..FFFF..FFFF..",
+    "..............",
+    "FF....hh....FF",
+    "FF..........FF",
+    "..............",
+    "...F......F...",
+    "...F..GG..F...",
+    "......GG......",
+    ".h..........h.",
+    "..............",
+    "FF..........FF",
+    "J...h....h....",
+    ".............."
+   ],
+   "spawns": [
+    [
+     4,
      13
     ],
     [
-     1,
+     6,
+     13
+    ],
+    [
+     8,
      13
     ],
     [
@@ -645,99 +727,143 @@
      13
     ],
     [
-     13,
+     7,
+     13
+    ],
+    [
+     9,
      13
     ]
    ],
+   "pickets": [
+    [
+     4,
+     10
+    ],
+    [
+     5,
+     10
+    ],
+    [
+     6,
+     10
+    ],
+    [
+     7,
+     10
+    ],
+    [
+     8,
+     10
+    ],
+    [
+     9,
+     10
+    ]
+   ],
+   "hold_need": 4,
+   "work_turns": 6,
    "routes": [
     [
      [
-      3,
-      1
+      5,
+      5
      ],
      [
-      3,
-      3
+      5,
+      6
+     ]
+    ],
+    [
+     [
+      8,
+      5
+     ],
+     [
+      8,
+      6
      ]
     ],
     [
      [
       6,
-      3
+      2
      ],
      [
-      12,
-      3
+      6,
+      4
      ]
     ],
     [
      [
-      0,
+      7,
+      2
+     ],
+     [
+      7,
+      4
+     ]
+    ],
+    [
+     [
+      2,
       5
      ],
      [
-      2,
-      6
+      3,
+      8
      ]
     ],
     [
      [
-      5,
-      6
+      11,
+      5
      ],
      [
-      9,
-      6
-     ]
-    ],
-    [
-     [
-      13,
-      6
-     ],
-     [
-      13,
-      10
+      10,
+      8
      ]
     ],
     [
      [
       4,
-      8
+      2
      ],
      [
-      8,
-      8
+      4,
+      4
      ]
     ],
     [
      [
-      8,
-      10
-     ],
-     [
-      8,
-      11
-     ]
-    ],
-    [
-     [
-      2,
-      0
+      9,
+      2
      ],
      [
       9,
-      0
+      4
      ]
     ]
    ],
+   "kinds": [
+    "shield",
+    "",
+    "rookie",
+    "shield",
+    "",
+    "rookie",
+    "officer",
+    ""
+   ],
+   "wave_n": 4,
+   "wave_until": 7,
    "guards": 5,
    "extra": 0,
-   "extra_pct": 30,
+   "extra_pct": 0,
    "ref_squad": 5,
    "reward": {
     "control": 60,
-    "support": 15
+    "support": 20
    }
   },
   {
@@ -879,9 +1005,19 @@
      ]
     ]
    ],
+   "kinds": [
+    "",
+    "shield",
+    "",
+    "marksman",
+    "rookie",
+    "",
+    "",
+    "shield"
+   ],
    "guards": 6,
    "extra": 0,
-   "extra_pct": 30,
+   "extra_pct": 44,
    "ref_squad": 5,
    "reward": {
     "control": 60,
@@ -1027,9 +1163,19 @@
      ]
     ]
    ],
+   "kinds": [
+    "",
+    "",
+    "rookie",
+    "marksman",
+    "",
+    "shield",
+    "",
+    "rookie"
+   ],
    "guards": 6,
    "extra": 0,
-   "extra_pct": 12,
+   "extra_pct": 28,
    "ref_squad": 5,
    "reward": {
     "control": 60,
@@ -1175,9 +1321,19 @@
      ]
     ]
    ],
+   "kinds": [
+    "",
+    "shield",
+    "marksman",
+    "",
+    "",
+    "officer",
+    "rookie",
+    ""
+   ],
    "guards": 6,
    "extra": 0,
-   "extra_pct": 45,
+   "extra_pct": 86,
    "ref_squad": 5,
    "reward": {
     "control": 60,
@@ -1323,9 +1479,19 @@
      ]
     ]
    ],
-   "guards": 6,
+   "kinds": [
+    "officer",
+    "",
+    "shield",
+    "shield",
+    "",
+    "rookie",
+    "",
+    "marksman"
+   ],
+   "guards": 7,
    "extra": 0,
-   "extra_pct": 74,
+   "extra_pct": 60,
    "ref_squad": 5,
    "reward": {
     "control": 60,
@@ -1471,9 +1637,19 @@
      ]
     ]
    ],
+   "kinds": [
+    "",
+    "officer",
+    "shield",
+    "",
+    "marksman",
+    "",
+    "rookie",
+    "shield"
+   ],
    "guards": 7,
    "extra": 0,
-   "extra_pct": 20,
+   "extra_pct": 0,
    "ref_squad": 6,
    "reward": {
     "control": 60,
@@ -1619,9 +1795,19 @@
      ]
     ]
    ],
-   "guards": 8,
+   "kinds": [
+    "shield",
+    "officer",
+    "marksman",
+    "marksman",
+    "",
+    "shield",
+    "",
+    "rookie"
+   ],
+   "guards": 6,
    "extra": 0,
-   "extra_pct": 0,
+   "extra_pct": 48,
    "ref_squad": 6,
    "reward": {
     "control": 60,
@@ -1632,144 +1818,185 @@
    "id": "the_square",
    "name": "The Square",
    "district": "continuity_square",
-   "kind": "upload",
+   "kind": "escort",
    "theme": "square",
-   "brief": "The Continuity Government answers to one switchboard under the ministry steps. Reach it, work it on two separate turns, and every office in the building hears the crowd outside instead of its orders. Leave by the south edge.",
+   "brief": "Everyone is coming. The whole city, up the middle of Continuity Square to the ministry steps. Keep the road ahead of them clear. If they reach the steps, nobody inside gives another order. If the march breaks, it breaks for a generation.",
    "objective": {
-    "noun": "ministry switchboard",
-    "verb": "Open the lines",
-    "start": "opening the ministry lines",
-    "done": "Every phone in the ministry rings at once. Nobody inside gives another order",
-    "marker": "SWITCHBOARD",
+    "noun": "march",
+    "verb": "March",
+    "done": "They reach the ministry steps. Every phone in the building rings at once. Nobody inside gives another order",
+    "marker": "THE CITY",
     "after": "IT'S DONE: get out south"
    },
    "map": [
-    "......B.......",
-    ".FF.h...h.FF..",
-    ".FF.......FF..",
     "..............",
-    "GGG..FF..GGG..",
-    ".....FF.......",
-    "..h........h..",
-    "..............",
-    ".FF..h..h..FF.",
+    ".FF.h....h.FF.",
     ".FF........FF.",
-    "......GG......",
-    "..h...GG...h..",
+    "..............",
+    "GGG........GGG",
+    "..............",
+    "..h..FF....h..",
+    ".....FF.......",
+    "..............",
+    ".FF........FF.",
+    ".FF..h..h..FF.",
+    "..............",
     "J.............",
     ".............."
    ],
    "spawns": [
     [
-     1,
+     6,
+     13
+    ],
+    [
+     8,
      13
     ],
     [
      5,
-     13
+     12
     ],
     [
      9,
+     12
+    ],
+    [
+     4,
      13
     ],
     [
-     3,
+     10,
      13
+    ]
+   ],
+   "crowd": [
+    [
+     7,
+     12
     ],
     [
      7,
-     13
+     10
     ],
     [
-     12,
-     13
+     7,
+     8
+    ],
+    [
+     7,
+     6
+    ],
+    [
+     7,
+     4
+    ],
+    [
+     7,
+     2
+    ],
+    [
+     7,
+     0
     ]
    ],
    "routes": [
     [
      [
-      4,
-      0
-     ],
-     [
-      9,
-      0
-     ]
-    ],
-    [
-     [
-      4,
+      6,
       3
      ],
      [
-      9,
+      7,
       3
-     ]
-    ],
-    [
-     [
-      0,
-      3
-     ],
-     [
-      0,
-      6
-     ]
-    ],
-    [
-     [
-      13,
-      3
-     ],
-     [
-      13,
-      7
-     ]
-    ],
-    [
-     [
-      3,
-      5
-     ],
-     [
-      4,
-      7
      ]
     ],
     [
      [
       8,
+      3
+     ],
+     [
+      8,
+      5
+     ]
+    ],
+    [
+     [
+      4,
       5
      ],
      [
-      9,
-      7
+      6,
+      5
      ]
     ],
     [
      [
-      4,
-      9
+      10,
+      5
      ],
      [
-      9,
-      9
+      8,
+      5
      ]
     ],
     [
      [
-      4,
-      11
+      1,
+      4
      ],
+     [
+      2,
+      4
+     ]
+    ],
+    [
+     [
+      12,
+      4
+     ],
+     [
+      11,
+      4
+     ]
+    ],
+    [
      [
       5,
-      12
+      2
+     ],
+     [
+      6,
+      2
+     ]
+    ],
+    [
+     [
+      9,
+      2
+     ],
+     [
+      8,
+      2
      ]
     ]
    ],
+   "kinds": [
+    "",
+    "officer",
+    "rookie",
+    "",
+    "marksman",
+    "shield",
+    "marksman",
+    "rookie"
+   ],
+   "wave_n": 1,
+   "wave_until": 8,
    "guards": 6,
    "extra": 0,
-   "extra_pct": 50,
+   "extra_pct": 34,
    "ref_squad": 6,
    "final": true,
    "reward": {

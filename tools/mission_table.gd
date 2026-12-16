@@ -24,7 +24,7 @@ static func ref_squad(n: int) -> Array:
 
 
 ## {out: % of runs someone got out, won: % objective done, clean: % won with no kills, dead: avg our dead, turns}
-static func measure(def: Dictionary, runs: int, difficulty: String, guards := -1, extra_pct := -1) -> Dictionary:
+static func measure(def: Dictionary, runs: int, difficulty: String, guards := -1, extra_pct := -1, wave_n := -1) -> Dictionary:
 	var out := 0
 	var won := 0
 	var clean := 0
@@ -36,6 +36,8 @@ static func measure(def: Dictionary, runs: int, difficulty: String, guards := -1
 			"squad": ref_squad(int(def.get("ref_squad", 4))), "difficulty": difficulty}
 		if extra_pct >= 0:
 			params["extra_pct"] = extra_pct
+		if wave_n >= 0:
+			params["wave_n"] = wave_n
 		var b = Bot.play(params, false)
 		var r: Dictionary = b.mission_result()
 		if not r.out.is_empty():
@@ -88,6 +90,9 @@ func _init() -> void:
 
 ## Finds guards + extra_pct that put "someone out" nearest 65% on standard.
 func _tune(def: Dictionary, runs: int) -> void:
+	if str(def.get("kind", "upload")) in ["hold", "escort"]:
+		_tune_waves(def, runs)
+		return
 	var best := {}
 	var routes: int = (def.routes as Array).size()
 	var prev := {}
@@ -105,3 +110,22 @@ func _tune(def: Dictionary, runs: int) -> void:
 		if m.out < 40.0:
 			break
 	print("    tune %s: guards %d (before extra %d), extra_pct %d -> someone out %.1f%%" % [def.id, int(best.guards), int(def.get("extra", 0)), int(best.extra_pct), best.out])
+
+
+## A strike or a march is balanced on its waves: police per wave, plus a chance of one more.
+func _tune_waves(def: Dictionary, runs: int) -> void:
+	var best := {}
+	var prev := {}
+	for n in range(0, 6):
+		var m := measure(def, runs, "standard", -1, 0, n)
+		if best.is_empty() or absf(m.out - 65.0) < absf(best.out - 65.0):
+			best = {"wave_n": n, "extra_pct": 0, "out": m.out, "won": m.won}
+		if not prev.is_empty() and prev.out > 65.0 and m.out < 65.0:
+			var pct := clampi(roundi(100.0 * (prev.out - 65.0) / maxf(0.1, prev.out - m.out)), 0, 100)
+			var mm := measure(def, runs, "standard", -1, pct, n - 1)
+			if absf(mm.out - 65.0) < absf(best.out - 65.0):
+				best = {"wave_n": n - 1, "extra_pct": pct, "out": mm.out, "won": mm.won}
+		prev = m
+		if m.out < 40.0:
+			break
+	print("    tune %s: wave_n %d, extra_pct %d -> someone out %.1f%%, objective %.1f%%" % [def.id, int(best.wave_n), int(best.extra_pct), best.out, best.won])

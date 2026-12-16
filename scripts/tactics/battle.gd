@@ -95,6 +95,34 @@ const FLASH_RANGE := 4
 const FLASH_STUN := 1
 const NOISE_FLASH := 4
 
+# ---- Fights at full depth (NOOT M2, Dec 15, 2026). All of it is switched on by `deep`, which every real
+# mission sets; bare test yards and the old skirmish keep the M4 rules.
+# Facing: a unit faces the way it last moved or fired. A patrol doesn't see what is behind him (unless it
+# is right next to him), and a shot into someone's back is easier.
+const REAR_BONUS := 15
+# Height: climbing onto high ground costs an extra step; shooting up at it is harder; you see further from it.
+const UPHILL_PENALTY := 10
+const HIGH_SIGHT := 2
+const CLIMB_COST := 2
+# Classes (data/cast.json "classes"): what each one does that the others can't.
+const TALKER_BONUS := 15      # persuade chance; a talker also reaches one tile further
+const MEDIC_REACH := 2        # stabilize from this far; a medic also gets one person back up per mission
+const SCOUT_SNEAK := 6        # tiles a scout sneaks (everyone else: TILES_PER_AP)
+const SCOUT_HIDDEN_SIGHT := 1 # a patrol spots a sneaking scout only from here
+const SHOOTER_BONUS := 15
+const STEWARD_HP := 3
+# Regime kinds, and who answers them: shield (scout or steward: get behind him, or take him by hand),
+# marksman (smoke, or a shooter), officer (a shooter: nobody near him loses their nerve), rookie (a talker).
+const SHIELD_FRONT := 30      # off a shot into a riot shield's front
+const MARKSMAN_BONUS := 15
+const ROOKIE_NERVE := 2
+# Nonviolent missions (strike = "hold", march = "escort"): the police press with batons, not rifles,
+# until someone on your side fires. A baton takes a hit point; at 0 you are dragged off (arrested, not dead).
+const BATON_HIT := 70
+const LINKED_ARMS := 25       # off a baton swing at someone with one of yours next to them
+const CROWD_MORALE := 3
+const MARSHAL_RANGE := 3      # the march only moves with one of yours this close
+
 
 class Unit:
 	var name := ""
@@ -126,6 +154,12 @@ class Unit:
 	var stun := 0            # regime turns lost to a flashbang
 	var flash := 0           # flashbangs carried (a defector brings 1)
 	var check := Vector2i(-1, -1)  # where a guard walks to look (the junction box)
+	# Fights at full depth (M2)
+	var cls := ""            # squad class: talker, medic, scout, shooter, steward ("" = none)
+	var kind := ""           # regime kind: "" (plain guard), shield, marksman, officer, rookie
+	var facing := Vector2i.ZERO  # ZERO = facing doesn't apply to this unit
+	var revives := 0         # a medic's one "get them back up"
+	var cuffed := false      # beaten down with a baton and dragged off: arrested, never dead
 
 	func alive() -> bool:
 		return hp > 0 and not escaped
@@ -171,6 +205,20 @@ var upload_turns := UPLOAD_TURNS  # separate turns of work the objective needs
 var reinforcements := REINFORCEMENTS
 var reinforce_delay := REINFORCE_DELAY
 var obj := {}               # words for the objective: {noun, start, done} (empty = the signal box's own lines)
+var deep := false           # M2 rules on (facing, height, classes, kinds)
+var kind := "upload"        # "upload" (work the objective), "hold" (strike), "escort" (march)
+var nonviolent := false     # batons until someone of yours fires
+var shots_fired := false    # one of yours fired in a nonviolent mission (the Ledger's "first shot")
+var pickets: Array = []     # hold: the tiles of the picket line
+var hold_need := 3          # hold: how many of them must be manned at the end of your turn
+var crowd_route: Array = [] # escort: the march's tiles, first to last
+var crowd_i := 0
+var crowd_morale := CROWD_MORALE
+var crowd_broken := false
+var wave_n := 0              # nonviolent missions: police who arrive at the end of every regime turn...
+var wave_until := 0         # ...up to and including this turn
+var wave_pct := 0           # ...each wave with this chance of one more (the balance knob)
+var baton_hit := BATON_HIT  # a mission can make its police hit harder or softer (balance knob)
 
 
 # ---------- setup ----------
@@ -264,12 +312,15 @@ static func create_mission(params: Dictionary) -> RefCounted:
 		var u = b.add_unit(str(m.name), US, Vector2i(SQUAD_XS[i], H - 1))
 		u.op = int(m.get("op", -1))
 		u.is_you = bool(m.get("is_you", false))
+		b._enlist(u, str(m.get("cls", "")))
+	b.deep = true
 	var n := clampi(int(params.get("guards", 4)) + EXTRA_GUARDS, 1, GUARD_ROUTES.size())
 	var waver: int = b.rng.randi_range(0, n - 1)
 	for i in range(n):
 		var g = b.add_unit("Guard %d" % (i + 1), REGIME, GUARD_ROUTES[i][0])
 		g.route = GUARD_ROUTES[i]
 		g.wavering = i == waver
+		b._post(g, "")
 	b.white_flag = WHITE_FLAG
 	# Its own RNG off the seed, so the fox never shifts the fight's dice.
 	var fr := RandomNumberGenerator.new()
@@ -318,18 +369,38 @@ static func create_from_def(def: Dictionary, params: Dictionary) -> RefCounted:
 		var u = b.add_unit(str(m.name), US, _v(spawns[i]))
 		u.op = int(m.get("op", -1))
 		u.is_you = bool(m.get("is_you", false))
+		b._enlist(u, str(m.get("cls", "")))
+	b.deep = true
+	b.kind = str(def.get("kind", "upload"))
+	b.nonviolent = b.kind in ["hold", "escort"]
+	b.pickets = (def.get("pickets", []) as Array).map(func(w): return _v(w))
+	b.hold_need = int(def.get("hold_need", 3))
+	b.crowd_route = (def.get("crowd", []) as Array).map(func(w): return _v(w))
+	b.wave_n = int(params.get("wave_n", def.get("wave_n", 0)))
+	b.wave_until = int(def.get("wave_until", 0))
+	b.baton_hit = int(params.get("baton", def.get("baton", BATON_HIT)))
+	b.hold_need = int(params.get("hold_need", b.hold_need))
+	if b.kind != "upload":
+		b.upload_turns = int(params.get("work_turns", def.get("work_turns", 4 if b.kind == "hold" else 1)))
+	var kinds: Array = def.get("kinds", [])
 	var routes: Array = def.get("routes", [])
 	var n := int(params.get("guards", int(def.get("guards", 4)))) + int(def.get("extra", 0))
 	var extra_pct := int(params.get("extra_pct", def.get("extra_pct", 0)))   # balance knob: a chance of one more guard
-	if extra_pct > 0 and b.rng.randi_range(1, 100) <= extra_pct:
+	if b.nonviolent:
+		b.wave_pct = extra_pct   # at a strike or a march the knob is on the waves, not the first line
+	elif extra_pct > 0 and b.rng.randi_range(1, 100) <= extra_pct:
 		n += 1
 	n = clampi(n, 1, routes.size())
 	var waver: int = b.rng.randi_range(0, n - 1)
 	for i in range(n):
 		var route: Array = (routes[i] as Array).map(func(w): return _v(w))
-		var g = b.add_unit("Guard %d" % (i + 1), REGIME, route[0])
+		var k := str(kinds[i]) if i < kinds.size() else ""
+		var g = b.add_unit("%s %d" % [k.capitalize() if k != "" else "Guard", i + 1], REGIME, route[0])
 		g.route = route
 		g.wavering = i == waver
+		b._post(g, k)
+		if b.nonviolent:
+			g.state = ALERT   # a police line doesn't patrol: it knows exactly where you are
 	b.white_flag = WHITE_FLAG
 	if def.has("fox_walls"):
 		var fr := RandomNumberGenerator.new()
@@ -342,6 +413,57 @@ static func create_from_def(def: Dictionary, params: Dictionary) -> RefCounted:
 
 static func _v(a) -> Vector2i:
 	return Vector2i(int(a[0]), int(a[1]))
+
+
+## One of yours takes the field with a class.
+func _enlist(u: Unit, cls: String) -> void:
+	u.cls = cls
+	u.facing = Vector2i.UP
+	if cls == "steward":
+		u.hp = STEWARD_HP
+	if cls == "medic":
+		u.revives = 1
+
+
+## A guard takes his post as a kind, facing down his route.
+func _post(g: Unit, kind: String) -> void:
+	g.kind = kind
+	g.facing = Vector2i.DOWN
+	if g.route.size() > 1:
+		g.facing = dir_to(g.route[0], g.route[1])
+	match kind:
+		"rookie":
+			g.nerve = ROOKIE_NERVE
+			g.wavering = true
+		"officer":
+			g.wavering = false
+
+
+func max_hp(u: Unit) -> int:
+	return STEWARD_HP if u.cls == "steward" else MAX_HP
+
+
+## The one compass direction from a toward b (the longer axis wins; a tie goes north-south).
+static func dir_to(a: Vector2i, b: Vector2i) -> Vector2i:
+	var d := b - a
+	if d == Vector2i.ZERO:
+		return Vector2i.ZERO
+	if absi(d.x) > absi(d.y):
+		return Vector2i(signi(d.x), 0)
+	return Vector2i(0, signi(d.y))
+
+
+## Is `from` behind this unit (in the half of the board at his back)?
+func behind(u: Unit, from: Vector2i) -> bool:
+	if not deep or u.facing == Vector2i.ZERO:
+		return false
+	var d := from - u.pos
+	return d.x * u.facing.x + d.y * u.facing.y < 0
+
+
+func _face(u: Unit, toward: Vector2i) -> void:
+	if deep and u.facing != Vector2i.ZERO and toward != u.pos:
+		u.facing = dir_to(u.pos, toward)
 
 
 ## Puts the fox on FOX_WALLS[i] (tactical.gd forces it the first time a player ever fights).
@@ -462,7 +584,7 @@ func enemies_of(u: Unit) -> Array:
 
 
 func standable(p: Vector2i) -> bool:
-	return in_bounds(p) and (tile(p) == FLOOR or tile(p) == HIGH) and unit_at(p) == null
+	return in_bounds(p) and (tile(p) == FLOOR or tile(p) == HIGH) and unit_at(p) == null and p != crowd_pos()
 
 
 ## Containers and the signal box block sight and give full cover.
@@ -473,7 +595,11 @@ func _blocks(p: Vector2i) -> bool:
 ## Tiles reachable with `ap` action points: {Vector2i: steps}. 4-way steps,
 ## cover and units block. Excludes the unit's own tile.
 func reachable(u: Unit, ap: int) -> Dictionary:
-	var limit := TILES_PER_AP * mini(ap, u.ap)
+	return _reach(u, TILES_PER_AP * mini(ap, u.ap))
+
+
+## Tiles within `limit` steps. Climbing onto high ground costs CLIMB_COST steps (deep rules).
+func _reach(u: Unit, limit: int) -> Dictionary:
 	var dist := {u.pos: 0}
 	var queue: Array[Vector2i] = [u.pos]
 	while not queue.is_empty():
@@ -482,12 +608,23 @@ func reachable(u: Unit, ap: int) -> Dictionary:
 			continue
 		for d in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
 			var n: Vector2i = p + d
-			if dist.has(n) or not standable(n):
+			if not standable(n):
 				continue
-			dist[n] = dist[p] + 1
+			var step := CLIMB_COST if deep and tile(n) == HIGH and tile(p) != HIGH else 1
+			var nd: int = dist[p] + step
+			if nd > limit or (dist.has(n) and dist[n] <= nd):
+				continue
+			dist[n] = nd
 			queue.append(n)
 	dist.erase(u.pos)
 	return dist
+
+
+## Where this unit can sneak to: a scout goes further.
+func sneak_reach(u: Unit) -> Dictionary:
+	if u.ap < AP_PER_TURN:
+		return {}
+	return _reach(u, SCOUT_SNEAK if deep and u.cls == "scout" else TILES_PER_AP)
 
 
 ## Step-by-step path to `dest` (for the scene to animate). Empty if unreachable.
@@ -590,7 +727,31 @@ func chance_from(from: Vector2i, to: Vector2i) -> int:
 
 
 func chance(shooter: Unit, target: Unit) -> int:
-	return chance_from(shooter.pos, target.pos)
+	var c := chance_from(shooter.pos, target.pos)
+	if c <= 0 or not deep:
+		return c
+	for part in shot_parts(shooter, target):
+		c += int(part[1])
+	return clamp_chance(c)
+
+
+## What changes this shot beyond the tiles it crosses, as [label, +/- percent] rows (for the preview:
+## no hidden math). Cover, flank, smoke and plain high ground are already in chance_from.
+func shot_parts(shooter: Unit, target: Unit) -> Array:
+	var out := []
+	if not deep:
+		return out
+	if tile(target.pos) == HIGH and tile(shooter.pos) != HIGH:
+		out.append(["uphill", -UPHILL_PENALTY])
+	if behind(target, shooter.pos):
+		out.append(["from behind", REAR_BONUS])
+	elif target.kind == "shield":
+		out.append(["riot shield", -SHIELD_FRONT])
+	if shooter.cls == "shooter":
+		out.append(["shooter", SHOOTER_BONUS])
+	if shooter.kind == "marksman":
+		out.append(["marksman", MARKSMAN_BONUS])
+	return out
 
 
 ## What a guard can do on his next turn, for "threat on tap". Mirrors _fight:
@@ -628,7 +789,9 @@ func shot_preview(u: Unit, target: Unit) -> Dictionary:
 	return {
 		"chance": chance(u, target),
 		"result": "down" if target.hp <= 1 else "wounded",
-		"noise": NOISE_SHOT if mission and u.side == US else 0,
+		"noise": NOISE_SHOT if mission and u.side == US and not nonviolent else 0,
+		"parts": shot_parts(u, target),
+		"first_shot": nonviolent and not shots_fired and u.side == US,
 	}
 
 
@@ -649,6 +812,7 @@ func move(u: Unit, dest: Vector2i) -> bool:
 	if not r.has(dest):
 		return false
 	u.ap -= ceili(float(r[dest]) / TILES_PER_AP)
+	_face(u, dest)
 	u.pos = dest
 	u.hidden = false
 	if u.side == REGIME:
@@ -668,6 +832,11 @@ func shoot(u: Unit, target: Unit) -> bool:
 
 func _fire(u: Unit, target: Unit, c: int) -> bool:
 	u.hidden = false
+	_face(u, target.pos)
+	if nonviolent and u.side == US and not shots_fired:
+		shots_fired = true
+		crowd_morale -= 1
+		log.append("%s %s the first shot. The batons go away and the rifles come out" % [u.name, _verb(u, "fires")])
 	if u.side == US and side == US:
 		for g in alive_units(REGIME):
 			g.startled = g.startled or g.state == PATROL   # caught off guard by your opening shot
@@ -697,9 +866,10 @@ func _fire(u: Unit, target: Unit, c: int) -> bool:
 ## One silent move of up to 4 tiles for both AP. Patrols only spot a sneaking
 ## unit from HIDDEN_SIGHT tiles away.
 func sneak(u: Unit, dest: Vector2i) -> bool:
-	if not mission or u.ap < AP_PER_TURN or not reachable(u, 1).has(dest):
+	if not mission or u.ap < AP_PER_TURN or not sneak_reach(u).has(dest):
 		return false
 	u.ap = 0
+	_face(u, dest)
 	u.pos = dest
 	u.hidden = true
 	check_fox(u)
@@ -707,15 +877,29 @@ func sneak(u: Unit, dest: Vector2i) -> bool:
 
 
 func can_subdue(u: Unit, target: Unit) -> bool:
-	return mission and u.alive() and u.ap >= 1 and target != null and target.alive() \
-		and target.side != u.side and _cheb(u.pos, target.pos) == 1
+	return mission and u.alive() and target != null and u.ap >= subdue_cost(u, target) and target.alive() \
+		and target.side != u.side and _cheb(u.pos, target.pos) == 1 and not shield_blocks(u, target)
+
+
+## Taking a guard down by hand is one action, as it always was. At a strike or a march it is a wrestling
+## match with a policeman braced in a line: the whole turn (both actions), unless he's stunned.
+func subdue_cost(_u: Unit, target: Unit) -> int:
+	if not deep or not nonviolent or target == null or target.stun > 0:
+		return 1
+	return AP_PER_TURN
+
+
+## Facing and the takedown (deep rules). A riot shield covers everything but his back: come from behind him,
+## send a steward (who takes anyone from anywhere), or stun him first.
+func shield_blocks(u: Unit, target: Unit) -> bool:
+	return shield_blocks_from(u, target, u.pos)
 
 
 ## Non-lethal takedown from an adjacent tile. Always works; it's close and quiet.
 func subdue(u: Unit, target: Unit) -> bool:
 	if not can_subdue(u, target):
 		return false
-	u.ap -= 1
+	u.ap -= subdue_cost(u, target)
 	target.hp = 0
 	target.subdued = true
 	_unflee(target)
@@ -776,10 +960,44 @@ func do_upload(u: Unit) -> bool:
 func stabilize_target(u: Unit) -> Unit:
 	if not mission or not u.alive() or u.ap < 1:
 		return null
+	var reach := MEDIC_REACH if deep and u.cls == "medic" else 1
 	for o in units:
-		if o.side == US and o.downed() and not o.stabilized and _cheb(u.pos, o.pos) <= 1:
+		if o.side == US and o.downed() and not o.stabilized and _cheb(u.pos, o.pos) <= reach:
 			return o
 	return null
+
+
+## Would that shield stop `u` if `u` stood on `from`? (The bot picks which side to come at him from.)
+func shield_blocks_from(u: Unit, target: Unit, from: Vector2i) -> bool:
+	if not deep or u.cls == "steward" or target.stun > 0 or target.facing == Vector2i.ZERO or target.side != REGIME:
+		return false
+	var d := from - target.pos
+	var dot := d.x * target.facing.x + d.y * target.facing.y
+	return target.kind == "shield" and dot >= 0   # a shield covers everything but his back
+
+
+## A medic's once-a-mission: someone down and stable next to them gets back up on 1 HP (no moves this turn).
+func revive_target(u: Unit) -> Unit:
+	if not mission or not u.alive() or u.ap < 1 or u.revives <= 0:
+		return null
+	for o in units:
+		if o.side == US and o.downed() and o.stabilized and not o.cuffed and _cheb(u.pos, o.pos) <= 1:
+			return o
+	return null
+
+
+func revive(u: Unit) -> bool:
+	var o := revive_target(u)
+	if o == null:
+		return false
+	u.ap -= 1
+	u.revives -= 1
+	o.hp = 1
+	o.ap = 0
+	o.stabilized = false
+	o.bleed = 0
+	log.append("%s %s %s back on their feet" % [u.name, _verb(u, "gets"), o.name])
+	return true
 
 
 func stabilize(u: Unit) -> bool:
@@ -806,13 +1024,15 @@ func leave(u: Unit) -> bool:
 	return true
 
 
-func persuade_chance() -> int:
-	return clamp_chance(40 + 10 * legitimacy)
+func persuade_chance(u: Unit = null) -> int:
+	return clamp_chance(40 + 10 * legitimacy + (TALKER_BONUS if deep and u != null and u.cls == "talker" else 0))
 
 
+## You can always try; so can any talker (who is better at it, from a tile further).
 func can_persuade(u: Unit, target: Unit) -> bool:
-	return mission and u.is_you and u.alive() and u.ap >= 1 and target != null and target.alive() \
-		and target.side == REGIME and target.wavering and _cheb(u.pos, target.pos) <= PERSUADE_RANGE \
+	var talker := deep and u.cls == "talker"
+	return mission and (u.is_you or talker) and u.alive() and u.ap >= 1 and target != null and target.alive() \
+		and target.side == REGIME and target.wavering and _cheb(u.pos, target.pos) <= PERSUADE_RANGE + (1 if talker else 0) \
 		and line_of_sight(u.pos, target.pos)
 
 
@@ -821,7 +1041,7 @@ func persuade(u: Unit, target: Unit) -> bool:
 	if not can_persuade(u, target):
 		return false
 	u.ap -= 1
-	var c := persuade_chance()
+	var c := persuade_chance(u)
 	target.wavering = false
 	if rng.randi_range(1, 100) <= c:
 		target.side = US
@@ -833,7 +1053,9 @@ func persuade(u: Unit, target: Unit) -> bool:
 		defections += 1
 		_unflee(target)
 		target.nerve = NERVE   # steady again, on our side
-		log.append("%s lowers his rifle and joins you (%d%%)" % [target.name, c])
+		target.kind = ""
+		target.facing = Vector2i.ZERO
+		log.append("%s takes his helmet off and joins you (%d%%)" % [target.name, c])
 		_shake_near(target.pos, 1)
 		return true
 	target.state = ALERT
@@ -1005,7 +1227,7 @@ func lights_checker() -> Unit:
 ## Mission noise. Wakes patrols within NOISE_RADIUS tiles per point; at 10 the
 ## alarm sounds and reinforcements come REINFORCE_DELAY turns later.
 func add_noise(n: int, at: Vector2i) -> void:
-	if not mission or n <= 0:
+	if not mission or n <= 0 or nonviolent:
 		return
 	noise = mini(NOISE_MAX, noise + n)
 	for g in alive_units(REGIME):
@@ -1020,19 +1242,22 @@ func add_noise(n: int, at: Vector2i) -> void:
 		alert_all("the alarm")
 
 
-func _reinforce() -> void:
+func _reinforce(count := -1) -> void:
+	var want := reinforcements if count < 0 else count
 	var n := 0
 	for x in [7, 2, 12, 5, 9, 0, 13]:
-		if n >= reinforcements:
+		if n >= want:
 			break
 		var p := Vector2i(x, 0)
 		if not standable(p):
 			continue
-		var g := add_unit("Riot %d" % (n + 1), REGIME, p)
+		var g := add_unit("Riot %d" % (units.filter(func(x): return x.name.begins_with("Riot")).size() + 1), REGIME, p)
 		g.state = ALERT
 		g.ap = 0
+		if deep:
+			g.facing = Vector2i.DOWN
 		n += 1
-	log.append("Reinforcements pour in from the north")
+	log.append("Reinforcements pour in from the north" if count < 0 else "More police come down from the north")
 
 
 func is_over() -> bool:
@@ -1059,11 +1284,14 @@ func mission_result() -> Dictionary:
 			continue
 		if u.escaped:
 			out.append(u.name)
+		elif u.cuffed and not u.dead:
+			hurt.append(u.name)   # dragged off and booked: weeks lost, not a life
 		elif u.dead or not (u.stabilized and anyone_out):
 			dead.append(u.name)
 		else:
 			hurt.append(u.name)
-	return {"aired": upload >= upload_turns, "success": upload >= upload_turns, "mission": mission_id,
+	return {"aired": upload >= upload_turns, "success": objective_done(), "mission": mission_id,
+		"first_shot": shots_fired, "kind": kind,
 		"kills": kills, "defections": defections,
 		"subdued": subdued, "dead": dead, "hurt": hurt, "out": out,
 		"you_dead": dead.has(_you_name()), "prisoners": prisoners, "fled": fled,
@@ -1099,6 +1327,7 @@ func end_turn() -> void:
 				if u.bleed <= 0:
 					u.dead = true
 					log.append("%s %s out" % [u.name, _verb(u, "bleeds")])
+		_objective_tick()
 	side = REGIME
 	fresh = alive_units(REGIME).filter(func(g): return mission and FIRST_CONTACT and g.state == PATROL)
 	for g in alive_units(REGIME):
@@ -1129,6 +1358,12 @@ func end_turn() -> void:
 		reinforce_in -= 1
 		if reinforce_in == 0:
 			_reinforce()
+	if mission and nonviolent:
+		_crowd_pressure()
+		if turn <= wave_until and not objective_done():
+			var more := wave_n + (1 if wave_pct > 0 and rng.randi_range(1, 100) <= wave_pct else 0)
+			if more > 0:
+				_reinforce(more)
 	fresh = []
 	side = US
 	for u in alive_units(US):
@@ -1140,7 +1375,7 @@ func end_turn() -> void:
 
 ## White Flag: drain a guard's nerve; at 0 he breaks.
 func _shake(g: Unit, n: int) -> void:
-	if not white_flag or not mission or g.side != REGIME or not g.alive() or g.nerve <= 0:
+	if not white_flag or not mission or g.side != REGIME or not g.alive() or g.nerve <= 0 or g.kind == "officer":
 		return
 	g.nerve -= n
 	if g.nerve > 0:
@@ -1164,8 +1399,16 @@ func _unflee(g: Unit) -> void:
 
 func _shake_near(at: Vector2i, n: int) -> void:
 	for g in alive_units(REGIME):
-		if _cheb(g.pos, at) <= PARTNER_RANGE:
+		if _cheb(g.pos, at) <= PARTNER_RANGE and not _steadied(g):
 			_shake(g, n)
+
+
+## An officer close by keeps a man's nerve from going when a partner falls (take the officer out first).
+func _steadied(g: Unit) -> bool:
+	for o in alive_units(REGIME):
+		if o != g and o.kind == "officer" and _cheb(o.pos, g.pos) <= PARTNER_RANGE:
+			return true
+	return false
 
 
 ## One of yours close enough, and in sight, to take his surrender.
@@ -1215,6 +1458,186 @@ func _dive_for_cover(g: Unit) -> void:
 	log.append("%s is caught off guard and dives for cover" % g.name)
 
 
+# ---------- objectives beyond "work the box": the strike and the march (M2) ----------
+
+func objective_done() -> bool:
+	return upload >= upload_turns and not crowd_broken
+
+
+## Where the march stands ((-1, -1) when this isn't a march).
+func crowd_pos() -> Vector2i:
+	if kind != "escort" or crowd_route.is_empty() or crowd_broken:
+		return Vector2i(-1, -1)
+	return crowd_route[mini(crowd_i, crowd_route.size() - 1)]
+
+
+func picket_count() -> int:
+	var n := 0
+	for u in alive_units(US):
+		if u.pos in pickets:
+			n += 1
+	return n
+
+
+## Your turn ends: a manned picket line holds another turn; a march with a clear road walks on.
+func _objective_tick() -> void:
+	if upload >= upload_turns or crowd_broken:
+		return
+	if kind == "hold":
+		if picket_count() >= hold_need:
+			upload += 1
+			if upload >= upload_turns:
+				log.append(str(obj.get("done", "The line held")))
+			else:
+				log.append("The line holds (%d/%d)" % [upload, upload_turns])
+			# A line that won't move is hard to stand in front of: the rookies feel it first.
+			for g in alive_units(REGIME):
+				if g.kind == "rookie":
+					_shake(g, 1)
+		else:
+			log.append("The line is too thin to hold (%d of %d places manned)" % [picket_count(), hold_need])
+	elif kind == "escort":
+		var why := crowd_blocked()
+		if why != "":
+			log.append("The march stops: %s" % why)
+			return
+		crowd_i += 1
+		if crowd_i >= crowd_route.size() - 1:
+			upload = upload_turns
+			log.append(str(obj.get("done", "The march arrives")))
+		else:
+			log.append("The march moves up (%d/%d)" % [crowd_i, crowd_route.size() - 1])
+
+
+## Why the march can't take its next step ("" = it can). No hidden math: the scene shows this line.
+func crowd_blocked() -> String:
+	if kind != "escort" or crowd_i >= crowd_route.size() - 1:
+		return ""
+	var next: Vector2i = crowd_route[crowd_i + 1]
+	for g in alive_units(REGIME):
+		if _cheb(g.pos, next) <= 1:
+			return "%s is in the road" % g.name
+	var here := crowd_pos()
+	if not alive_units(US).any(func(u): return _cheb(u.pos, here) <= MARSHAL_RANGE):
+		return "nobody of yours is close enough to lead it"
+	var blocker := unit_at(next)
+	if blocker != null:
+		return "%s is standing where it needs to go" % blocker.name
+	return ""
+
+
+## The regime's turn ends: police right up against the march frighten it. At 0 it breaks and runs.
+func _crowd_pressure() -> void:
+	if kind != "escort" or crowd_broken or upload >= upload_turns:
+		return
+	var pushers := crowd_pushers()
+	if not pushers.is_empty():
+		crowd_morale -= 1
+		log.append("%s pushes into the march with nobody in his way (%d more and it breaks)" % [pushers[0].name, maxi(0, crowd_morale)])
+	if crowd_morale <= 0:
+		crowd_broken = true
+		log.append("The march breaks and runs")
+		# A broken march is a street full of people to arrest: vans close both ends and everyone of yours
+		# still on it is booked (weeks lost, not lives). Getting out means getting the march there.
+		log.append("Vans pull across both ends of the street. Everyone still on it is booked")
+		for u in alive_units(US):
+			u.hp = 0
+			u.cuffed = true
+			u.stabilized = true
+
+
+## Police right up against the march with none of yours next to them. Stand beside a policeman and he
+## has you to deal with instead: that is the whole job of a marshal.
+func crowd_pushers() -> Array:
+	var here := crowd_pos()
+	if here.x < 0:
+		return []
+	var out := []
+	for g in alive_units(REGIME):
+		if _cheb(g.pos, here) > 1 or g.stun > 0:
+			continue
+		var engaged := false
+		for u in alive_units(US):
+			if _cheb(u.pos, g.pos) <= 1:
+				engaged = true
+		if not engaged:
+			out.append(g)
+	return out
+
+
+func baton_chance(g: Unit, target: Unit) -> int:
+	var c := baton_hit
+	for o in alive_units(US):
+		if o != target and _cheb(o.pos, target.pos) <= 1:
+			c -= LINKED_ARMS   # linked arms
+			break
+	if in_smoke(target.pos):
+		c -= SMOKE_PENALTY
+	return clamp_chance(c)
+
+
+## A baton swing at someone next to him. A hit takes a hit point; at 0 they are dragged off, alive.
+func baton(g: Unit, target: Unit) -> bool:
+	if g.ap < 1 or not target.alive() or _cheb(g.pos, target.pos) != 1:
+		return false
+	g.ap = 0   # a swing is the rest of his turn
+	_face(g, target.pos)
+	var c := baton_chance(g, target)
+	if rng.randi_range(1, 100) <= c:
+		target.hp -= 1
+		if target.hp <= 0:
+			target.cuffed = true
+			target.stabilized = true
+			log.append("%s clubs %s down and drags them off (%d%%)" % [g.name, target.name, c])
+		else:
+			log.append("%s clubs %s (%d%%)" % [g.name, target.name, c])
+		return true
+	log.append("%s swings at %s and misses (%d%%)" % [g.name, target.name, c])
+	return false
+
+
+## A policeman's turn at a strike or a march: close on the line (or the head of the march) and swing.
+func _press(u: Unit) -> void:
+	var goals: Array = []
+	if kind == "hold":
+		for o in alive_units(US):
+			if o.pos in pickets:
+				goals.append(o.pos)
+		if goals.is_empty():
+			goals = pickets.duplicate()
+	else:
+		for o in alive_units(US):
+			goals.append(o.pos)
+		if crowd_pos().x >= 0:
+			goals.append(crowd_pos())
+	while u.ap > 0 and u.alive():
+		var near: Unit = null
+		for o in alive_units(US):
+			if _cheb(u.pos, o.pos) == 1 and (near == null or o.hp < near.hp):
+				near = o
+		if near != null:
+			baton(u, near)
+			continue
+		if goals.is_empty():
+			return
+		var best := u.pos
+		var best_d := _goal_dist(u.pos, goals)
+		for p in reachable(u, 1):
+			var d := _goal_dist(p, goals)
+			if d < best_d:
+				best = p
+				best_d = d
+		if best == u.pos or not move(u, best):
+			return
+
+
+static func _goal_dist(p: Vector2i, goals: Array) -> int:
+	var best := 999
+	for g in goals:
+		best = mini(best, _manhattan(p, g))
+	return best
+
+
 # ---------- AI (both sides use it; the player normally drives US) ----------
 
 func act_unit(u: Unit) -> void:
@@ -1226,6 +1649,9 @@ func act_unit(u: Unit) -> void:
 		return
 	if u.side == REGIME and u.busy > 0:
 		_chase_radio(u)
+		return
+	if u.side == REGIME and nonviolent and not shots_fired:
+		_press(u)
 		return
 	if u.side == REGIME:
 		if u.state == PATROL:
@@ -1244,19 +1670,26 @@ func _sees_enemy(u: Unit) -> bool:
 	if u.busy > 0:
 		return false
 	for e in enemies_of(u):
-		if can_spot(u.pos, e):
+		if can_spot(u.pos, e, u):
 			return true
 	return false
 
 
 ## Could a guard at `from` spot `e`? Sneaking or dark: only up close. Smoke: never.
-func can_spot(from: Vector2i, e: Unit) -> bool:
+## With `watcher` (the guard himself, standing at `from`): a patrol doesn't see behind his back unless you
+## are right next to him, sees further from high ground, and a sneaking scout has to be closer still.
+func can_spot(from: Vector2i, e: Unit, watcher: Unit = null) -> bool:
 	if in_smoke(from) or in_smoke(e.pos):
 		return false
-	var r := HIDDEN_SIGHT if e.hidden else sight
+	var hid := SCOUT_HIDDEN_SIGHT if deep and e.cls == "scout" else HIDDEN_SIGHT
+	var r := hid if e.hidden else sight + (HIGH_SIGHT if deep and tile(from) == HIGH else 0) \
+		+ (HIGH_SIGHT if watcher != null and watcher.kind == "marksman" else 0)
 	if dark > 0 and (from.y <= DARK_ROWS or e.pos.y <= DARK_ROWS):
 		r = mini(r, HIDDEN_SIGHT)
-	return _cheb(from, e.pos) <= r and line_of_sight(from, e.pos)
+	var d := _cheb(from, e.pos)
+	if watcher != null and watcher.state == PATROL and d > 1 and behind(watcher, e.pos):
+		return false
+	return d <= r and line_of_sight(from, e.pos)
 
 
 ## Skirmish: one sighting alerts everyone. Mission: the guard shouts, which
@@ -1266,7 +1699,7 @@ func _spotted_by(u: Unit) -> void:
 		alert_all("%s spots you" % u.name)
 		return
 	u.state = ALERT
-	var seen: Array = enemies_of(u).filter(func(e): return can_spot(u.pos, e))
+	var seen: Array = enemies_of(u).filter(func(e): return can_spot(u.pos, e, u))
 	var why := ""
 	if not seen.is_empty():
 		var e: Unit = seen[0]
@@ -1358,6 +1791,10 @@ func _fight(u: Unit) -> void:
 		move(u, best)
 	if not u.alive():
 		return
+	if deep and u.side == REGIME:
+		var near := _nearest_unit(u.pos, foes)
+		if near != null:
+			_face(u, near.pos)   # a guard who knows you're there turns to look
 	# 2. Spend what's left on shots (not on first contact: he only just saw you).
 	if u in fresh:
 		if _best_target(u) != null:
@@ -1423,6 +1860,14 @@ func _advance_tile(u: Unit, r: Dictionary, foes: Array) -> Vector2i:
 		if d < best_d or (d == best_d and best != u.pos and _exposure(u, p) < _exposure(u, best)):
 			best = p
 			best_d = d
+	return best
+
+
+static func _nearest_unit(p: Vector2i, foes: Array) -> Unit:
+	var best: Unit = null
+	for f in foes:
+		if best == null or _manhattan(p, f.pos) < _manhattan(p, best.pos):
+			best = f
 	return best
 
 

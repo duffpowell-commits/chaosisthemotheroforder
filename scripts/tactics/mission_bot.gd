@@ -26,10 +26,18 @@ static func play(params: Dictionary, loud: bool) -> RefCounted:
 
 
 static func act(b, u, loud: bool) -> void:
+	if b.kind == "hold":
+		_act_hold(b, u, loud)
+		return
+	if b.kind == "escort":
+		_act_escort(b, u, loud)
+		return
 	for _step in range(4):
 		if not u.alive() or u.ap <= 0:
 			return
 		if b.stabilize(u):
+			continue
+		if b.revive(u):
 			continue
 		if use_tools and _use_tool(b, u):
 			continue
@@ -66,6 +74,90 @@ static func act(b, u, loud: bool) -> void:
 		if not _step_toward(b, u, _box_ring(b), loud):
 			if loud:
 				b.overwatch(u)
+			return
+
+
+## What every nonviolent turn starts with: help the fallen, take down or talk over whoever is in reach,
+## and (the loud policy only) shoot. Returns true if the unit did something and should look again.
+static func _nonviolent_basics(b, u, loud: bool) -> bool:
+	if b.stabilize(u) or b.revive(u):
+		return true
+	var adj = _adjacent_enemy(b, u)
+	if adj != null and b.subdue(u, adj):
+		return true
+	var w = _wavering(b, u)
+	if w != null and b.persuade(u, w):
+		return true
+	if loud:
+		var t = b._best_target(u)
+		if t != null and b.chance(u, t) >= 50 and b.shoot(u, t):
+			return true
+	return false
+
+
+## When the job is done (or lost): get out by the south edge.
+static func _go_home(b, u) -> bool:
+	if b.leave(u):
+		return false
+	return _step_toward(b, u, _south_row(), true)
+
+
+## The strike: get onto the picket line and stay on it.
+static func _act_hold(b, u, loud: bool) -> void:
+	for _step in range(4):
+		if not u.alive() or u.ap <= 0:
+			return
+		if b.objective_done():
+			if not _go_home(b, u):
+				return
+			continue
+		if _nonviolent_basics(b, u, loud):
+			continue
+		if u.pos in b.pickets:
+			return   # holding the line is the job
+		var free: Array = b.pickets.filter(func(p): return b.unit_at(p) == null)
+		if free.is_empty():
+			# The line is full: stand right behind it, arms linked.
+			for p in b.pickets:
+				for q in Battle.area3(p):
+					if b.standable(q) and q.y >= p.y:
+						free.append(q)
+		if free.is_empty() or u.pos in free or not _step_toward(b, u, free, true):
+			return
+
+
+## The march: walk with it. Marshals ring the head of the march, so any policeman who reaches it has one of
+## yours beside him (he can't push into the crowd), and whoever stands in the road gets taken down.
+static func _act_escort(b, u, loud: bool) -> void:
+	for _step in range(4):
+		if not u.alive() or u.ap <= 0:
+			return
+		if b.objective_done() or b.crowd_broken:
+			if not _go_home(b, u):
+				return
+			continue
+		if _nonviolent_basics(b, u, loud):
+			continue
+		var last: int = b.crowd_route.size() - 1
+		var next: Vector2i = b.crowd_route[mini(b.crowd_i + 1, last)]
+		# Someone in the road and nobody on him yet: go and stand beside him (the takedown is next turn's two actions).
+		var goals: Array = []
+		for g in b.alive_units(Battle.REGIME):
+			if Battle._cheb(g.pos, next) > 1 and Battle._cheb(g.pos, b.crowd_pos()) > 1:
+				continue
+			if Battle._cheb(u.pos, g.pos) <= 1 and not b.shield_blocks(u, g):
+				return   # already on him: hold here, take him down next turn
+			if b.alive_units(Battle.US).any(func(o): return o != u and Battle._cheb(o.pos, g.pos) <= 1 and not b.shield_blocks(o, g)):
+				continue
+			for q in Battle.area3(g.pos):
+				if b.standable(q) and not b.shield_blocks_from(u, g, q) and not q in b.crowd_route:
+					goals.append(q)
+		if goals.is_empty():
+			# The ring around where the march steps next, off the road itself.
+			for q in Battle.area3(next):
+				if not q in b.crowd_route and (b.standable(q) or q == u.pos):
+					goals.append(q)
+		if goals.is_empty() or u.pos in goals or not _step_toward(b, u, goals, true):
 			return
 
 
@@ -124,7 +216,7 @@ static func _ambush(b, u) -> bool:
 	var r: Dictionary = b.reachable(u, 1)
 	for g in b.alive_units(Battle.REGIME):
 		for p in r:
-			if Battle._cheb(p, g.pos) == 1 and (b.turn > 3 or not _watched(b, p, g)):
+			if Battle._cheb(p, g.pos) == 1 and not b.shield_blocks_from(u, g, p) and (b.turn > 3 or not _watched(b, p, g)):
 				b.move(u, p)
 				return b.subdue(u, g)
 	return false
@@ -229,7 +321,7 @@ static func _step_toward(b, u, goals: Array, loud: bool) -> bool:
 	var danger := _danger(b) if quiet and b.turn <= 3 else {}
 	var best: Vector2i = u.pos
 	var best_d := here + (6 if danger.has(u.pos) else 0)
-	for p in b.reachable(u, 1):
+	for p in (b.sneak_reach(u) if quiet else b.reachable(u, 1)):
 		var d: int = field.get(p, 999) + (6 if danger.has(p) else 0)
 		if d < best_d or (d == best_d and best != u.pos and b._exposure(u, p) < b._exposure(u, best)):
 			best = p

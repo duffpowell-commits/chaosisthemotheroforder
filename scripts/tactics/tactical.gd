@@ -17,6 +17,7 @@ const Sfx = preload("res://scripts/audio.gd")
 const Feel = preload("res://scripts/tactics/feel.gd")
 const PlayStats = preload("res://scripts/stats.gd")
 const Data = preload("res://scripts/sim/data.gd")
+const Cel = preload("res://scripts/cel.gd")
 
 const C_FG := Color("e7e3da")
 const C_MUTED := Color("9b988f")
@@ -38,9 +39,10 @@ const C_SMOKE := Color(0.82, 0.83, 0.85)
 const C_DARK := Color(0.0, 0.0, 0.0, 0.45)  # near-black: blue is taken by move range and the regime
 const C_TOOL := Color(0.92, 0.92, 0.88)  # tool targeting: neutral, not team or danger
 const TAG_SIZE := 22   # was 19; Blitzo (build 75): guard labels too small on the busy board
-const GRADE_GRAIN := 0.2  # the tactical map keeps the Frontline grade, lighter
-const GRADE_CRUSH := 0.45
-const GRADE_SAT := 0.6       # colour kept on the tactical map (street grade is 0.07)
+const GRADE_GRAIN := 0.06  # cel-shaded comic look (NOOT M2): nearly no grain, flat colour, banded light
+const GRADE_CRUSH := 0.3
+const GRADE_SAT := 0.92      # comic colour; the district's cold-to-warm tint stays as a light layer on top
+const CEL_STEPS := 7.0
 const FRAME_GUARD_RANGE := 4  # guards this close to the selected unit stay in frame
 const FRAME_ALLY_RANGE := 3   # squad mates this close to it too (was: whole squad + guards within 6)
 
@@ -130,6 +132,9 @@ func _ready() -> void:
 	grade_mat.set_shader_parameter("grain_mul", GRADE_GRAIN)
 	grade_mat.set_shader_parameter("crush_mul", GRADE_CRUSH)
 	grade_mat.set_shader_parameter("regime_sat", GRADE_SAT)
+	grade_mat.set_shader_parameter("cel_steps", CEL_STEPS)   # the comic look: banded light (scripts/cel.gd inks the models)
+	Cel.apply(self, false)   # the street and its buildings: banded, no outlines
+	_comic_world()
 	# Key light on the cast only (light layer UNIT_LAYER): dark clothes vanished into the night
 	# yard once the pale mannequins became real models. Lights bodies, never the street.
 	var key := DirectionalLight3D.new()
@@ -151,6 +156,17 @@ func _ready() -> void:
 		Engine.set_meta("mission", {"params": {"guards": 5, "legitimacy": 1, "seed": 4, "squad": [
 			{"name": "You", "op": 0, "is_you": true}, {"name": "Mara", "op": 1, "is_you": false},
 			{"name": "Kesh", "op": 2, "is_you": false}, {"name": "Teodor", "op": 3, "is_you": false}]}})
+		# `-- --autoplay --mission <id>`: any mission from data/missions.json at its reference squad (NOOT M2).
+		var mid := _arg_after(args, "--mission", "")
+		var mdef: Dictionary = Data.mission(mid)
+		if not mdef.is_empty():
+			var names := ["You", "Mara", "Kesh", "Teodor", "Ilse", "Dov"]
+			var classes := ["talker", "medic", "scout", "steward", "shooter", "steward"]
+			var crew := []
+			for i in range(int(mdef.get("ref_squad", 4))):
+				crew.append({"name": names[i], "op": i, "is_you": i == 0, "cls": classes[i]})
+			Engine.set_meta("mission", {"params": {"mission": mid, "guards": int(mdef.get("guards", 4)), "legitimacy": 2,
+				"seed": int(_arg_after(args, "--seed", "4")), "squad": crew}})
 	if Engine.has_meta("mission"):
 		mission_meta = Engine.get_meta("mission")
 	_new_battle(seed_value)
@@ -278,6 +294,8 @@ func _new_battle(s: int) -> void:
 	tool_mode = ""
 	busy = false
 	_build_cover()
+	Cel.apply(world_root, not _low_graphics())   # cover, the objective, props
+	_district_tint()
 	result_panel.visible = false
 	_refresh()
 
@@ -382,7 +400,12 @@ func _build_junction(w: Vector3) -> void:
 
 func _spawn_unit(u) -> void:
 	var p: Vector3 = to_world(u.pos) + Vector3(0, _ground(u.pos), 0)
-	unit_nodes[u] = _meshy_person(_cast_model(u), p, 180 if u.side == Battle.US else 0, world_root)
+	var n := _meshy_person(_cast_model(u), p, 180 if u.side == Battle.US else 0, world_root)
+	unit_nodes[u] = n
+	Cel.tint(n, _cast_tint(u))
+	Cel.apply(n, not _low_graphics())
+	_kind_props(u, n)
+	n.set_meta("defected", u.defected)
 	# No fresnel rim on the Meshy cast: on bodies this small it washed them out to pale ghosts;
 	# the unit-only key light (UNIT_KEY) does the separating now.
 
@@ -392,6 +415,11 @@ func _spawn_unit(u) -> void:
 func _cast_model(u) -> String:
 	if u.side == Battle.REGIME:
 		return "guard"
+	if u.defected:
+		return "teodor" if u.name.length() % 2 == 0 else "kesh"   # helmet off: a face (the helmet rule)
+	var c := _cast_row(u)
+	if not c.is_empty():
+		return str(c.get("model", "kesh"))
 	match u.name:
 		"You":
 			return "duff"
@@ -402,6 +430,46 @@ func _cast_model(u) -> String:
 		"Teodor":
 			return "teodor"
 	return "kesh" if u.name.length() % 2 == 0 else "teodor"
+
+
+## The cast table's row for a squad member (by name or short name), or {}.
+func _cast_row(u) -> Dictionary:
+	for c in Data.cast():
+		if c.name == u.name or c.get("short", "") == u.name:
+			return c
+	return {}
+
+
+## Recoloured models stand in for people who have no model of their own yet (data/cast.json "tint").
+func _cast_tint(u) -> Color:
+	if u.side == Battle.REGIME:
+		return {"shield": Color(0.72, 0.78, 1.0), "marksman": Color(0.8, 0.95, 0.8), "officer": Color(1.0, 0.92, 0.7),
+			"rookie": Color(1.0, 1.0, 1.15)}.get(u.kind, Color.WHITE)
+	if u.defected:
+		return Color(0.8, 0.85, 1.0)
+	var t: Array = _cast_row(u).get("tint", [1, 1, 1])
+	return Color(float(t[0]), float(t[1]), float(t[2]))
+
+
+func _low_graphics() -> bool:
+	var st := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Settings")
+	return st != null and st.get_value("low_graphics")
+
+
+## What marks a guard's kind on the board (code-drawn, like the pistols): a riot shield, an officer's
+## gold band, a marksman's long rifle. A rookie just looks nervous (his tag says so).
+func _kind_props(u, n: Node3D) -> void:
+	if u.side != Battle.REGIME:
+		return
+	match u.kind:
+		"shield":
+			var sh := _box(Vector3(0.62, 1.05, 0.06), Vector3(0, 0.95, 0.36), _flat(Color(0.16, 0.2, 0.3), 0.6), n)
+			sh.name = "Shield"
+			_box(Vector3(0.5, 0.16, 0.02), Vector3(0, 1.25, 0.4), _flat(Color(0.75, 0.82, 0.9), 0.4), n)
+		"officer":
+			_box(Vector3(0.44, 0.07, 0.3), Vector3(0, 1.52, 0.0), _flat(Color(0.95, 0.75, 0.2), 0.4, Color(0.95, 0.75, 0.2), 0.6), n)
+		"marksman":
+			_box(Vector3(0.05, 0.05, 0.95), Vector3(0.2, 1.3, 0.45), _flat(Color(0.05, 0.05, 0.06), 0.4), n)
 
 
 ## A cool fresnel rim on every surface of a unit (units only, not the street),
@@ -565,10 +633,14 @@ func _refresh() -> void:
 	if battle.mission:
 		top_label.text = "Turn %d  ·  %s  ·  %s" % [battle.turn, who, mission_name()]
 		var up := "%s %d/%d" % [_obj("verb", "Upload"), battle.upload, battle.upload_turns] if battle.upload < battle.upload_turns else _obj("after", "AIRED: get out south")
+		if battle.kind == "hold" and not battle.objective_done():
+			up = "Line held %d/%d · %d of %d places manned (need %d)" % [battle.upload, battle.upload_turns, battle.picket_count(), battle.pickets.size(), battle.hold_need]
+		elif battle.kind == "escort" and not battle.objective_done():
+			up = "The march broke: get out south" if battle.crowd_broken else "March %d/%d · nerve %s" % [battle.crowd_i, battle.crowd_route.size() - 1, _pips(maxi(0, battle.crowd_morale), "♥")]
 		var alarm := ""
 		if battle.alarm:
 			alarm = "  ·  ALARM" + (": %d more in %d" % [battle.reinforcements, battle.reinforce_in] if battle.reinforce_in > 0 else "")
-		meter_label.text = "Noise %d/%d  ·  %s%s" % [battle.noise, Battle.NOISE_MAX, up, alarm]
+		meter_label.text = ("Noise %d/%d  ·  %s%s" % [battle.noise, Battle.NOISE_MAX, up, alarm]) if not battle.nonviolent else up + ("  ·  SHOTS FIRED" if battle.shots_fired else "")
 		meter_label.add_theme_color_override("font_color", C_RED if battle.alarm else (C_GOOD if battle.upload >= battle.upload_turns else C_FG))
 	else:
 		top_label.text = "Turn %d  ·  %s  ·  Guards left: %d" % [battle.turn, who, battle.alive_units(Battle.REGIME).size()]
@@ -605,7 +677,7 @@ func _refresh_squad() -> void:
 			state = "dead"
 		elif u.downed():
 			state = "stable" if u.stabilized else "bleeding %d" % u.bleed
-		var b := _hud_button("%s  %s" % [u.name, state], func(): _select(u))
+		var b := _hud_button("%s%s  %s" % [u.name, _cls_mark(u), state], func(): _select(u))
 		b.custom_minimum_size = Vector2(w, 56)
 		b.add_theme_font_size_override("font_size", 20 if ours.size() <= 4 else 17)
 		b.disabled = not u.alive() or busy
@@ -618,6 +690,9 @@ func _refresh_squad() -> void:
 
 func _refresh_units() -> void:
 	for u in battle.units:
+		if unit_nodes.has(u) and u.defected and not unit_nodes[u].get_meta("defected", false):
+			unit_nodes[u].queue_free()   # he came over: the visor goes, a face shows (the helmet rule)
+			unit_nodes.erase(u)
 		if not unit_nodes.has(u):
 			_spawn_unit(u)  # reinforcements
 		var n: Node3D = unit_nodes[u]
@@ -646,6 +721,10 @@ func _refresh_units() -> void:
 				text += " ✦"
 		else:
 			text = _hearts(u.hp)
+			if u.kind != "":
+				text = u.kind.capitalize() + " " + text
+			if u.facing != Vector2i.ZERO:
+				text += " " + FACING_GLYPH.get(u.facing, "")
 			if u.wavering:
 				text = "Wavering " + text
 			if battle.white_flag and battle.mission:
@@ -665,10 +744,23 @@ func _refresh_units() -> void:
 		_face(u)
 
 
+const FACING_GLYPH := {Vector2i.UP: "▲", Vector2i.DOWN: "▼", Vector2i.LEFT: "◀", Vector2i.RIGHT: "▶"}
+const C_PICKET := Color(1.0, 0.82, 0.3, 0.34)
+const CLS_MARK := {"talker": "T", "medic": "M", "scout": "S", "shooter": "X", "steward": "W"}
+
+
+## " (M)" after a squad member's name: their class at a glance (the brief card spells them out).
+func _cls_mark(u) -> String:
+	return " (%s)" % CLS_MARK[u.cls] if CLS_MARK.has(u.cls) else ""
+
+
 func _refresh_tiles() -> void:
 	tile_fill.clear()
 	var ours: bool = battle.side == Battle.US and not busy and not battle.is_over()
-	if battle.mission and battle.upload >= battle.upload_turns:
+	if battle.mission and battle.kind == "hold" and not battle.objective_done():
+		for p in battle.pickets:
+			tile_fill[p] = C_PICKET
+	if battle.mission and (battle.objective_done() or battle.crowd_broken):
 		for x in range(Battle.W):
 			tile_fill[Vector2i(x, Battle.H - 1)] = C_EXIT
 	threat = {}
@@ -687,7 +779,7 @@ func _refresh_tiles() -> void:
 			tile_fill[p] = C_THREAT_MOVE
 	elif selected != null and ours:
 		if sneaking:
-			for p in battle.reachable(selected, 1):
+			for p in battle.sneak_reach(selected):
 				tile_fill[p] = C_SNEAK
 		else:
 			for p in battle.reachable(selected, selected.ap):
@@ -728,18 +820,30 @@ func _refresh_column() -> void:
 		var hurt = battle.stabilize_target(u)
 		if hurt != null:
 			column.add_child(_hud_button("Stabilize %s" % hurt.name, _on_stabilize))
+		var up = battle.revive_target(u)
+		if up != null:
+			column.add_child(_hud_button("Get %s up" % up.name, _on_revive))
 		if battle.can_leave(u):
 			column.add_child(_hud_button("Leave", _on_leave))
 		if battle.can_persuade(u, aimed):
-			column.add_child(_hud_button("Persuade %d%%" % battle.persuade_chance(), _on_persuade))
+			column.add_child(_hud_button("Persuade %d%%" % battle.persuade_chance(u), _on_persuade))
 		elif aimed != null and aimed.wavering and aimed.alive():
 			# Talk-down is the point of a wavering guard: show it, and what it needs (8.5 pass).
-			var pb := _hud_button("Persuade: %s within %d" % ["You" if not u.is_you else "get", Battle.PERSUADE_RANGE], _on_persuade)
+			var can_talk: bool = u.is_you or u.cls == "talker"
+			var pb := _hud_button("Persuade: get within %d" % (Battle.PERSUADE_RANGE + (1 if u.cls == "talker" else 0)) if can_talk else "Persuade: You or a talker", _on_persuade)
 			pb.disabled = true
 			column.add_child(pb)
 		if battle.can_subdue(u, aimed):
-			column.add_child(_hud_button("Subdue", _on_subdue))
-		if u.ap >= 1:
+			column.add_child(_hud_button("Subdue" if battle.subdue_cost(u, aimed) == 1 else "Subdue\n(whole turn)", _on_subdue))
+		elif aimed != null and aimed.alive() and aimed.side == Battle.REGIME and Battle._cheb(u.pos, aimed.pos) == 1:
+			# No hidden rules: say why the hand-to-hand option isn't there.
+			var why := "Subdue: needs both moves"
+			if battle.shield_blocks(u, aimed):
+				why = "Subdue: his shield.\nGet behind him"
+			var sb2 := _hud_button(why, _on_subdue)
+			sb2.disabled = true
+			column.add_child(sb2)
+		if u.ap >= 1 and not (battle.nonviolent and not battle.shots_fired):
 			column.add_child(_hud_button("Overwatch", _on_overwatch))
 	var c := 0
 	var label := "Shoot"
@@ -754,6 +858,15 @@ func _refresh_column() -> void:
 				label += " · he breaks" if pv.result != "down" else " · %d break%s" % [breaks, "" if breaks == 1 else "s"]
 			if pv.noise > 0 and not battle.alarm:
 				label += " · ALARM" if battle.trips_alarm(pv.noise) else " · +%d noise" % pv.noise
+			# Why the number is what it is (height, facing, shields, class): one short line.
+			var why_parts: Array[String] = []
+			for part in pv.get("parts", []):
+				why_parts.append("%s %s%d" % [part[0], "+" if int(part[1]) > 0 else "", int(part[1])])
+			if not why_parts.is_empty():
+				label += "\n" + " · ".join(why_parts)
+			if pv.get("first_shot", false):
+				label += "\nFIRST SHOT: ends the peace"
+				loud_warn = true
 			var ours: int = battle.alive_units(Battle.US).size()
 			var theirs: int = battle.alive_units(Battle.REGIME).size()
 			if battle.goes_loud() and ours < theirs:
@@ -773,7 +886,7 @@ func _refresh_column() -> void:
 		b.custom_minimum_size = Vector2(COLUMN_W - 10, 64)
 	if c > 0:
 		shoot.add_theme_font_size_override("font_size", 18)
-		shoot.custom_minimum_size = Vector2(COLUMN_W - 10, 96 if loud_warn else 70)
+		shoot.custom_minimum_size = Vector2(COLUMN_W - 10, 70 + 24 * (label.count("\n") - 1) if label.count("\n") > 1 else (96 if loud_warn else 70))
 		if loud_warn:
 			shoot.add_theme_color_override("font_color", C_RED)
 
@@ -1122,7 +1235,10 @@ func _draw_map_labels() -> void:
 ## The mission's goal on the map (8.5 pass): where to upload, where to get out.
 func _draw_goal_markers() -> void:
 	var font := ThemeDB.fallback_font
-	var aired: bool = battle.upload >= battle.upload_turns
+	var aired: bool = battle.objective_done() or battle.crowd_broken
+	for m in _kind_markers():
+		_marker(font, m[0], m[1], m[2])
+	_draw_march()
 	if not aired and battle.box.x >= 0:
 		var at := cam.unproject_position(to_world(battle.box) + Vector3(0, 2.4, 0))
 		_marker(font, at, "▣ %s %d/%d" % [_obj("marker", "UPLOAD HERE"), battle.upload, battle.upload_turns], Color(1.0, 0.7, 0.35))
@@ -1176,13 +1292,64 @@ func _goal_marker_rects_now() -> Array[Rect2]:
 	if battle == null or not battle.mission:
 		return out
 	var font := ThemeDB.fallback_font
-	var aired: bool = battle.upload >= battle.upload_turns
+	var aired: bool = battle.objective_done() or battle.crowd_broken
+	for m in _kind_markers():
+		out.append(_marker_layout(font, m[0], m[1])[0])
 	if not aired and battle.box.x >= 0:
 		var at := cam.unproject_position(to_world(battle.box) + Vector3(0, 2.4, 0))
 		out.append(_marker_layout(font, at, "▣ %s %d/%d" % [_obj("marker", "UPLOAD HERE"), battle.upload, battle.upload_turns])[0])
 	var mid := cam.unproject_position(to_world(Vector2i(Battle.W / 2, Battle.H - 1)) + Vector3(0, 0.05, 0.6))
 	out.append(_marker_layout(font, mid, "▼ EXIT" + ("" if aired else _exit_note()))[0])
 	return out
+
+
+## Markers for a strike's line and a march's head: [screen position, text, colour] rows.
+func _kind_markers() -> Array:
+	var out := []
+	if battle == null or not battle.mission or battle.objective_done():
+		return out
+	if battle.kind == "hold" and not battle.pickets.is_empty():
+		var mid: Vector2i = battle.pickets[battle.pickets.size() / 2]
+		var at := cam.unproject_position(to_world(mid) + Vector3(-0.5, 2.2, 0))
+		out.append([at, "✊ %s %d/%d" % [_obj("marker", "HOLD THE LINE"), battle.upload, battle.upload_turns], Color(1.0, 0.82, 0.3)])
+	elif battle.kind == "escort" and battle.crowd_pos().x >= 0:
+		var at := cam.unproject_position(to_world(battle.crowd_pos()) + Vector3(0, 2.6, 0))
+		var why: String = battle.crowd_blocked()
+		out.append([at, "⚑ %s %d/%d" % [_obj("marker", "THE MARCH"), battle.crowd_i, battle.crowd_route.size() - 1] + ("" if why == "" else " · STOPPED"), Color(1.0, 0.82, 0.3) if why == "" else C_RED])
+	return out
+
+
+## The march itself: its road as a dotted line, and the crowd as a knot of heads under a banner.
+## Drawn in 2D over the board like the rings, so it reads on any phone and costs nothing.
+func _draw_march() -> void:
+	if battle.kind != "escort" or battle.crowd_route.is_empty():
+		return
+	var pts := PackedVector2Array()
+	for wp in battle.crowd_route:
+		pts.append(cam.unproject_position(to_world(wp) + Vector3(0, 0.05, 0)))
+	for i in range(pts.size() - 1):
+		overlay.draw_dashed_line(pts[i], pts[i + 1], Color(1.0, 0.82, 0.3, 0.55 if i >= battle.crowd_i else 0.2), 3.0, 10.0)
+	var here: Vector2i = battle.crowd_pos()
+	if here.x < 0:
+		return
+	var c := to_world(here)
+	var heads := [Vector3(-0.3, 0, -0.25), Vector3(0.05, 0, -0.3), Vector3(0.32, 0, -0.18), Vector3(-0.22, 0, 0.08),
+		Vector3(0.12, 0, 0.05), Vector3(0.3, 0, 0.22), Vector3(-0.05, 0, 0.3), Vector3(-0.34, 0, 0.3)]
+	for i in range(heads.size()):
+		var foot := cam.unproject_position(c + heads[i])
+		var head := cam.unproject_position(c + heads[i] + Vector3(0, 1.6, 0))
+		var tone := Color(0.93, 0.33, 0.24) if i % 3 == 0 else (Color(0.86, 0.8, 0.7) if i % 3 == 1 else Color(0.55, 0.42, 0.34))
+		overlay.draw_line(foot, head, Color(0.05, 0.05, 0.06), 9.0)
+		overlay.draw_line(foot, head, tone, 6.0)
+		overlay.draw_circle(head, 6.5, Color(0.05, 0.05, 0.06))
+		overlay.draw_circle(head, 5.0, Color(0.9, 0.78, 0.66))
+	var why: String = battle.crowd_blocked()
+	if why != "":
+		var font := ThemeDB.fallback_font
+		var at := cam.unproject_position(c + Vector3(0, 0, 0.9))
+		var w := font.get_string_size(why, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+		overlay.draw_rect(Rect2(at.x - w / 2 - 5, at.y - 16, w + 10, 22), Color(0.05, 0.06, 0.07, 0.8))
+		overlay.draw_string(font, Vector2(at.x - w / 2, at.y), why, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, C_RED)
 
 
 ## Cover on the move range (8.5 pass, veteran: "no cover markers"): a bar on each tile edge that
@@ -1238,6 +1405,13 @@ func _draw_rings() -> void:
 		var far := pts.slice(12, 25)
 		overlay.draw_polyline(far, Color(col, 0.55), 2.5, true)
 		overlay.draw_polyline(near, col, 4.5 if u == selected else 3.5, true)
+		if u.facing != Vector2i.ZERO:
+			# Facing at a glance: a wedge on the ring pointing where he looks (his back is the other side).
+			var f := Vector3(u.facing.x, 0, u.facing.y)
+			var side := Vector3(-f.z, 0, f.x)
+			var wedge := PackedVector2Array([cam.unproject_position(c + f * 0.72), cam.unproject_position(c + f * 0.42 + side * 0.2),
+				cam.unproject_position(c + f * 0.42 - side * 0.2)])
+			overlay.draw_colored_polygon(wedge, col)
 		if hit.has(u):
 			# Tool preview: a white outer ring on every guard the tool would affect.
 			var outer := PackedVector2Array()
@@ -1635,7 +1809,7 @@ func tap_tile(p: Vector2i) -> void:
 		return
 	if selected == null:
 		return
-	if sneaking and battle.reachable(selected, 1).has(p):
+	if sneaking and battle.sneak_reach(selected).has(p):
 		_move_selected(p, true)
 	elif not sneaking and battle.reachable(selected, selected.ap).has(p):
 		_move_selected(p, false)
@@ -1715,6 +1889,13 @@ func _on_upload() -> void:
 
 func _on_stabilize() -> void:
 	battle.stabilize(selected)
+	_refresh()
+
+
+func _on_revive() -> void:
+	var up = battle.revive_target(selected)
+	if battle.revive(selected) and up != null:
+		_pop(up, "BACK UP", C_GOOD)
 	_refresh()
 
 
@@ -2652,8 +2833,21 @@ func _show_brief() -> void:
 		return
 	if not battle.mission_id in ["", "signal_box"]:
 		var def := mission_def()
-		var text := "%s\n\nGuards marked ? are on patrol and haven't seen you. Sneak and they only spot you from %d tiles. " % [str(def.get("brief", "")), Battle.HIDDEN_SIGHT] \
-			+ "A guard who spots you shouts, and shoots next turn. Shots make noise; at %d the alarm brings %d more." % [Battle.NOISE_MAX, battle.reinforcements]
+		var text := str(def.get("brief", "")) + "\n\n"
+		if battle.nonviolent:
+			text += "Police here use batons: a hit takes a heart, and at none you are dragged off (arrested, not dead). Stand next to one of yours and they hit less often. Taking a policeman down takes your whole turn. Fire one shot and the rifles come out."
+		else:
+			text += "Guards marked ? are on patrol and haven't seen you. Sneak and they only spot you from %d tiles; none of them sees behind his back (the wedge on his ring shows where he looks). " % Battle.HIDDEN_SIGHT \
+				+ "A guard who spots you shouts, and shoots next turn. Shots make noise; at %d the alarm brings %d more." % [Battle.NOISE_MAX, battle.reinforcements]
+		var kinds := {}
+		for g in battle.alive_units(Battle.REGIME):
+			if g.kind != "":
+				kinds[g.kind] = true
+		var notes := {"shield": "Shields: only from behind, or by a steward.", "marksman": "Marksmen hit harder and see further: smoke them.",
+			"officer": "Officers never break and steady the men near them.", "rookie": "Rookies are one word from quitting: talk to them."}
+		for k in ["shield", "marksman", "officer", "rookie"]:
+			if kinds.has(k):
+				text += "\n" + notes[k]
 		_show_card(mission_name().to_upper(), text, [["Go", func(): _close_card(); cam_goal = Vector3.INF; _frame_camera()]], 700)
 		return
 	var body := "1. Get one of yours next to the signal box (UPLOAD HERE) and Upload. Two uploads, one per turn, air the footage.\n" \
@@ -2661,6 +2855,32 @@ func _show_brief() -> void:
 		+ "Guards marked ? are on patrol and haven't seen you. Sneak and they only spot you from %d tiles. " % Battle.HIDDEN_SIGHT \
 		+ "A guard who spots you shouts, and shoots next turn. Shots make noise; at %d the alarm brings %d more." % [Battle.NOISE_MAX, battle.reinforcements]
 	_show_card("THE SIGNAL BOX", body, [["Go", func(): _close_card(); cam_goal = Vector3.INF; _frame_camera()]], 700)
+
+
+## The comic look's lighting: flat ground under the grid, brighter even light so the toon bands read,
+## and the district's own tint (data/city.json) as a light layer over all of it.
+func _comic_world() -> void:
+	if road_mat:
+		road_mat.albedo_texture = null
+		road_mat.normal_enabled = false
+		road_mat.albedo_color = Color(0.34, 0.36, 0.41)
+		road_mat.roughness = 1.0
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.66, 0.7, 0.82)
+	env.ambient_light_energy = 0.85
+	env.fog_density = 0.006
+	if moon:
+		moon.light_energy = 1.5
+		moon.light_color = Color(0.9, 0.93, 1.0)
+
+
+## Tints the light with the mission's district (a different part of town reads as one at a glance).
+func _district_tint() -> void:
+	var t: Array = Data.district(str(mission_def().get("district", "rail_yards"))).get("tint", [0.62, 0.7, 0.78])
+	var c := Color(float(t[0]), float(t[1]), float(t[2]))
+	env.ambient_light_color = Color(0.66, 0.7, 0.82).lerp(c, 0.55)
+	if moon:
+		moon.light_color = Color(0.9, 0.93, 1.0).lerp(c.lightened(0.3), 0.5)
 
 
 ## The mission's definition (data/missions.json), or {} for the hard-wired Signal Box.

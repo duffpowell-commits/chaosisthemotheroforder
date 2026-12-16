@@ -1339,13 +1339,14 @@ const Data = preload("res://scripts/sim/data.gd")
 const MissionBot = preload("res://scripts/tactics/mission_bot.gd")
 
 
-## The Signal Box built from data/missions.json is the same fight as the hard-wired one.
+## The Signal Box built from data/missions.json is the same fight as the hard-wired one (with the
+## definition's balance knob, a chance of one more guard, switched off for the comparison).
 func test_signal_box_from_data_matches_legacy() -> void:
 	var squad := [{"name": "You", "op": 0, "is_you": true}, {"name": "Mara", "op": 1, "is_you": false},
 		{"name": "Kesh", "op": 2, "is_you": false}]
 	for seed_value in [1, 7, 23]:
 		var old = Battle.create_mission({"guards": 4, "legitimacy": 1, "squad": squad, "seed": seed_value})
-		var new = Battle.create_mission({"guards": 4, "legitimacy": 1, "squad": squad, "seed": seed_value, "mission": "signal_box"})
+		var new = Battle.create_mission({"guards": 4, "legitimacy": 1, "squad": squad, "seed": seed_value, "mission": "signal_box", "extra_pct": 0})
 		check(new.mission_id == "signal_box" and old.mission_id == "", "the data path was taken")
 		check(old.tiles == new.tiles, "same map (seed %d)" % seed_value)
 		check(old.box == new.box and old.junction == new.junction, "same box and junction")
@@ -1358,7 +1359,7 @@ func test_signal_box_from_data_matches_legacy() -> void:
 		check(old.fox == new.fox, "same fox roll")
 		# And it plays out the same, shot for shot.
 		var pa = MissionBot.play({"guards": 4, "legitimacy": 1, "squad": squad, "seed": seed_value}, false)
-		var pb = MissionBot.play({"guards": 4, "legitimacy": 1, "squad": squad, "seed": seed_value, "mission": "signal_box"}, false)
+		var pb = MissionBot.play({"guards": 4, "legitimacy": 1, "squad": squad, "seed": seed_value, "mission": "signal_box", "extra_pct": 0}, false)
 		check(pa.log == pb.log, "same fight log (seed %d)" % seed_value)
 
 
@@ -1380,10 +1381,22 @@ func test_mission_definitions_are_playable() -> void:
 		var b = Battle.create_mission({"mission": id, "seed": 3, "guards": 99, "squad": [
 			{"name": "You", "op": 0, "is_you": true}, {"name": "A", "op": 1}, {"name": "B", "op": 2},
 			{"name": "C", "op": 3}, {"name": "D", "op": 4}, {"name": "E", "op": 5}]})
-		check(b.mission_id == id and Battle.in_bounds(b.box), id + ": has an objective")
+		check(b.mission_id == id, id + ": builds from its definition")
+		match str(def.get("kind", "upload")):
+			"hold":
+				check(b.pickets.size() >= b.hold_need and b.hold_need >= 2 and b.nonviolent, id + ": a picket line with enough places")
+				for pk in b.pickets:
+					check(b.tile(pk) == Battle.FLOOR, "%s: picket place %s is open ground" % [id, pk])
+			"escort":
+				check(b.crowd_route.size() >= 4 and b.nonviolent and b.unit_at(b.crowd_route[0]) == null, id + ": a road for the march, clear at the start")
+				for wp in b.crowd_route:
+					check(b.tile(wp) == Battle.FLOOR, "%s: the march's road at %s is open ground" % [id, wp])
+			_:
+				check(Battle.in_bounds(b.box), id + ": has an objective to work")
 		check(b.alive_units(Battle.US).size() == 6, id + ": room for a squad of six")
 		check(b.alive_units(Battle.REGIME).size() == (def.routes as Array).size(), id + ": one guard per route at most")
-		var field: Dictionary = MissionBot._field(b, MissionBot._box_ring(b))
+		var goal_tiles: Array = MissionBot._box_ring(b) if Battle.in_bounds(b.box) else (b.pickets + b.crowd_route)
+		var field: Dictionary = MissionBot._field(b, goal_tiles)
 		for u in b.units:
 			check(field.has(u.pos), "%s: %s at %s can walk to the objective" % [id, u.name, u.pos])
 			for w in u.route:
@@ -1394,7 +1407,8 @@ func test_mission_definitions_are_playable() -> void:
 		var crew := [{"name": "You", "op": 0, "is_you": true}, {"name": "A", "op": 1}, {"name": "B", "op": 2},
 			{"name": "C", "op": 3}, {"name": "D", "op": 4}, {"name": "E", "op": 5}].slice(0, int(def.get("ref_squad", 4)))
 		for seed_value in range(1, 25):
-			var p = MissionBot.play({"mission": id, "seed": seed_value, "legitimacy": 1, "squad": crew}, false)
+			# Lightly guarded: this asks "can it be won at all", not "is it balanced" (the table does that).
+			var p = MissionBot.play({"mission": id, "seed": seed_value, "legitimacy": 1, "squad": crew, "guards": 2, "wave_n": 0}, false)
 			var r: Dictionary = p.mission_result()
 			if r.success and not r.out.is_empty():
 				won = true

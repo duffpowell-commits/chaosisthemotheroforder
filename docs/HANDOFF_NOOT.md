@@ -12,6 +12,44 @@ other builder's branch or PR until both are labeled for review.
 - Web build: `godot --headless --path . --export-release "Web" build/web/index.html` (needs the 4.8 `web_nothreads` templates).
 - The APK comes from CI on the PR (no Android SDK in a cloud session; never make a signing key).
 
+## M2. Fights at full depth (Dec 15-16, 2026)
+All of it is switched on by `Battle.deep`, which every real mission sets; bare test yards and the old skirmish keep
+the M4 rules, so the older rule tests still mean what they meant.
+
+- **Squad of six with classes** (`Unit.cls`, data/cast.json "classes"): talker (anyone but You needs the class to
+  persuade; +15, one tile further), medic (stabilizes from 2 tiles, gets one person back up per mission), scout
+  (sneaks 6 tiles, spotted from 1), shooter (+15 to hit), steward (3 HP, takes anyone down by hand from anywhere).
+- **Regime kinds** (`Unit.kind`, per mission in data "kinds"): shield (-30 from the front, only taken by hand from
+  behind or by a steward), marksman (+15, sees 2 further), officer (never breaks, steadies men within 4), rookie
+  (nerve 2, always wavering). Counters: scout/steward > shield, shooter or smoke > marksman, shooter > officer,
+  talker > rookie.
+- **Facing** (`Unit.facing`): set by moving and firing. A patrol doesn't see behind his back unless you are next to
+  him; a shot into someone's back is +15. The ring shows a wedge where a unit looks; tags show an arrow.
+- **Height**: climbing onto high ground costs 2 steps; shooting up at it is -10; you see 2 further from it.
+- **No hidden math**: `Battle.shot_parts` lists every modifier; the Shoot button prints them ("from behind +15").
+- **Nonviolent missions** (`Battle.kind`): `hold` = the strike (man `hold_need` of the picket places at the end of
+  your turn, `work_turns` turns running), `escort` = the march (it walks one stretch a turn while the road ahead
+  is clear and one of yours is within 3; unanswered police pushing in break it). Police use batons (a hit takes a
+  heart; at 0 you are dragged off: `cuffed`, counted as hurt, never dead). A takedown there costs the whole turn.
+  One shot from your side (`shots_fired`, the Ledger's "first shot") and the rifles come out. A broken march
+  arrests everyone of yours still on the street. Waves of police arrive every turn (`wave_n`, `wave_until`).
+  Missions: The Customs Gate and The Foundry Picket (strikes), The Lantern Row March and The Square (marches),
+  the Signal Box and Dead Air (broadcasts), six more "work the objective" operations.
+- **The comic look**: `scripts/cel.gd` (toon-banded light on every surface, ink hulls on characters and props),
+  `cel_steps` in the grade shader, flat road, brighter even light, the district's tint from data/city.json.
+  Lite mode (GRAPHICS LOW) drops the ink hulls. A guard who comes over is respawned with a face (helmet off).
+- **Bot**: `scripts/tactics/mission_bot.gd` plays all three kinds. `tools/mission_table.gd` balances stealth
+  missions on guards + `extra_pct` and nonviolent ones on police waves (`tune` prints proposals).
+- Checks: 95 tests (12 new: facing, rear shots, height, each class, each regime kind, helmet off, strike line,
+  batons and first shot, march walking, march breaking, the bot on every kind). Drawn autoplay of each type:
+  `xvfb-run -a godot --path . --rendering-driver opengl3 res://scenes/tactical.tscn -- --autoplay --mission <id> --out DIR`
+  (frames + logs in docs/renders/noot/m2/). Old Signal Box autoplay still exits 0.
+- First 150-run table (standard): 9 of 12 missions inside 60 to 70; foundry_gate, garden_party and motor_pool
+  were adjusted after it and get their final numbers in M6 with the three difficulty levels.
+- Honest notes: "someone gets off the map" at a strike or a march equals "the objective was met" almost exactly
+  (nobody dies there; a lost march books everyone), so those rows read as the win rate. All twelve missions share
+  the Rail Yards street model behind the grid, tinted per district: the maps differ, the scenery mostly doesn't.
+
 ## M1. The spine: the whole campaign, thin (Dec 15, 2026)
 What plays: NEW GAME (story / standard / brutal) -> Two Cuts -> the Rail Yards weeks exactly as before -> the city
 planner over the other districts (4 in Act 1, 10 in Act 2, 12 in Act 3) -> an operation per district in the tactical

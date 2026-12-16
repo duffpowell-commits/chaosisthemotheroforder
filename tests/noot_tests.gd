@@ -580,3 +580,381 @@ func test_bot_plays_from_the_first_week_to_an_ending() -> void:
 			reached_republic += 1
 			check(s.articles.size() == 7, "a run that reached the Republic drafted all seven articles")
 	check(reached_republic >= 2, "at least half of them drafted a constitution (%d of 4)" % reached_republic)
+
+
+# ---------- M2: fights at full depth ----------
+
+const MissionBot = preload("res://scripts/tactics/mission_bot.gd")
+
+
+## An empty yard on the deep rules. `tiles`: {Vector2i: Battle.HALF / FULL / HIGH ...}.
+func deep_yard(tiles := {}) -> RefCounted:
+	var b = Battle.new()
+	b.setup_empty(7)
+	b.mission = true
+	b.deep = true
+	for p in tiles:
+		b.set_tile(p, tiles[p])
+	return b
+
+
+func ours(b, name: String, at: Vector2i, cls := "") -> RefCounted:
+	var u = b.add_unit(name, Battle.US, at)
+	b._enlist(u, cls)
+	return u
+
+
+func guard(b, name: String, at: Vector2i, kind := "", facing := Vector2i.DOWN) -> RefCounted:
+	var g = b.add_unit(name, Battle.REGIME, at)
+	b._post(g, kind)
+	g.facing = facing
+	return g
+
+
+func test_facing_a_patrol_does_not_see_behind_him() -> void:
+	var b = deep_yard()
+	var g = guard(b, "G", Vector2i(6, 6), "", Vector2i.UP)   # looking north
+	var front = ours(b, "A", Vector2i(6, 2))
+	var back = ours(b, "B", Vector2i(6, 10))
+	var touching = ours(b, "C", Vector2i(6, 7))
+	check(b.can_spot(g.pos, front, g), "he sees what's in front of him")
+	check(not b.can_spot(g.pos, back, g), "he doesn't see four tiles behind his back")
+	check(b.can_spot(g.pos, touching, g), "right behind him, he hears you")
+	check(b.can_spot(g.pos, back), "without a watcher the old all-round check stands (the bot's planning uses it)")
+	g.state = Battle.ALERT
+	check(b.can_spot(g.pos, back, g), "an alerted guard is looking everywhere")
+	g.state = Battle.PATROL
+	b.move(g, Vector2i(6, 8))
+	check(g.facing == Vector2i.DOWN and b.can_spot(g.pos, back, g), "walking south turns him south, and now he sees you")
+	# Facing follows what a unit does.
+	var a2 = ours(b, "D", Vector2i(1, 12))
+	b.move(a2, Vector2i(3, 12))
+	check(a2.facing == Vector2i.RIGHT, "a move east faces east")
+	check(Battle.dir_to(Vector2i(2, 2), Vector2i(3, 9)) == Vector2i.DOWN and Battle.dir_to(Vector2i(2, 2), Vector2i(2, 2)) == Vector2i.ZERO, "the longer axis wins")
+
+
+func test_facing_a_shot_in_the_back_is_easier() -> void:
+	var b = deep_yard()
+	var g = guard(b, "G", Vector2i(6, 6), "", Vector2i.UP)
+	var behind = ours(b, "A", Vector2i(6, 9))
+	var ahead = ours(b, "B", Vector2i(6, 3))
+	check(b.chance(ahead, g) == Battle.BASE_HIT, "from the front: the plain %d" % Battle.BASE_HIT)
+	check(b.chance(behind, g) == Battle.BASE_HIT + Battle.REAR_BONUS, "from behind: +%d" % Battle.REAR_BONUS)
+	var parts: Array = b.shot_preview(behind, g).parts
+	check(parts.size() == 1 and parts[0][0] == "from behind" and parts[0][1] == Battle.REAR_BONUS, "and the preview says why: %s" % [parts])
+	check(b.shot_preview(ahead, g).parts.is_empty(), "a plain shot has nothing to explain")
+	b.shoot(ahead, g)
+	check(ahead.facing == Vector2i.DOWN, "you face what you shoot at")
+	# The same yard without the deep rules is the old M4 game.
+	var old = Battle.new()
+	old.setup_empty(7)
+	var og = old.add_unit("G", Battle.REGIME, Vector2i(6, 6))
+	var oa = old.add_unit("A", Battle.US, Vector2i(6, 9))
+	check(old.chance(oa, og) == Battle.BASE_HIT and og.facing == Vector2i.ZERO, "the old skirmish has no facing")
+
+
+func test_height_costs_a_climb_and_pays_in_shots_and_sight() -> void:
+	var b = deep_yard({Vector2i(6, 6): Battle.HIGH, Vector2i(6, 5): Battle.HIGH})
+	var u = ours(b, "A", Vector2i(6, 8))
+	var r: Dictionary = b.reachable(u, 1)
+	check(int(r.get(Vector2i(6, 7), 0)) == 1, "the foot of the gantry is one step away")
+	check(int(r.get(Vector2i(6, 6), 0)) == 1 + Battle.CLIMB_COST, "climbing onto it costs %d steps" % Battle.CLIMB_COST)
+	check(int(r.get(Vector2i(6, 5), 99)) == 4, "walking along it costs one a tile")
+	var flat = deep_yard()
+	check(int(flat.reachable(ours(flat, "A", Vector2i(6, 8)), 1).get(Vector2i(6, 6), 0)) == 2, "the same tile on the flat is two steps")
+	var up = ours(b, "Up", Vector2i(6, 6))
+	up.facing = Vector2i.ZERO
+	var low = guard(b, "G", Vector2i(6, 2), "", Vector2i.ZERO)
+	check(b.chance(up, low) == Battle.BASE_HIT + 10, "shooting down: +10")
+	check(b.chance(low, up) == Battle.BASE_HIT - Battle.UPHILL_PENALTY, "shooting up: -%d" % Battle.UPHILL_PENALTY)
+	check(b.shot_preview(low, up).parts == [["uphill", -Battle.UPHILL_PENALTY]], "and the preview says so")
+	# Sight: a guard on high ground spots further.
+	b.sight = 5
+	flat.sight = 5
+	var far = ours(b, "Far", Vector2i(6, 5 + b.sight + Battle.HIGH_SIGHT))
+	var high_g = guard(b, "HG", Vector2i(6, 5), "", Vector2i.DOWN)
+	b.units.erase(up)
+	check(Battle.in_bounds(far.pos) and b.can_spot(high_g.pos, far, high_g), "from the gantry he sees %d tiles" % (b.sight + Battle.HIGH_SIGHT))
+	var flat_g = guard(flat, "FG", Vector2i(6, 1), "", Vector2i.DOWN)
+	var flat_far = ours(flat, "Far", Vector2i(6, 1 + flat.sight + Battle.HIGH_SIGHT))
+	check(not flat.can_spot(flat_g.pos, flat_far, flat_g), "from the ground he doesn't")
+
+
+func test_classes_each_do_one_thing_the_others_cannot() -> void:
+	# Talker: anyone but You needs the class to talk a guard over; a talker is better at it, from further.
+	var b = deep_yard()
+	b.legitimacy = 1
+	var you = ours(b, "You", Vector2i(6, 10), "medic")
+	you.is_you = true
+	var talker = ours(b, "T", Vector2i(5, 10), "talker")
+	var scout = ours(b, "S", Vector2i(7, 10), "scout")
+	var w = guard(b, "W", Vector2i(6, 7))
+	w.wavering = true
+	check(b.can_persuade(you, w) and b.can_persuade(talker, w) and not b.can_persuade(scout, w), "You and talkers can talk a guard over")
+	check(b.persuade_chance(talker) == b.persuade_chance(you) + Battle.TALKER_BONUS, "a talker is %d better at it" % Battle.TALKER_BONUS)
+	w.pos = Vector2i(5, 10 - Battle.PERSUADE_RANGE - 1)
+	check(b.can_persuade(talker, w) and not b.can_persuade(you, w), "and reaches a tile further")
+	# Medic: stabilizes from two tiles, and gets one person back up.
+	var m = deep_yard()
+	var medic = ours(m, "M", Vector2i(6, 10), "medic")
+	var other = ours(m, "O", Vector2i(2, 10), "shooter")
+	var hurt = ours(m, "H", Vector2i(6, 8))
+	hurt.hp = 0
+	hurt.bleed = 2
+	check(m.stabilize_target(medic) == hurt and m.stabilize_target(other) == null, "a medic reaches %d tiles" % Battle.MEDIC_REACH)
+	m.stabilize(medic)
+	check(hurt.stabilized and m.revive_target(medic) == null, "getting someone up needs you next to them")
+	medic.pos = Vector2i(6, 9)
+	check(m.revive(medic) and hurt.alive() and hurt.hp == 1 and medic.revives == 0, "a medic gets one person back on their feet")
+	hurt.hp = 0
+	hurt.stabilized = true
+	medic.ap = 2
+	check(not m.revive(medic), "once a mission")
+	other.pos = Vector2i(6, 7)
+	check(m.revive_target(other) == null, "nobody else can")
+	# Scout: sneaks further, and has to be closer to be spotted.
+	var s = deep_yard()
+	var sc = ours(s, "S", Vector2i(6, 13), "scout")
+	var plain = ours(s, "P", Vector2i(2, 13))
+	check(s.sneak_reach(sc).has(Vector2i(6, 13 - Battle.SCOUT_SNEAK)) and not s.sneak_reach(plain).has(Vector2i(2, 13 - Battle.SCOUT_SNEAK)), "a scout sneaks %d tiles" % Battle.SCOUT_SNEAK)
+	check(s.sneak(sc, Vector2i(6, 13 - Battle.SCOUT_SNEAK)) and sc.hidden, "and does")
+	var pg = guard(s, "G", Vector2i(6, 13 - Battle.SCOUT_SNEAK - 2), "", Vector2i.DOWN)
+	check(not s.can_spot(pg.pos, sc, pg), "two tiles from a sneaking scout he still sees nothing")
+	plain.pos = Vector2i(5, 13 - Battle.SCOUT_SNEAK)
+	plain.hidden = true
+	check(s.can_spot(pg.pos, plain, pg), "anyone else sneaking there is seen")
+	# Shooter and steward.
+	var f = deep_yard()
+	var shooter = ours(f, "Sh", Vector2i(6, 10), "shooter")
+	var steward = ours(f, "St", Vector2i(8, 10), "steward")
+	var t = guard(f, "G", Vector2i(6, 6), "", Vector2i.DOWN)
+	check(f.chance(shooter, t) == Battle.BASE_HIT + Battle.SHOOTER_BONUS, "a shooter hits %d more often" % Battle.SHOOTER_BONUS)
+	check(steward.hp == Battle.STEWARD_HP and f.max_hp(steward) == Battle.STEWARD_HP and shooter.hp == Battle.MAX_HP, "a steward takes one more hit")
+
+
+func test_regime_kinds_and_what_answers_them() -> void:
+	var b = deep_yard()
+	var shield = guard(b, "Shield 1", Vector2i(6, 6), "shield", Vector2i.DOWN)
+	shield.state = Battle.ALERT
+	var front = ours(b, "F", Vector2i(6, 7), "shooter")
+	var side = ours(b, "Si", Vector2i(7, 6), "scout")
+	var back = ours(b, "B", Vector2i(6, 5), "scout")
+	var steward = ours(b, "St", Vector2i(5, 7), "steward")
+	check(b.chance(front, shield) == Battle.BASE_HIT + Battle.SHOOTER_BONUS - Battle.SHIELD_FRONT, "a shot into a riot shield loses %d" % Battle.SHIELD_FRONT)
+	check(b.chance(back, shield) == Battle.BASE_HIT + Battle.REAR_BONUS, "from behind it is just a man with his back to you")
+	check(not b.can_subdue(front, shield) and not b.can_subdue(side, shield), "nobody takes a shield by hand from the front or the side")
+	check(b.can_subdue(back, shield) and b.can_subdue(steward, shield), "except from behind, or a steward")
+	check(b.subdue_cost(back, shield) == 1, "a takedown is one action in a stealth mission")
+	b.nonviolent = true
+	check(b.subdue_cost(back, shield) == Battle.AP_PER_TURN, "against a braced police line it takes the whole turn")
+	b.nonviolent = false
+	shield.stun = 1
+	check(b.can_subdue(front, shield) and b.subdue_cost(front, shield) == 1, "a stunned shield is anybody's")
+	# Marksman: hits harder, sees further.
+	var m = deep_yard()
+	var mk = guard(m, "Marksman 1", Vector2i(6, 2), "marksman", Vector2i.DOWN)
+	var tgt = ours(m, "T", Vector2i(6, 2 + m.sight + 2))
+	tgt.facing = Vector2i.ZERO
+	check(m.chance(mk, tgt) == Battle.BASE_HIT + Battle.MARKSMAN_BONUS, "a marksman hits %d more often" % Battle.MARKSMAN_BONUS)
+	check(m.can_spot(mk.pos, tgt, mk), "and sees %d tiles further" % Battle.HIGH_SIGHT)
+	# Officer: never breaks, and keeps the men near him steady when a partner goes down.
+	var o = deep_yard()
+	var officer = guard(o, "Officer 1", Vector2i(6, 4), "officer")
+	var near = guard(o, "G1", Vector2i(7, 5))
+	var down = guard(o, "G2", Vector2i(8, 5))
+	var far = guard(o, "G3", Vector2i(12, 5))
+	var puller = ours(o, "P", Vector2i(8, 6), "steward")
+	down.state = Battle.PATROL
+	o.subdue(puller, down)
+	check(near.nerve == Battle.NERVE and far.nerve == Battle.NERVE - 1, "the man by the officer keeps his nerve; the one alone loses some (%d, %d)" % [near.nerve, far.nerve])
+	o._shake(officer, 5)
+	check(officer.nerve == Battle.NERVE and not officer.wavering, "an officer doesn't break and doesn't waver")
+	# Rookie: half the nerve, always open to a word.
+	var rk = guard(o, "Rookie 1", Vector2i(2, 2), "rookie")
+	check(rk.nerve == Battle.ROOKIE_NERVE and rk.wavering, "a rookie is one bad minute from quitting")
+
+
+func test_a_guard_who_comes_over_takes_his_helmet_off() -> void:
+	var b = deep_yard()
+	b.legitimacy = 9   # 95%: the dice won't refuse on this seed
+	var you = ours(b, "You", Vector2i(6, 8), "talker")
+	you.is_you = true
+	var g = guard(b, "Shield 2", Vector2i(6, 6), "shield")
+	g.wavering = true
+	check(b.persuade(you, g), "he comes over")
+	check(g.side == Battle.US and g.defected and g.kind == "" and g.facing == Vector2i.ZERO, "no shield, no visor: one of yours")
+	check(b.log[b.log.size() - 1].contains("takes his helmet off"), "the log says the helmet came off: %s" % b.log[b.log.size() - 1])
+
+
+func strike(squad_cls := ["steward", "medic", "scout", "talker"]) -> RefCounted:
+	var squad := []
+	for i in range(squad_cls.size()):
+		squad.append({"name": ["You", "Mara", "Kesh", "Juno", "Dov", "Ilse"][i], "op": i, "is_you": i == 0, "cls": squad_cls[i]})
+	return Battle.create_mission({"mission": "customs_shed", "seed": 3, "guards": 1, "wave_n": 0, "extra_pct": 0, "squad": squad})
+
+
+func test_strike_a_manned_line_holds_and_a_thin_one_does_not() -> void:
+	var b = strike()
+	check(b.kind == "hold" and b.nonviolent and b.pickets.size() == 6 and b.hold_need == 3, "the strike is a picket line of six places, three to hold")
+	for g in b.alive_units(Battle.REGIME):
+		g.hp = 0   # nobody to push: this test is about the line
+	var us: Array = b.alive_units(Battle.US)
+	us[0].pos = b.pickets[0]
+	us[1].pos = b.pickets[1]
+	b.end_turn()
+	check(b.upload == 0 and b.log.any(func(l): return l.contains("too thin")), "two on the line is too thin, and the log says so")
+	us[2].pos = b.pickets[2]
+	for i in range(b.upload_turns - 1):
+		b.end_turn()
+	check(b.upload == b.upload_turns - 1 and not b.objective_done(), "three on the line hold it a turn at a time (%d/%d)" % [b.upload, b.upload_turns])
+	b.end_turn()
+	check(b.objective_done() and b.mission_result().success and not b.mission_result().first_shot, "hold it long enough and the strike is won, clean")
+
+
+func test_strike_batons_arrest_and_the_first_shot_changes_everything() -> void:
+	var b = strike()
+	var cop = b.alive_units(Battle.REGIME)[0]
+	var you = b.alive_units(Battle.US)[0]
+	var mara = b.alive_units(Battle.US)[1]
+	you.pos = b.pickets[2]
+	mara.pos = Vector2i(0, 13)
+	cop.pos = you.pos + Vector2i(0, -1)
+	check(b.baton_chance(cop, you) == Battle.BATON_HIT, "alone on the line: %d%% to be hit" % Battle.BATON_HIT)
+	mara.pos = b.pickets[3]
+	check(b.baton_chance(cop, you) == Battle.BATON_HIT - Battle.LINKED_ARMS, "arms linked: %d%% less" % Battle.LINKED_ARMS)
+	check(b.shot_preview(you, cop).first_shot and b.shot_preview(you, cop).noise == 0, "the preview warns that a shot here is the first shot")
+	# The regime's turn at a strike is batons: nobody is shot.
+	var n_log: int = b.log.size()
+	b.end_turn()
+	var regime_lines: Array = b.log.slice(n_log)
+	check(regime_lines.any(func(l): return l.contains("clubs") or l.contains("swings")), "police swing batons: %s" % [regime_lines])
+	check(not regime_lines.any(func(l): return l.contains("fires") or l.contains("hits ")), "and nobody fires")
+	# Beaten down is arrested, not dead.
+	mara.hp = 1
+	mara.pos = Vector2i(2, 2)
+	cop.pos = Vector2i(2, 3)
+	cop.ap = 2
+	b.baton_hit = 95
+	var tries := 0
+	while mara.alive() and tries < 20:
+		cop.ap = 2
+		b.baton(cop, mara)
+		tries += 1
+	check(mara.cuffed and mara.stabilized and not mara.dead, "a baton takes you down alive")
+	var r: Dictionary = b.mission_result()
+	check("Mara" in r.hurt and not "Mara" in r.dead, "dragged off counts as hurt (weeks lost), never dead: %s" % r)
+	# One shot from your side and it stops being a strike.
+	cop.pos = Vector2i(8, 3)
+	you.ap = 2
+	check(not b.shots_fired, "no shot yet")
+	b.shoot(you, cop)
+	check(b.shots_fired and b.mission_result().first_shot, "the first shot is on the record")
+	var n2: int = b.log.size()
+	you.hp = 2
+	for g in b.alive_units(Battle.REGIME):
+		g.state = Battle.ALERT
+		g.nerve = Battle.NERVE
+	b.end_turn()
+	b.end_turn()
+	check(b.log.slice(n2).any(func(l): return l.contains("fires") or l.contains(" hits ") or l.contains(" misses ")), "after it, the police shoot back")
+
+
+func march() -> RefCounted:
+	var squad := []
+	for i in range(4):
+		squad.append({"name": ["You", "Mara", "Kesh", "Juno"][i], "op": i, "is_you": i == 0, "cls": ["talker", "medic", "scout", "steward"][i]})
+	return Battle.create_mission({"mission": "lantern_march", "seed": 3, "guards": 1, "wave_n": 0, "extra_pct": 0, "squad": squad})
+
+
+func test_march_walks_while_the_road_is_clear_and_someone_leads_it() -> void:
+	var b = march()
+	check(b.kind == "escort" and b.crowd_route.size() >= 4 and b.crowd_pos() == b.crowd_route[0], "the march starts at the south end of its road")
+	check(not b.standable(b.crowd_pos()), "nobody can stand where the march is")
+	var cop = b.alive_units(Battle.REGIME)[0]
+	cop.pos = Vector2i(13, 0)
+	var steps: int = b.crowd_route.size() - 1
+	check(b.crowd_blocked() == "", "clear road, marshals close: it can move")
+	b.end_turn()
+	check(b.crowd_i == 1, "it walks one stretch at the end of your turn")
+	# A policeman in the road stops it.
+	cop.pos = b.crowd_route[2] + Vector2i(1, 0)
+	check(b.crowd_blocked().contains(cop.name), "a policeman by the next stretch stops it: %s" % b.crowd_blocked())
+	b.end_turn()
+	check(b.crowd_i == 1, "and it waits")
+	cop.pos = Vector2i(13, 0)
+	# So does having nobody close enough to lead it.
+	for u in b.alive_units(Battle.US):
+		u.pos = Vector2i(u.pos.x, 13)
+	b.crowd_i = 3
+	check(b.crowd_blocked().contains("close enough"), "with every marshal far behind it stops too: %s" % b.crowd_blocked())
+	b.crowd_i = 1
+	var i := 0
+	for u in b.alive_units(Battle.US):
+		u.pos = Vector2i(4 + i, 9)
+		i += 1
+	var guard_n := 0
+	while not b.objective_done() and guard_n < 12:
+		guard_n += 1
+		var head: Vector2i = b.crowd_route[mini(b.crowd_i + 1, steps)]
+		var k := 0
+		for u in b.alive_units(Battle.US):
+			u.pos = head + [Vector2i(-2, 1), Vector2i(2, 1), Vector2i(-2, 0), Vector2i(2, 0)][k]
+			k += 1
+		b.end_turn()
+	check(b.objective_done() and b.crowd_i == steps and b.mission_result().success, "walked to the end, the march has arrived")
+
+
+func test_march_breaks_when_police_push_in_unopposed() -> void:
+	var b = march()
+	var cop = b.alive_units(Battle.REGIME)[0]
+	var you = b.alive_units(Battle.US)[0]
+	var x := 0
+	for u in b.alive_units(Battle.US):
+		u.pos = Vector2i(x, 13)   # the far corner: nobody is near the march
+		x += 1
+	cop.stun = 9   # he stands where the test puts him
+	cop.pos = b.crowd_pos() + Vector2i(1, 0)
+	check(b.crowd_pushers().is_empty(), "a stunned policeman pushes nobody")
+	cop.stun = 0
+	cop.busy = 9
+	you.pos = cop.pos + Vector2i(1, 0)
+	check(b.crowd_pushers().is_empty(), "with one of yours beside him he has you to deal with, not the crowd")
+	you.pos = Vector2i(12, 13)
+	check(b.crowd_pushers() == [cop], "alone at the edge of the march, he pushes in")
+	var morale: int = b.crowd_morale
+	for n in range(morale):
+		cop.pos = b.crowd_pos() + Vector2i(1, 0)
+		cop.busy = 9
+		b._crowd_pressure()
+	check(b.crowd_broken and not b.objective_done() and not b.mission_result().success, "after %d unanswered pushes the march breaks" % morale)
+	check(b.alive_units(Battle.US).is_empty() and b.is_over(), "the street is closed at both ends: the fight is over")
+	var r: Dictionary = b.mission_result()
+	check(r.dead.is_empty() and r.hurt.size() == 4 and r.out.is_empty(), "everyone still on it is booked, alive: %s" % r)
+	check(b.crowd_pos() == Vector2i(-1, -1), "there is no march left to walk with")
+
+
+## Every kind of mission can be played to a win and to a loss by the squad bot (the table says how often).
+func test_squad_bot_plays_every_kind_of_mission() -> void:
+	var by_kind := {}
+	for def in Data.rows("missions", "missions"):
+		var kind := str(def.get("kind", "upload"))
+		if by_kind.has(kind):
+			continue
+		by_kind[kind] = true
+		var won := 0
+		var out := 0
+		var runs := 16
+		for i in range(runs):
+			var squad := []
+			for k in range(int(def.ref_squad)):
+				squad.append({"name": ["You", "Mara", "Kesh", "Teodor", "Ilse", "Dov"][k], "op": k, "is_you": k == 0,
+					"cls": ["talker", "medic", "scout", "steward", "shooter", "steward"][k]})
+			var r: Dictionary = MissionBot.play({"mission": def.id, "seed": 50 + i, "legitimacy": 2, "squad": squad}, false).mission_result()
+			check(r.kind == kind and r.has("success") and r.has("first_shot"), "%s reports its kind and result" % def.id)
+			if r.success:
+				won += 1
+			if not r.out.is_empty():
+				out += 1
+		check(won > 0, "%s (%s): the bot can win it (%d of %d)" % [def.id, kind, won, runs])
+		check(out > 0, "%s (%s): the bot can get someone out (%d of %d)" % [def.id, kind, out, runs])
+	check(by_kind.has("upload") and by_kind.has("hold") and by_kind.has("escort"), "a broadcast, a strike and a march all exist: %s" % [by_kind.keys()])

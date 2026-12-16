@@ -439,7 +439,9 @@ static func mission_params(s: RunState, plan: Array) -> Dictionary:
 	if s.phase == "yards":
 		out = Rules.mission_params(s, plan)
 		out["mission"] = "signal_box"
-		out["guards"] = clampi(int(out.guards) + int(diff(s).guards), 1, 8)
+		# The data definition's own guard count (balanced for the full fight rules), moved by the regime's eyes
+		# on the depot and a Signal Fire in the dorms exactly as the Rail Yards rules move it.
+		out["guards"] = clampi(int(Data.mission("signal_box").get("guards", 4)) + (Rules.signal_box_guards(s) - 4) + int(diff(s).guards), 1, 8)
 		out["district"] = "rail_yards"
 	else:
 		var district := str(entry.get("zone", ""))

@@ -1,0 +1,18 @@
+policy: quiet, turns: 12, frames: 46, stalled: false
+{ "aired": true, "success": true, "mission": "signal_box", "first_shot": false, "kind": "upload", "kills": 0, "defections": 0, "subdued": 4, "dead": [], "hurt": [], "out": ["You", "Mara", "Kesh"], "you_dead": false, "prisoners": 0, "fled": 0, "radio_used": false, "turns": 12 }
+Kesh subdues Guard 2
+You subdue Guard 3
+The floodlight dies. The north yard goes black
+Guard 1 goes to check the junction box
+Kesh subdues Guard 4
+Guard 1 spots Mara (1 tiles, in the dark) and shouts
+Guard 1 takes aim but holds fire
+You subdue Guard 1
+Kesh starts the upload
+Kesh is on overwatch
+The floodlight comes back on
+The footage is on every screen in the district
+Every guard stares at the screens
+Kesh gets out
+You get out
+Mara gets out

@@ -159,9 +159,9 @@ func show_title() -> void:
 ## Quick launch: the Signal Box with the core four and no run behind it (the result screen
 ## then returns here). Same squad the captures and autoplay use.
 func _fight_now() -> void:
-	Engine.set_meta("mission", {"params": {"guards": 5, "legitimacy": 1, "seed": randi() % 1000, "squad": [
-		{"name": "You", "op": 0, "is_you": true}, {"name": "Mara", "op": 1, "is_you": false},
-		{"name": "Kesh", "op": 2, "is_you": false}, {"name": "Teodor", "op": 3, "is_you": false}]}})
+	Engine.set_meta("mission", {"params": {"mission": "signal_box", "guards": 5, "legitimacy": 1, "seed": randi() % 1000, "squad": [
+		{"name": "You", "op": 0, "is_you": true, "cls": "talker"}, {"name": "Mara", "op": 1, "is_you": false, "cls": "medic"},
+		{"name": "Kesh", "op": 2, "is_you": false, "cls": "scout"}, {"name": "Teodor", "op": 3, "is_you": false, "cls": "steward"}]}})
 	get_tree().change_scene_to_file("res://scenes/tactical.tscn")
 
 
