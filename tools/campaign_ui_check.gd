@@ -36,7 +36,42 @@ func expect(cond: bool, msg: String) -> void:
 	ok = ok and cond
 
 
+const MIN_TOUCH := 60.0   # px at 1280x720: about 7 mm on a 6-inch phone held sideways (the repo's 64/72 px rule, with slack)
+const MIN_TEXT := 18      # the smallest type on a campaign screen (the repo's rule is 20; stamps and tags go down to 18)
+var touch_checked := 0
+var touch_bad: Array[String] = []
+var touch_min := Vector2(9999, 9999)   # the narrowest and the shortest button met
+
+
+## Every button a thumb can reach on this screen is big enough to hit, and no type is too small to read (M6).
+func _touch_scan(name: String) -> void:
+	var g = current_scene
+	if g == null:
+		return
+	var roots: Array = [g]   # the fight: its whole HUD
+	if g.get("screen") != null:
+		roots = [g.screen]
+		if g.get("overlay") != null and g.overlay != null:
+			roots = [g.overlay]   # a sheet covers the screen under it
+	for r in roots:
+		for b in (r as Node).find_children("*", "BaseButton", true, false):
+			var btn := b as BaseButton
+			if not btn.is_visible_in_tree() or btn.disabled:
+				continue
+			touch_checked += 1
+			var sz: Vector2 = btn.get_global_rect().size
+			touch_min = Vector2(minf(touch_min.x, sz.x), minf(touch_min.y, sz.y))
+			if sz.x < MIN_TOUCH or sz.y < MIN_TOUCH:
+				touch_bad.append("%s: button '%s' is %dx%d" % [name, str(btn.name) if btn.get("text") == null or str(btn.text) == "" else str(btn.text).left(24), int(sz.x), int(sz.y)])
+		for l in (r as Node).find_children("*", "Label", true, false):
+			var lab := l as Label
+			if lab.is_visible_in_tree() and lab.text.strip_edges() != "" and lab.get_theme_font_size("font_size") < MIN_TEXT:
+				touch_bad.append("%s: text '%s' is %d px" % [name, lab.text.left(24), lab.get_theme_font_size("font_size")])
+
+
 func _shot(name: String) -> void:
+	await _frames(2)
+	_touch_scan(name)
 	if shots == "":
 		return
 	await _frames(6)
@@ -217,6 +252,22 @@ func _run() -> void:
 		g._dialogue_finish_fast()
 		await _frames(3)
 		expect(g.where == "city", "then the planner, with six more districts (%s)" % g.where)
+		# The resource strip fits the screen even with every number at its widest.
+		g.s.heat = 8
+		g.s.cash = 88
+		g.s.supplies = 88
+		g.s.parts = 88
+		g.s.legitimacy = 88
+		Screens.city(g)
+		await _frames(3)
+		var bar := g.screen.find_child("top_bar", true, false) as Control
+		var last: Control = bar.get_child(bar.get_child_count() - 1) if bar != null else null
+		expect(last != null and last.get_global_rect().end.x <= root.get_visible_rect().size.x - 8.0, "the top strip fits with two-digit numbers and the longest Heat word (ends at %d of %d)" % [
+			int(last.get_global_rect().end.x) if last != null else -1, int(root.get_visible_rect().size.x)])
+		g.s.heat = 2
+		g.s.legitimacy = 6
+		Screens.city(g)
+		await _frames(2)
 		await _shot("city_act2")
 		# A betrayal on the table: the card, the answer, what came of it.
 		for id in ["teodor", "brisa", "juno", "reyk", "corvina", "pryce_hall"]:
@@ -361,5 +412,40 @@ func _run() -> void:
 	for part in ["people", "powers", "marks"]:
 		expect(g.screen.find_child("reads_" + part, true, false) != null, "the ending reads back the " + part)
 	await _shot("ending_reads_back")
+	# New Game Plus (M6): the creator says how last time ended, the run carries the mirror, the title lists endings.
+	g.new_opts = {}
+	Screens.new_game(g)
+	await _frames(3)
+	var last_time := g.screen.find_child("last_time", true, false) as Label
+	expect(g.where == "creator" and last_time != null and last_time.text.begins_with("Last time:"), "New Game Plus: the creator says how last time ended (%s)" % (last_time.text if last_time != null else "nothing"))
+	await _shot("ngp_creator")
+	g.new_opts["ngp"] = int(Screens.legacy().runs)
+	g.new_opts["perks"] = Screens.perks_for(Screens.legacy())
+	g._new_run()
+	await _frames(3)
+	expect(g.s.ngp == 1 and bool(g.s.flags.get("mirror", false)) and not bool(g.s.flags.get("tutorial", true)), "the second run carries the mirror and skips the lessons")
+	Campaign.ledger_add(g.s, "blackmail")
+	g.show_report()
+	await _frames(3)
+	var mirror := g.screen.find_child("mirror", true, false) as Label
+	expect(mirror != null and mirror.text.contains("MARKED"), "the report shows what you're becoming (%s)" % (mirror.text if mirror != null else "nothing"))
+	await _shot("ngp_report_mirror")
+	g.show_title()
+	await _frames(3)
+	var seen_btn := g.screen.find_child("endings_button", true, false) as Button
+	expect(seen_btn != null, "the title offers the endings seen, once a run has finished")
+	await _shot("title_after_a_run")
+	if seen_btn != null:
+		seen_btn.pressed.emit()
+		await _frames(3)
+		var last_ending: String = str(Screens.legacy().last)
+		expect(g.overlay != null and g.overlay.find_child("seen_" + last_ending, true, false) != null
+			and g.overlay.find_children("unseen_*", "", true, false).size() == Data.rows("endings", "endings").size() - 1, "it shows the one you reached and keeps the rest dark")
+		await _shot("endings_seen")
+		g._close_overlay()
+	for line in touch_bad:
+		print("  touch: ", line)
+	expect(touch_bad.is_empty() and touch_checked >= 100, "every button on every screen walked is at least %d px and no type is under %d px (%d buttons checked, narrowest %d px, shortest %d px, %d problems, window %s)" % [
+		int(MIN_TOUCH), MIN_TEXT, touch_checked, int(touch_min.x), int(touch_min.y), touch_bad.size(), root.get_visible_rect().size])
 	print("CAMPAIGN UI PASS" if ok else "CAMPAIGN UI FAIL")
 	quit(0 if ok else 1)

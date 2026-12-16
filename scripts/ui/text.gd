@@ -150,9 +150,9 @@ const EXPOSE_CHOICES := [
 ]
 
 const DIFFICULTY := {
-	"story": {"title": "Story", "line": "Fewer guards, fewer eyes, and you can't die in a fight. The story is the point."},
+	"story": {"title": "Story", "line": "Lighter fights (someone gets out about six times in seven), fewer eyes, and you can't die in a fight. The story is the point."},
 	"standard": {"title": "Standard", "line": "The squad gets out about two times in three. Losses stay lost."},
-	"brutal": {"title": "Brutal", "line": "More guards, more eyes, no bolt hole. The regime is good at this."},
+	"brutal": {"title": "Brutal", "line": "Someone gets out less than half the time. More eyes, no bolt hole. The regime is good at this."},
 }
 
 

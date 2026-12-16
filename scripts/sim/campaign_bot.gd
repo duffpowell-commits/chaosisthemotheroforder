@@ -53,6 +53,8 @@ static func _yards_plan(s, style: String) -> Array:
 	var wants := []
 	if violent and "seize" in acts:
 		wants.append({"action": "seize"})
+	if s.heat >= 4 and s.bolt_holes == 0:
+		wants.append({"action": "lay_low"})   # the spare flat is gone: the next knock is the last one
 	if "rally" in acts:
 		wants.append({"action": "rally"})
 	if s.heat >= 6:

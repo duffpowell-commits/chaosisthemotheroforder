@@ -202,6 +202,11 @@ func show_title() -> void:
 	var gear := _ink_button("SETTINGS", func(): SettingsSheet.open(self, show_title), false)
 	gear.custom_minimum_size.x = 190
 	row.add_child(gear)
+	if int(Screens.legacy().runs) > 0:   # once a run has finished: which endings you've seen
+		var seen := _ink_button("ENDINGS", func(): Screens.endings_seen(self), false)
+		seen.name = "endings_button"
+		seen.custom_minimum_size.x = 190
+		row.add_child(seen)
 	box.add_child(_label("The movement shows faces. The regime never does.  ·  %s" % Config.version_label(), 18, Poster.CREAM_DARK, true))
 	if old_save_note:
 		box.add_child(_label("A save from an older build was set aside. This build starts fresh.", 20, Poster.CREAM_DARK, true))
@@ -1350,9 +1355,12 @@ func _commit(entry: Dictionary, choice: String) -> void:
 func _top_bar() -> Control:
 	# Case-file header: week stamp + file line, then the cell's resources as
 	# typed tags with their woodcut icons; heat on label-maker tape.
-	var row := _hbox(18)
+	var row := _hbox(18 if in_yards() else 12)
+	row.name = "top_bar"
 	row.add_child(_stamp("WEEK %d / %d" % [s.week, RunState.MAX_WEEKS] if in_yards() else "WEEK %d · ACT %d" % [s.week, s.act], C_STAMP, 30, -2.0))
-	var file := _typed("FILE 07" if in_yards() else "PORT VARGA", 20, C_INK_SOFT)
+	# In the city the strip is full (two-digit numbers, a long Heat word): the file line gives its room up (M6:
+	# "LEGIT. 17" ran off the right edge at 1280x720). The planner's own heading already says PORT VARGA.
+	var file := _typed("FILE 07" if in_yards() else "", 20, C_INK_SOFT)
 	file.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(file)
 	var heat_kind := "good" if s.heat < 3 else "heat"

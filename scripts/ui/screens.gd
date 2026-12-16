@@ -63,6 +63,10 @@ static func city(g) -> void:
 	left.add_child(lhead)
 	lhead.add_child(g._stamp("PORT VARGA", g.C_INK, 24, -2.0))
 	lhead.add_child(g._typed("%d of 12 out of their hands" % Campaign.taken(s), 20, g.C_INK_SOFT))
+	if s.flags.get("mirror", false):   # New Game Plus: you can see what you're becoming
+		var mirror: Label = g._typed("· your hands: %s" % Campaign.hands(s), 20, g.C_STAMP)
+		mirror.name = "mirror"
+		lhead.add_child(mirror)
 	var sc := ScrollContainer.new()
 	sc.name = "districts"
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -627,7 +631,8 @@ static func legacy() -> Dictionary:
 	var c := ConfigFile.new()
 	c.load(LEGACY_PATH)
 	return {"runs": int(c.get_value("legacy", "runs", 0)), "endings": c.get_value("legacy", "endings", []),
-		"last": str(c.get_value("legacy", "last", "")), "last_ledger": c.get_value("legacy", "last_ledger", [])}
+		"last": str(c.get_value("legacy", "last", "")), "last_ledger": c.get_value("legacy", "last_ledger", []),
+		"last_people": c.get_value("legacy", "last_people", {})}
 
 
 static func remember_run(s) -> void:
@@ -640,20 +645,80 @@ static func remember_run(s) -> void:
 	c.set_value("legacy", "endings", seen)
 	c.set_value("legacy", "last", s.ending)
 	c.set_value("legacy", "last_ledger", s.ledger.map(func(e): return str(e.id)))
+	var people := {}
+	for cc in Data.cast():
+		if cc.get("kind", "") == "key":
+			people[str(cc.id)] = Campaign.fate(s, str(cc.id))
+	c.set_value("legacy", "last_people", people)
 	c.save(LEGACY_PATH)
 
 
-## New Game Plus perks: one for having finished at all, more for endings seen.
+## New Game Plus perks: for having finished at all, a stash, better ears and the mirror (you see what you are
+## becoming, which a first run hides until the ending); more for runs and endings seen.
 static func perks_for(leg: Dictionary) -> Array:
 	var out := []
 	if int(leg.runs) >= 1:
 		out.append("stash")
 		out.append("hindsight")
+		out.append("mirror")
 	if int(leg.runs) >= 2 or (leg.endings as Array).size() >= 2:
 		out.append("veteran")
 	if (leg.endings as Array).size() >= 4:
 		out.append("bolt_hole")
 	return out
+
+
+## One line on how the last run ended, for the New Game Plus creator: the ending, the stamps, who was lost.
+static func last_time(leg: Dictionary) -> String:
+	if int(leg.runs) == 0 or str(leg.last) == "":
+		return ""
+	var title := str(Data.row("endings", "endings", str(leg.last)).get("title", leg.last))
+	var stamps: Array = (leg.last_ledger as Array).map(func(id): return str(Data.row("ledger", "methods", str(id)).get("title", id)))
+	var gone: Array = []
+	var people: Dictionary = leg.get("last_people", {})
+	for id in people:
+		if str(people[id]) in ["walked", "sold", "betrayed", "found_out", "fell"]:
+			gone.append(str(Data.recruit(str(id)).get("short", id)))
+	var line := "Last time: %s." % title
+	line += " The Ledger was empty." if stamps.is_empty() else " The Ledger read %s." % ", ".join(stamps)
+	if not gone.is_empty():
+		line += " You lost %s." % ", ".join(gone)
+	return line
+
+
+## The endings seen so far (from the title, once a run has finished): seen ones by name and picture, the rest dark.
+static func endings_seen(g) -> void:
+	var leg := legacy()
+	var rows: Array = Data.rows("endings", "endings")
+	var seen: Array = leg.endings
+	var box: VBoxContainer = g._overlay_box("Endings seen: %d of %d" % [rows.filter(func(e): return str(e.id) in seen).size(), rows.size()])
+	box.name = "endings_seen"
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size.y = 380
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(sc)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 10)
+	sc.add_child(grid)
+	for e in rows:
+		var known: bool = str(e.id) in seen
+		var cell: VBoxContainer = g._vbox(4)
+		cell.name = ("seen_" if known else "unseen_") + str(e.id)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var pic := TextureRect.new()
+		pic.custom_minimum_size = Vector2(280, 120)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		if ResourceLoader.exists(str(e.art)):
+			pic.texture = load(str(e.art))
+		pic.modulate = Color.WHITE if known else Color(0.05, 0.05, 0.06)
+		cell.add_child(pic)
+		cell.add_child(g._typed(str(e.title).to_upper() if known else "NOT YET", 20, g.C_INK if known else g.C_INK_SOFT, true))
+		grid.add_child(cell)
+	box.add_child(g._overlay_cancel())
 
 
 # ---------- new game ----------
@@ -690,9 +755,14 @@ static func new_game(g) -> void:
 	var head: HBoxContainer = g._hbox(14)
 	col.add_child(head)
 	head.add_child(Poster.band("Who are you?" if int(leg.runs) == 0 else "New Game Plus · run %d" % (int(leg.runs) + 1), 34))
-	var sub_l: Label = g._label("Tap to change. Everything has a default." if int(leg.runs) == 0 else "You start with what the last run taught you: a stash, better ears%s." % (", an old hand" if "veteran" in perks_for(leg) else ""), 20, Poster.BLACK, true)
+	var sub_l: Label = g._label("Tap to change. Everything has a default." if int(leg.runs) == 0 else "You start with what the last run taught you: a stash, better ears%s, and you can see what you're becoming." % (", an old hand" if "veteran" in perks_for(leg) else ""), 20, Poster.BLACK, true)
 	sub_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sub_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(sub_l)
+	if last_time(leg) != "":
+		var last_l: Label = g._label(last_time(leg), 20, Poster.BLACK, true)
+		last_l.name = "last_time"
+		col.add_child(last_l)
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -794,6 +864,10 @@ static func ledger_row(g) -> Control:
 	var row := HFlowContainer.new()
 	row.name = "ledger"
 	row.add_theme_constant_override("h_separation", 10)
+	if s.flags.get("mirror", false):   # New Game Plus: the word the ending would use, shown as you go
+		var mirror: Label = g._typed("YOUR HANDS: %s ·" % Campaign.hands(s).to_upper(), 20, g.C_STAMP)
+		mirror.name = "mirror"
+		row.add_child(mirror)
 	row.add_child(g._typed("THE LEDGER:", 20, g.C_INK_SOFT))
 	if s.ledger.is_empty():
 		row.add_child(g._typed("nothing in it. Yet.", 20, g.C_INK_SOFT))

@@ -1652,3 +1652,82 @@ func test_every_ending_has_its_art_words_and_read_back() -> void:
 	var clean := republic()
 	draft(clean, "clean")
 	check(Campaign.ledger_lines(clean).is_empty() and Campaign.power_lines(clean).is_empty(), "clean hands: an empty Ledger and no foreign paper (%s)" % clean.ending)
+
+
+# ---------- M6. Replay, difficulty and phones ----------
+
+const Screens = preload("res://scripts/ui/screens.gd")
+
+
+func test_new_game_plus_carries_the_last_run_and_shows_the_mirror() -> void:
+	var none := {"runs": 0, "endings": [], "last": "", "last_ledger": [], "last_people": {}}
+	check(Screens.perks_for(none).is_empty() and Screens.last_time(none) == "", "a first run starts with nothing")
+	var leg := {"runs": 1, "endings": ["long_emergency"], "last": "long_emergency", "last_ledger": ["blackmail", "killing"], "last_people": {"reyk": "sold", "juno": "kept"}}
+	var perks: Array = Screens.perks_for(leg)
+	check("stash" in perks and "hindsight" in perks and "mirror" in perks and not "veteran" in perks, "one finished run: a stash, better ears, the mirror: %s" % [perks])
+	var line := Screens.last_time(leg)
+	check(line.contains("The Long Emergency") and line.contains("KOMPROMAT") and line.contains("BLOOD") and line.contains("Reyk") and not line.contains("Juno"),
+		"the creator says how last time ended, what the Ledger read and who was lost: %s" % line)
+	var more := {"runs": 3, "endings": ["long_emergency", "captured", "open_republic", "federation"], "last": "federation", "last_ledger": [], "last_people": {}}
+	check("veteran" in Screens.perks_for(more) and "bolt_hole" in Screens.perks_for(more) and Screens.last_time(more).contains("empty"), "more runs and endings: an old hand and a spare flat")
+	# What the perks do.
+	var first: RunState = Campaign.new_run(5)
+	var plus: RunState = Campaign.new_run(5, {"ngp": 1, "perks": perks})
+	check(plus.cash == first.cash + 2 and plus.supplies == first.supplies + 2, "the stash")
+	check(bool(plus.flags.get("hindsight", false)) and bool(plus.flags.get("mirror", false)) and not first.flags.get("mirror", false), "ears and the mirror, on New Game Plus only")
+	check(bool(first.flags.tutorial) and not bool(plus.flags.tutorial), "a second run isn't taught the Rail Yards again")
+	var vet: RunState = Campaign.new_run(5, {"ngp": 3, "perks": Screens.perks_for(more)})
+	check(vet.operatives.size() == first.operatives.size() + 1 and vet.bolt_holes == first.bolt_holes + 1, "an old hand joins and there's a spare flat")
+	# The mirror names what a first run hides.
+	var s := city()
+	check(Campaign.hands(s) == "clean", "nothing in the Ledger: clean")
+	Campaign.ledger_add(s, "blackmail")
+	check(Campaign.hands(s) == "marked", "one shortcut: marked")
+	s.corruption = 8
+	check(Campaign.hands(s) == "compromised", "the Long Emergency's side of the line: compromised")
+	s.corruption = 14
+	check(Campaign.hands(s) == "theirs", "the New Continuity's: theirs")
+	# A New Game Plus run plays from the first week to an ending, in every style.
+	var endings := {}
+	for i in range(Bot.STYLES.size()):
+		var run: RunState = Bot.play(6100 + i * 41, Bot.STYLES[i], {"ngp": 1, "perks": perks})
+		check(run.is_over() and not Data.row("endings", "endings", run.ending).is_empty() and run.ngp == 1, "New Game Plus, %s: reaches an ending (%s)" % [Bot.STYLES[i], run.ending])
+		endings[run.ending] = true
+	check(endings.size() >= 2, "and not always the same one: %s" % [endings.keys()])
+	# A save keeps it.
+	var back: RunState = RunState.from_json(plus.to_json())
+	check(back.ngp == 1 and "mirror" in back.perks and bool(back.flags.get("mirror", false)), "the run remembers it is a second one")
+
+
+func test_three_difficulty_levels_change_the_fights_and_the_city() -> void:
+	# Every mission has its own numbers on each level, ordered story <= standard <= brutal.
+	for def in Data.rows("missions", "missions"):
+		var pressure := []
+		for lvl in ["story", "standard", "brutal"]:
+			var lv: Dictionary = Campaign.level(def, lvl)
+			check(lv.has("guards") and lv.has("extra_pct") and lv.has("wave_n"), "%s has numbers for %s" % [def.id, lvl])
+			pressure.append((int(lv.wave_n) if str(def.get("kind", "upload")) in ["hold", "escort"] else int(lv.guards)) * 100 + int(lv.extra_pct))
+		check(pressure[0] < pressure[1] and pressure[1] < pressure[2], "%s: story is lighter than standard, brutal heavier: %s" % [def.id, pressure])
+		check(def.get("levels", {}).has("story") and def.get("levels", {}).has("brutal"), "%s was tuned for story and brutal, not left on the one-guard fallback" % def.id)
+	# The numbers reach the fight.
+	var st := city(5, {"difficulty": "story"})
+	var br := city(5, {"difficulty": "brutal"})
+	var plan := [act("op", 1, "saltmarket")]
+	var ps: Dictionary = Campaign.mission_params(st, plan)
+	var pb: Dictionary = Campaign.mission_params(br, plan)
+	var def: Dictionary = Data.mission("permit_office")
+	check(int(ps.guards) * 100 + int(ps.extra_pct) < int(pb.guards) * 100 + int(pb.extra_pct), "the same op is lighter on story than on brutal: %s vs %s" % [[ps.guards, ps.extra_pct], [pb.guards, pb.extra_pct]])
+	check(int(ps.extra_pct) == int(Campaign.level(def, "story").extra_pct) and str(ps.difficulty) == "story", "and carries its level's chance of one more")
+	# The city: story starts richer with two bolt holes and never escalates; brutal starts poorer with none.
+	var a: RunState = Campaign.new_run(9, {"difficulty": "story", "tutorial": false})
+	var b: RunState = Campaign.new_run(9, {"difficulty": "standard", "tutorial": false})
+	var c: RunState = Campaign.new_run(9, {"difficulty": "brutal", "tutorial": false})
+	check(a.cash > b.cash and b.cash > c.cash and a.bolt_holes == 2 and b.bolt_holes == 1 and c.bolt_holes == 0, "what you start with")
+	check(int(Campaign.diff(a).escalate) == 0 and int(Campaign.diff(c).escalate) < int(Campaign.diff(b).escalate), "how fast they turn the screw")
+	# On story You can't die in a fight.
+	var d := city(5, {"difficulty": "story"})
+	week(d, [act("op", 1, "saltmarket")], {"mission": "permit_office", "success": false, "kills": 0, "defections": 0, "dead": ["You"], "hurt": [], "out": [], "prisoners": 0})
+	check(not d.is_over() and not d.operatives[0].dead and int(d.operatives[0].out_weeks) > 0, "story: they carry you out")
+	var e := city(5, {"difficulty": "standard"})
+	week(e, [act("op", 1, "saltmarket")], {"mission": "permit_office", "success": false, "kills": 0, "defections": 0, "dead": ["You"], "hurt": [], "out": [], "prisoners": 0})
+	check(e.is_over() and e.ending == "fallen", "standard: you don't come back")

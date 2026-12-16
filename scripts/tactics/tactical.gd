@@ -47,7 +47,7 @@ const CEL_STEPS := 7.0
 const FRAME_GUARD_RANGE := 4  # guards this close to the selected unit stay in frame
 const FRAME_ALLY_RANGE := 3   # squad mates this close to it too (was: whole squad + guards within 6)
 
-const TOP_H := 56
+const TOP_H := 64   # M6 touch pass: Goal and Pause were 56 px tall, under the 64 px HUD rule
 const BOTTOM_H := 148
 const COLUMN_W := 210
 
@@ -540,7 +540,7 @@ func _build_hud() -> void:
 	meter_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	tb.add_child(meter_label)
 	goal_btn = _hud_button("Goal", _show_brief)
-	goal_btn.custom_minimum_size = Vector2(96, 40)
+	goal_btn.custom_minimum_size = Vector2(96, TOP_H)
 	goal_btn.add_theme_font_size_override("font_size", _fs(20))
 	tb.add_child(goal_btn)
 	pause_btn = _hud_button("Pause", func(): _set_paused(true))

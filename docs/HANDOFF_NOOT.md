@@ -12,6 +12,42 @@ other builder's branch or PR until both are labeled for review.
 - Web build: `godot --headless --path . --export-release "Web" build/web/index.html` (needs the 4.8 `web_nothreads` templates).
 - The APK comes from CI on the PR (no Android SDK in a cloud session; never make a signing key).
 
+## M6. Replay, difficulty and phones (Dec 16, 2026)
+- **Three levels, tuned per mission.** One guard more or less was far too coarse a step (brutal was 5 percent at the
+  Garden Party and 0 at the Motor Pool). Each mission now carries its own numbers for story and brutal
+  (data/missions.json `levels`, read by `Campaign.level`; standard stays on the mission itself). The city side of a
+  level is unchanged (`Campaign.DIFF`: eyes, escalation, what you start with, bolt holes, whether You can die).
+- **The table: docs/noot/BALANCE.md.** 36 rows (12 missions x 3 levels), 300 fights a row, on three sets of fights.
+  On the set the numbers were tuned on: 35 of 36 in band, all 12 standard rows inside 60 to 70. Second set: 35 of
+  36, all standard rows inside. Unseen set: 30 of 36, two standard rows at 70.3 and 70.7. All 900 fights a row: 36
+  of 36. The document also says what the numbers hide: police jam at the Foundry Picket's gate (more of them is
+  easier), the eighth guard at Kell helps you, several stealth maps fall off a cliff at one guard.
+- **Whole game by bot, 20 seeds a level:** story 20 reach the constitution, standard 19, brutal 7 (6 captured, 7 run
+  out of time). The bot now lies low at Heat 4 once its spare flat is gone (two standard runs were being captured in
+  week 5 of the yards by walking into it).
+- **New Game Plus** (was a first cut): a finished run leaves a stash, better ears and **the mirror**: the planner and
+  the weekly report show what you are becoming in a word (`Campaign.hands`: clean / marked / compromised / theirs),
+  which a first run hides until the ending. The creator says how last time ended, what the Ledger read and who you
+  lost (`Screens.last_time`). More runs and endings add an old hand and a spare flat. The title gets ENDINGS: the ones
+  you have seen by name and picture, the rest dark (`Screens.endings_seen`). Lessons are skipped on a second run.
+- **Touch pass.** `tools/campaign_ui_check.gd` now measures every button on every screen it walks, the fight's HUD
+  included: at least 60 px at 1280x720 (about 7 mm on a 6-inch phone held sideways) and no type under 18 px. It
+  found two: Goal and Pause in the fight were 56 px tall (the top bar is 64 now). It also found the planner's
+  resource strip running off the right edge with two-digit numbers; the strip dropped its "PORT VARGA" file line.
+- **Lite mode numbers** (`tools/lite_bench.gd`, in BALANCE.md): heaviest fight, Dead Air, 14 units. Normal 670 ms a
+  frame, 4023 draw calls, 3.93 million triangles; lite 153 ms, 1014 draw calls, 0.22 million. Software renderer: the
+  milliseconds only compare the two modes. Normal was 1150 ms before one fix that doesn't change the picture (the
+  reflection probe is drawn once, not every frame). Tried and taken back out: two-pass lamp shadows (the web renderer
+  doesn't support them, and the phone's renderer can't be drawn in a cloud session to check the look).
+- **Web build:** exported from this commit, pack 46.5 MB (CI fails at 50). **Not opened in a browser this session**
+  (no browser could be installed on the build machine), so upright and sideways play rests on the unchanged
+  `web/portrait_rotate.js`, its rule test and the checks made in M0.
+- Checks: 116 tests (2 new: New Game Plus carries the last run and reaches an ending in every style; three levels
+  change the fights and the city). CAMPAIGN UI PASS with the touch scan, the strip check, New Game Plus and the
+  endings gallery. Drawn bot fights from start to finish: Signal Box, a strike, a march, a broadcast (exit 0).
+  Pictures: docs/renders/noot/m6/.
+- Not verified: nobody has played any of this on a real phone; frame rates on a phone; the web build in a browser.
+
 ## M5. Act 3, The Republic, and the endings (Dec 16, 2026)
 - **Scenes** (`dialogue/act3.dlg`, drafts): `the_last_two` (after the Act 3 card), `kell_open` and `square_falls`
   (queued by the rules when Kell and the Square change hands, `Campaign._scene` / `take_scenes`; game.gd plays them

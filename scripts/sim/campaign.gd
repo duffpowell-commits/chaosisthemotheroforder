@@ -167,9 +167,25 @@ static func _apply_perks(s: RunState) -> void:
 				s.flags["hindsight"] = true   # every district starts at Likely instead of Rumor
 			"bolt_hole":
 				s.bolt_holes += 1
+			"mirror":
+				s.flags["mirror"] = true   # the planner and the report show what you are becoming (hands())
 
 
 # ---------- reading the state ----------
+
+## What you are becoming, in a word, from the hidden Corruption count. A first run never shows it (the ending
+## reads it back); a New Game Plus run does (the "mirror" perk): you've seen how this ends once already.
+##   clean: still good for the best ending. marked: something in the foundations. compromised: the Long
+##   Emergency's side of the line. theirs: the New Continuity's.
+static func hands(s: RunState) -> String:
+	if s.corruption >= 14:
+		return "theirs"
+	if s.corruption >= 8:
+		return "compromised"
+	if s.corruption >= 2:
+		return "marked"
+	return "clean"
+
 
 static func diff(s: RunState) -> Dictionary:
 	return DIFF.get(s.difficulty, DIFF.standard)
@@ -599,9 +615,28 @@ static func mission_entry(s: RunState, plan: Array) -> Dictionary:
 	return {}
 
 
+## A mission's balance on this difficulty: {guards, extra_pct, wave_n}. Standard is the definition itself;
+## story and brutal are tuned per mission in data/missions.json "levels" (M6: one guard more or less was far too
+## coarse a step). A mission with no entry for the level falls back to one guard either way.
+static func level(def: Dictionary, difficulty: String) -> Dictionary:
+	var out := {"guards": int(def.get("guards", 4)), "extra_pct": int(def.get("extra_pct", 0)), "wave_n": int(def.get("wave_n", 0))}
+	if difficulty == "standard" or not DIFF.has(difficulty):
+		return out
+	var lv: Dictionary = def.get("levels", {}).get(difficulty, {})
+	if lv.is_empty():
+		out.guards = maxi(1, int(out.guards) + int(DIFF[difficulty].guards))
+		return out
+	for k in out:
+		if lv.has(k):
+			out[k] = int(lv[k])
+	if lv.has("baton"):   # a strike's police can also hit harder (more of them only jams the gate)
+		out["baton"] = int(lv.baton)
+	return out
+
+
 static func mission_guards(s: RunState, district: String, def: Dictionary) -> int:
 	var d: Dictionary = s.districts[district]
-	var n := int(def.get("guards", 4)) + maxi(0, int(d.attention) - 1) + int(diff(s).guards)
+	var n := int(level(def, s.difficulty).guards) + maxi(0, int(d.attention) - 1)
 	if s.diversion_zone != "" and s.diversion_zone != district:
 		n -= 2   # the decoy pulled patrols somewhere else
 	if s.flags.get("sorel_advisers", false):
@@ -619,7 +654,9 @@ static func mission_params(s: RunState, plan: Array) -> Dictionary:
 		out["mission"] = "signal_box"
 		# The data definition's own guard count (balanced for the full fight rules), moved by the regime's eyes
 		# on the depot and a Signal Fire in the dorms exactly as the Rail Yards rules move it.
-		out["guards"] = clampi(int(Data.mission("signal_box").get("guards", 4)) + (Rules.signal_box_guards(s) - 4) + int(diff(s).guards), 1, 8)
+		var lv := level(Data.mission("signal_box"), s.difficulty)
+		out["guards"] = clampi(int(lv.guards) + (Rules.signal_box_guards(s) - 4), 1, 8)
+		out["extra_pct"] = int(lv.extra_pct)
 		out["district"] = "rail_yards"
 	else:
 		var district := str(entry.get("zone", ""))
@@ -636,8 +673,12 @@ static func mission_params(s: RunState, plan: Array) -> Dictionary:
 				var o: Dictionary = s.operatives[i]
 				squad.append({"name": o.name, "op": i, "is_you": o.is_you})
 		squad.sort_custom(func(a, b): return a.is_you and not b.is_you)
+		var lv := level(def, s.difficulty)
 		out = {"mission": str(def.get("id", "")), "district": district, "guards": mission_guards(s, district, def),
+			"extra_pct": int(lv.extra_pct), "wave_n": int(lv.wave_n),
 			"legitimacy": s.legitimacy, "squad": squad.slice(0, SQUAD_MAX), "seed": s.rng.randi()}
+		if lv.has("baton"):
+			out["baton"] = int(lv.baton)
 	for m in out.squad:
 		m["cls"] = cls_of(s, int(m.op))
 		if m.get("is_you", false):
