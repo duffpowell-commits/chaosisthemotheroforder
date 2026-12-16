@@ -66,7 +66,23 @@
    },
    "secret": "Teodor's night shift skims cargo for the smugglers.",
    "promise": "The port is run by the people who work it.",
-   "lie_weeks": 4
+   "lie_weeks": 4,
+   "breaks_with": [
+    "strings",
+    "broken_word"
+   ],
+   "walks": "Teodor took the night shift out of the coalition. He left the pass on the table and one line under it, about who a port belongs to.",
+   "sold_line": "Teodor was picked up at the depot gate at shift change, in front of everyone. They knew who'd made the call before the van door shut.",
+   "epilogue": {
+    "kept": "Teodor chairs the port council. He votes against you about half the time and has never once been late.",
+    "broken": "Teodor still works nights. The port has a new owner and the same foreman, and he doesn't look up when your car goes by.",
+    "ally": "Teodor stayed to the end with nothing in writing. He says he'll get it in writing from the next one.",
+    "walked": "Teodor's dock runs itself, without you and without asking. Ships get unloaded. Your name doesn't come up.",
+    "sold": "Teodor was taken at the depot gate on your phone call. Whatever happened after, that part doesn't change.",
+    "betrayed": "Teodor gave them your door. He got his brother's case reviewed for it. The review is ongoing.",
+    "found_out": "Teodor knows there was never a plan for his brother. He made one himself. You aren't in it.",
+    "fell": "The night shift reads Teodor's name at the start of every meeting, then starts the meeting. It's what he'd have wanted, and they hate that."
+   }
   },
   {
    "id": "brisa",
@@ -90,7 +106,23 @@
    "secret": "Brisa kept her permits by giving the inspectors a rival's name. He lost his stall. He doesn't know it was her.",
    "lie": "You tell her the movement has already bought every stallholder's debt. It hasn't bought anything.",
    "promise": "Every permit debt in the city is cancelled.",
-   "lie_weeks": 4
+   "lie_weeks": 4,
+   "breaks_with": [
+    "occupation",
+    "broken_word"
+   ],
+   "walks": "Brisa closed the route out the back of Saltmarket with a pallet and a sign. She did the sum again, she says, and you came out the wrong side of it.",
+   "sold_line": "The inspectors got one name, the way they did once before. This time it was Brisa's, and this time everybody knows who gave it.",
+   "epilogue": {
+    "kept": "Brisa burned eleven years of permit debt in an oil drum behind the market, in front of four hundred witnesses. She kept the receipts for the oil drum.",
+    "broken": "The permit debt is still on the books. Brisa collects it now, for you, and hands it over without looking at you.",
+    "ally": "Brisa runs Saltmarket the way she always did: on time, in cash, with a clipboard. The new inspectors are terrified of her.",
+    "walked": "Saltmarket trades with everyone and stands with no one. Brisa says it's the only honest position a market has ever had.",
+    "sold": "Brisa lost the association, the route and the stall. Adeyemi has it now. Neither of them thinks that's justice.",
+    "betrayed": "Brisa did the sum and you were the name. She still has her permits. She doesn't sleep, but she never did.",
+    "found_out": "Four hundred stallholders toasted a debt you never bought. Brisa told them herself, standing on a crate. They remember who lied and who stood on the crate.",
+    "fell": "There's a stall by the east gate that nobody rents. Brisa's clipboard hangs on it. People pay their dues to the clipboard."
+   }
   },
   {
    "id": "juno",
@@ -115,7 +147,24 @@
    "secret": "Juno's father is the judge who signs the detention orders. She changed her surname in first year.",
    "lie": "You promise her nobody will ever be hurt in the movement's name. You know what's planned for Northgate.",
    "promise": "Open elections inside a year.",
-   "lie_weeks": 4
+   "lie_weeks": 4,
+   "breaks_with": [
+    "killing",
+    "first_shot",
+    "emergency"
+   ],
+   "walks": "Juno posted one paragraph and the student union left the coalition overnight. It was shared eleven thousand times before you finished reading it.",
+   "sold_line": "Juno's real surname was on every phone by morning: the judge's daughter. Her feed went quiet in the middle of a sentence.",
+   "epilogue": {
+    "kept": "Juno lost the first open election she ever campaigned in, by four points, to a retired bus driver. She conceded on her feed in under a minute and meant it.",
+    "broken": "Juno still posts the date you promised, every year, on the day. No caption. Forty thousand people know what it means.",
+    "ally": "Juno runs the youth wing of something that doesn't have a name yet. She's twenty-three and already talks about 'when I was young'.",
+    "walked": "The students never came back. They're on Lantern Row most evenings with their hands where everyone can see them. They're protesting you now.",
+    "sold": "Juno left the country under her father's name. It was the only passport she could get. She's never forgiven either of you for that.",
+    "betrayed": "Juno told forty thousand people where you were. She thought she was stopping something. She may have been right.",
+    "found_out": "Juno found out what was planned for Northgate the same way everyone did. She posted your promise next to the photographs and said nothing else.",
+    "fell": "Lantern Row has a mural of Juno now. The students repaint it every term. She'd have hated the likeness and loved the argument about it."
+   }
   },
   {
    "id": "reyk",
@@ -140,7 +189,23 @@
    "secret": "Reyk's body camera was running at the dormitory raid. He is on the footage. He never fired, and he never stopped it.",
    "lie": "You promise him a signed amnesty for every officer who comes over. Nobody has agreed to that.",
    "promise": "Amnesty for the ranks who come over.",
-   "lie_weeks": 4
+   "lie_weeks": 4,
+   "breaks_with": [
+    "killing",
+    "knife"
+   ],
+   "walks": "Reyk handed in his radio with fresh batteries in it. The officers who came over went with him: not back, just home.",
+   "sold_line": "Sergeant Tomas Reyk was arrested for desertion on an address only you had. The trial took an afternoon. He didn't look for you in the gallery.",
+   "epilogue": {
+    "kept": "Reyk testified first, in uniform, with the notebook. Then he took it off for good. He teaches driving now, and is very strict about mirrors.",
+    "broken": "The ranks who came over were promised an amnesty. They got a hearing. Reyk sits in the front row of every one of them, writing it down.",
+    "ally": "Reyk never asked for anything in writing. He keeps his own record. It's in a shoebox, and there's a copy.",
+    "walked": "Reyk went home and stayed there. The men who'd followed him over followed him back out. Nobody can call it treason; they just stopped coming.",
+    "sold": "Reyk was the deserter the cameras got. You bought a quiet month in Northgate with him. It was a good price, and he'd have told you so.",
+    "betrayed": "Reyk went back with your safehouse in his pocket. They reinstated him at his old rank. He's still writing down what he sees.",
+    "found_out": "There was never a signed amnesty. Reyk found that out from a lawyer, wrote the date in his notebook and closed it.",
+    "fell": "Reyk's notebook was found in his jacket. The last page has that day's date, a place, and nothing else. He always wrote things down afterwards."
+   }
   },
   {
    "id": "corvina",
@@ -165,7 +230,23 @@
    "secret": "The parish has been signing false death certificates to hide patients the police were looking for.",
    "lie": "You promise her the hospital will never be used as cover for an operation. You already have one planned.",
    "promise": "The hospital and the parish schools answer to nobody's ministry.",
-   "lie_weeks": 4
+   "lie_weeks": 4,
+   "breaks_with": [
+    "fabricate",
+    "killing"
+   ],
+   "walks": "Mother Corvina said it from the steps of St. Brannock's at noon, so nobody would hear it second-hand: the parish feeds anyone who's hungry, and it no longer stands with you.",
+   "sold_line": "The Ministry got the list of forty-three death certificates, with a covering note. Mother Corvina was arrested after the early service. She finished the service first.",
+   "epilogue": {
+    "kept": "The hospital and the parish schools answer to nobody's ministry. Mother Corvina reminds yours of this by letter, monthly, in very good handwriting.",
+    "broken": "The parish schools have a ministry inspector now. Mother Corvina offers him tea every visit. He's started to dread the tea.",
+    "ally": "Mother Corvina christened eleven children the first month. She says it's the first time in years the register has run in that direction.",
+    "walked": "St. Brannock's kitchen is still open. Your ministers queue there in election years. She serves them last, and the same portion.",
+    "sold": "Forty-three people who were officially dead had to become officially alive in a hurry. Most managed. Mother Corvina's licence did not.",
+    "betrayed": "Mother Corvina gave the police a flat, a floor and an hour, and told them to bring a doctor. She has it down as her forty-fourth.",
+    "found_out": "The ward sisters on the fourth floor are sleeping in their shoes again. Mother Corvina told them why. She said your name once, like a diagnosis.",
+    "fell": "They rang the bells of St. Brannock's for Mother Corvina for a full hour. Nobody alive knew how to stop them; she'd always done it herself."
+   }
   },
   {
    "id": "pryce_hall",
@@ -190,7 +271,23 @@
    "secret": "Pryce-Hall's signature is on the authorization for the dormitory raid. He says he didn't read it. He read it.",
    "lie": "You promise him a ministry in the new government. There is no list and he isn't on it.",
    "promise": "The civil service keeps its jobs.",
-   "lie_weeks": 4
+   "lie_weeks": 4,
+   "breaks_with": [
+    "coup",
+    "secrecy"
+   ],
+   "walks": "Edmund Pryce-Hall resigned from the coalition by letter, on Ministry paper with the crest crossed out. His reasons are attached as Annex A. Annex A is six pages.",
+   "sold_line": "Page three went out on the evening bulletin with his signature circled. Edmund Pryce-Hall asked whether he should leave by the front door or the back.",
+   "epilogue": {
+    "kept": "The civil service kept its jobs. Pryce-Hall runs the pension office and sleeps six hours a night. He considers this the greatest reform of the era.",
+    "broken": "The purge reached the registry in the second month. Pryce-Hall cleared his own desk, labelled the boxes and left a memo on how to find the payroll. Nobody's found it yet.",
+    "ally": "Pryce-Hall stayed on without a title. He says titles were always the problem. He has, nevertheless, drafted three.",
+    "walked": "Pryce-Hall writes a column now. It's called 'Annex A'. It's about you, mostly, and it's footnoted.",
+    "sold": "Pryce-Hall's signature is in the school textbooks, in the chapter on the dormitories. Yours is on the order that put it there.",
+    "betrayed": "Pryce-Hall drafted the warrant for your arrest himself. It was correctly dated, correctly stamped and cited the right statute. He was always thorough.",
+    "found_out": "There was never a list. Pryce-Hall kept the staffing plan for his ministry anyway. It's in a drawer. He takes it out on the anniversary.",
+    "fell": "Pryce-Hall's desk was cleared by a clerk he'd trained. She found his resignation letter, undated, in the top drawer. He'd been carrying it for nine years."
+   }
   },
   {
    "id": "ilse",

@@ -212,7 +212,7 @@ const LESSONS := {
 	"yards_2": {"title": "Week 2 · they notice", "text": "Posters win Support and Legitimacy, and Heat. At Heat 9 they come for you; Lay low brings it down. The Signal Box op is open too: everyone not on a job goes with it."},
 	"yards_3": {"title": "Week 3 · look over there", "text": "The regime only has so many eyes. A Signal Fire pulls them into one zone and off the other. Both zones Ready, footage aired: call the rally."},
 	"city_1": {"title": "The city", "text": "Every district wants the same three things: Support (aid, posters), its operation run, then a rally. Each one also has a person who could bring it with them. Listen twice and you learn what they hide."},
-	"act_2": {"title": "The coalition", "text": "Four jobs a week now. People will ask you for promises and envoys will offer deals. Everything you sign is read back to you at the end."},
+	"act_2": {"title": "The coalition", "text": "Four jobs a week now. Allies ask for promises and envoys offer deals. Each ally has things they won't stand for: do them and they grow uneasy, then leave. See someone lets you sit down with them first."},
 	"act_3": {"title": "The last two", "text": "Kell and Continuity Square. Take the Square and it is over, and then it starts: seven articles, and every one either gives power away or keeps it."},
 }
 

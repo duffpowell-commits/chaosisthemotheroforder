@@ -198,11 +198,54 @@ func _run() -> void:
 		await _frames(3)
 		expect(g.where == "act 2", "Act 2 opens on its card")
 		await _shot("act2_card")
-		g.s.flags.erase("act2_scene")
+		# CONTINUE opens the coalition's first meeting (M4), then the city.
 		g.s.event = {}
-		Screens.city(g)
+		g.s.flags["event_week"] = 999
+		(g.screen.find_child("act_continue", true, false) as Button).pressed.emit()
 		await _frames(3)
+		expect(g.where == "dialogue coalition_table" and not g.s.flags.has("act2_scene"), "Act 2 opens on the coalition's first meeting (%s)" % g.where)
+		await _shot("coalition_table")
+		g._dialogue_finish_fast()
+		await _frames(3)
+		expect(g.where == "city", "then the planner, with six more districts (%s)" % g.where)
 		await _shot("city_act2")
+		# A betrayal on the table: the card, the answer, what came of it.
+		for id in ["teodor", "brisa", "juno", "reyk", "corvina", "pryce_hall"]:
+			if not Campaign.is_ally(g.s, id):
+				Campaign.rec(g.s, id).state = "met"
+				Campaign._joins(g.s, id, "trust", "high")
+		for e in Data.rows("events", "events"):
+			if e.id == "whose_signature":
+				g.s.event = Campaign.event_card(e)
+		Screens.route(g)
+		await _frames(3)
+		expect(g.where == "event whose_signature" and g.screen.find_child("opt_publish", true, false) != null, "a coalition card: give Pryce-Hall up, keep him, or lose page three")
+		await _shot("event_betrayal")
+		Screens._event_chosen(g, "publish")
+		await _frames(3)
+		expect(Campaign.fate(g.s, "pryce_hall") == "sold" and Campaign.has_ledger(g.s, "knife") and g.overlay != null, "he is given up, it goes in the Ledger, and the card says what came of it")
+		await _shot("event_betrayal_result")
+		g._close_overlay()
+		# An uneasy ally: the picker offers a sit-down, and their scene plays.
+		Campaign.strain(g.s, "corvina", 2)
+		for o in g.s.operatives:
+			o.out_weeks = 0
+		var sit_op: int = g.s.ready_operatives()[0]
+		g.plan = {}
+		Screens.pick_target(g, {"action": "meet", "op": sit_op, "zone": "", "choice": "", "who": ""})
+		await _frames(3)
+		expect(g.overlay != null and "corvina" in Campaign.meetable(g.s), "see someone offers a sit-down with an uneasy ally")
+		await _shot("sitdown_picker")
+		Screens._after_who(g, {"action": "meet", "op": sit_op, "zone": "", "choice": "", "who": ""}, "corvina")
+		await _frames(2)
+		g._end_week()
+		await _frames(3)
+		expect(g.where == "dialogue corvina_sitdown", "her sit-down scene plays (%s)" % g.where)
+		await _shot("sitdown_scene")
+		g._dialogue_finish_fast()
+		await _frames(3)
+		await _past_stills(g)
+		expect(Campaign.strain_of(g.s, "corvina") == 0 and Campaign.is_ally(g.s, "corvina"), "and she is solid again")
 	# A fresh run played to the Republic (a seed the clean bot takes all the way).
 	var s = null
 	for seed_value in [1000, 1296, 1148, 1444, 1037, 1074, 1111, 1185, 1222, 1259, 1333, 1370, 1407, 1481, 1518]:

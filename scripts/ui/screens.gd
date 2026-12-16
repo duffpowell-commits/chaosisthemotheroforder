@@ -158,7 +158,9 @@ static func recruit_status(s, id: String) -> String:
 		"met":
 			return "met, not with you yet" + (" (you know their secret)" if Campaign.knows(s, id) else "")
 		"ally":
-			return "with you (%s)" % {"trust": "trusts you", "leverage": "under your thumb", "lie": "believes your promise"}.get(str(r.path), "with you")
+			var how: String = {"trust": "trusts you", "leverage": "under your thumb", "lie": "believes your promise"}.get(str(r.path), "with you")
+			var strain: int = Campaign.strain_of(s, id)
+			return "with you (%s)%s" % [how, "" if strain <= 0 else " · %s" % Campaign.strain_word(strain)]
 		_:
 			return "gone"
 
@@ -192,8 +194,13 @@ static func pick_target(g, entry: Dictionary) -> void:
 		var pool: Array = Campaign.meetable(s) if a == "meet" else Campaign.confessable(s)
 		for id in pool:
 			var c: Dictionary = Data.recruit(id)
-			box.add_child(g._card_button("%s · %s" % [str(c.name), str(Data.district(c.home).get("name", ""))],
-				"%s (%s)" % [str(c.get("line", "")), recruit_status(s, id)], func(): _after_who(g, entry, id)))
+			var title := "%s · %s" % [str(c.name), str(Data.district(c.home).get("name", ""))]
+			var desc := "%s (%s)" % [str(c.get("line", "")), recruit_status(s, id)]
+			if a == "meet" and Campaign.is_ally(s, id):   # an uneasy ally: an hour of listening eases it
+				title = "Sit down with %s" % str(c.get("short", c.name))
+				desc = "%s is %s. Won't stand for: %s. An hour of listening takes the edge off." % [str(c.get("short", c.name)),
+					Campaign.strain_word(Campaign.strain_of(s, id)), ", ".join((c.get("breaks_with", []) as Array).map(func(m): return str(Data.row("ledger", "methods", str(m)).get("title", m))))]
+			box.add_child(g._card_button(title, desc, func(): _after_who(g, entry, id)))
 		box.add_child(g._overlay_cancel())
 		return
 	g._commit(entry, "")
@@ -244,7 +251,7 @@ static func event(g) -> void:
 	var col: VBoxContainer = g._page()
 	var head: HBoxContainer = g._hbox(16)
 	col.add_child(head)
-	head.add_child(g._stamp({"seat": "THE COALITION", "offer": "AN OFFER", "regime": "THEIR MOVE"}.get(str(e.get("kind", "")), "INCOMING"), g.C_STAMP, 30, -2.0))
+	head.add_child(g._stamp({"seat": "THE COALITION", "coalition": "THE COALITION", "offer": "AN OFFER", "debt": "THE BILL", "regime": "THEIR MOVE", "cast": "ONE OF YOURS"}.get(str(e.get("kind", "")), "INCOMING"), g.C_STAMP, 30, -2.0))
 	head.add_child(g._typed("WEEK %d · %s" % [s.week, str(e.get("who", "")).to_upper()], 20, g.C_INK_SOFT))
 	var sheet: PanelContainer = g._paper_panel("card")
 	sheet.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -307,7 +314,12 @@ static func act_card(g, act: int) -> void:
 	var go: Button = g._ink_button("CONTINUE  ▶", func():
 		s.flags.erase("act%d_scene" % act)
 		g._save()
-		route(g), true)
+		var scene := "coalition_table" if act == 2 else "the_last_two"
+		if Story.has_node(scene):   # the act opens on a scene: who is at the table, and what each of them wants
+			g._play_scenes([{"node": scene}], [], func(): route(g))
+		else:
+			route(g), true)
+	go.name = "act_continue"
 	go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	go.custom_minimum_size.x = 300
 	box.add_child(go)

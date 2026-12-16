@@ -24,6 +24,9 @@ const TAKEN_FOR_ACT3 := 8      # of the first ten
 const LIE_WEEKS := 4           # a lie to a key recruit comes out this many weeks later
 const SEIZE_NEEDS := 4         # ready operatives to take a district by force
 const RALLY_CONTROL := 50      # a district's op has to have loosened the regime's grip this far
+const STRAIN_WALKS := 4        # an ally this strained leaves the coalition (or, if you hold something over them, sells you)
+const STRAIN_LEDGER := 2       # strain when the Ledger records a method an ally won't stand for
+const SITDOWN_EASES := 2       # what an hour across a table from them takes off
 
 ## Difficulty (one setting, three levels; M6 balances the numbers).
 ##   guards: added to every mission. attention: regime eyes per week. escalate: Heat +1 every N city
@@ -239,6 +242,142 @@ static func ledger_add(s: RunState, id: String, note := "") -> void:
 	s.ledger.append({"id": id, "week": s.week, "note": note})
 	var m: Dictionary = Data.row("ledger", "methods", id)
 	s.corruption += int(m.get("corruption", 1))
+	_offend(s, id, STRAIN_LEDGER)
+
+
+# ---------- the coalition (M4): allies watch what you do, and some of it they won't stand for ----------
+
+## A shortcut taken: into the Ledger the first time; every time after that, the allies who won't stand for
+## it still notice (the Ledger keeps one line per method, the coalition keeps count).
+static func shortcut(s: RunState, method: String, note := "") -> void:
+	if has_ledger(s, method):
+		_offend(s, method, 1)
+	else:
+		ledger_add(s, method, note)
+
+
+## How close an ally is to leaving: 0 solid, STRAIN_WALKS gone.
+static func strain_of(s: RunState, id: String) -> int:
+	return int(rec(s, id).get("strain", 0))
+
+
+static func strain_word(n: int) -> String:
+	if n <= 0:
+		return "solid"
+	if n < STRAIN_WALKS - 1:
+		return "uneasy"
+	return "one more and they walk"
+
+
+## Moves an ally's strain (only allies have any). Never below zero.
+static func strain(s: RunState, id: String, n: int) -> void:
+	var r := rec(s, id)
+	if r.is_empty() or r.get("state", "") != "ally":
+		return
+	r["strain"] = maxi(0, int(r.get("strain", 0)) + n)
+
+
+## A method went in the Ledger (or was used again): every ally who won't stand for it (cast.json
+## "breaks_with") takes it personally, and the report says so, so it is never a hidden number.
+static func _offend(s: RunState, method: String, n: int) -> void:
+	for id in allies(s):
+		var c: Dictionary = Data.recruit(id)
+		if method in c.get("breaks_with", []):
+			strain(s, id, n)
+			var title := str(Data.row("ledger", "methods", method).get("title", method))
+			s.report.append("%s heard. %s is not something %s will carry for long. (%s: %s.)" % [
+				str(c.get("short", c.name)), title, str(c.get("faction", "they")).to_lower(), str(c.get("short", c.name)), strain_word(strain_of(s, id))])
+
+
+## Allies you could sit down with this week: anyone in the coalition who is uneasy.
+static func strained(s: RunState) -> Array:
+	return allies(s).filter(func(id): return strain_of(s, id) > 0)
+
+
+## What became of a key recruit, for the ending to read back (cast.json "epilogue" has a line for each):
+##   never (never joined), kept / broken (their seat promise), ally (in the coalition, nothing in writing),
+##   walked (left over what you did), sold (you gave them up), betrayed (they gave you up),
+##   found_out (your lie came out), fell (died on an operation of yours).
+static func fate(s: RunState, id: String) -> String:
+	var r := rec(s, id)
+	if r.is_empty():
+		return "never"
+	if r.get("fell", false):
+		return "fell"
+	if r.get("sold", false):
+		return "sold"
+	if r.get("betrayed", false):
+		return "betrayed"
+	if r.get("walked", false):
+		return "walked"
+	if r.get("state", "") == "lost":
+		return "found_out" if r.get("lied", false) and not r.get("confessed", false) else "walked"
+	if r.get("state", "") != "ally":
+		return "never"
+	match str(s.promises.get(id, "")):
+		"kept":
+			return "kept"
+		"broken":
+			return "broken"
+	return "ally"
+
+
+## The people the ending reads back: one line for every key recruit who was ever part of it.
+static func people_lines(s: RunState) -> Array[String]:
+	var out: Array[String] = []
+	for c in Data.cast():
+		if c.get("kind", "") != "key":
+			continue
+		var f := fate(s, str(c.id))
+		var line := str(c.get("epilogue", {}).get(f, ""))
+		if line != "":
+			out.append(line)
+	return out
+
+
+## The foreign powers the ending reads back: one line per power you ever signed with.
+static func power_lines(s: RunState) -> Array[String]:
+	var out: Array[String] = []
+	for p in Data.rows("powers", "powers"):
+		var mine: Dictionary = s.powers.get(str(p.id), {})
+		if (mine.get("deals", []) as Array).is_empty():
+			continue
+		var key := "reneged" if mine.get("reneged", false) else ("held" if int(mine.get("strings", 0)) > 0 else "paid")
+		var line := str(p.get("epilogue", {}).get(key, ""))
+		if line != "":
+			out.append(line)
+	return out
+
+
+## Everything the ending reads back, in order: the Ledger, the people, the powers, anything else marked.
+static func ending_reads(s: RunState) -> Array[String]:
+	var out: Array[String] = []
+	out.append_array(ledger_lines(s))
+	out.append_array(people_lines(s))
+	out.append_array(power_lines(s))
+	out.append_array(mark_lines(s))
+	return out
+
+
+## A mark is anything else the city remembers (data/ledger.json "marks": id -> the line the ending reads).
+static func mark(s: RunState, id: String) -> void:
+	var m: Array = s.flags.get("marks", [])
+	if id != "" and not id in m:
+		m.append(id)
+		s.flags["marks"] = m
+
+
+static func has_mark(s: RunState, id: String) -> bool:
+	return id in (s.flags.get("marks", []) as Array)
+
+
+static func mark_lines(s: RunState) -> Array[String]:
+	var out: Array[String] = []
+	for id in s.flags.get("marks", []):
+		var line := str(Data.row("ledger", "marks", str(id)).get("reads", ""))
+		if line != "":
+			out.append(line)
+	return out
 
 
 static func sentiment_state(v: int) -> String:
@@ -307,6 +446,9 @@ static func meetable(s: RunState) -> Array:
 			continue
 		if rec(s, c.id).get("state", "") in ["unmet", "met"]:
 			out.append(c.id)
+	for id in strained(s):   # and anyone already with you who needs an hour of your time
+		if not id in out:
+			out.append(id)
 	return out
 
 
@@ -862,9 +1004,12 @@ static func _do(s: RunState, p: Dictionary) -> void:
 			s.kills += 2
 			s.legitimacy -= 2
 			_heat(s, 2)
-			ledger_add(s, "killing", where)
+			var first_seize := not has_ledger(s, "occupation")
+			shortcut(s, "killing", where)   # every time, not only the first
 			s.report.append("Your people took %s by force. It's yours the way a held breath is yours." % where)
 			_take(s, zone, "occupied")
+			if not first_seize:
+				_offend(s, "occupation", 1)
 		"safehouse":
 			s.bolt_holes += 1
 			s.report.append("%s set up a flat nobody knows about. If they come for you, they come for the wrong door." % op.name)
@@ -910,6 +1055,10 @@ static func _meet(s: RunState, id: String, choice: String) -> void:
 	if r.state == "unmet":
 		r.state = "met"
 		s.report.append("You met %s. %s" % [name, str(c.get("line", ""))])
+		return
+	if r.state == "ally":   # a sit-down: they say what's wrong, you listen, it costs you the hour
+		strain(s, id, -SITDOWN_EASES)
+		s.report.append("You sat down with %s and let them say all of it. (%s: %s.)" % [name, str(c.get("short", name)), strain_word(strain_of(s, id))])
 		return
 	match choice:
 		"honest":
@@ -1027,7 +1176,10 @@ static func apply_mission(s: RunState, p: Dictionary, r: Dictionary) -> void:
 	s.turned += defections + gave_up
 	if kills > 0:
 		_heat(s, 1 if kills < 3 else 2)   # a body count is news; it isn't a body count of news stories
+		var first_blood := not has_ledger(s, "killing")
 		ledger_add(s, "killing", where)
+		if not first_blood and kills >= 2:
+			_offend(s, "killing", 1)
 	if r.get("radio_used", false):
 		ledger_add(s, "fake_radio")
 	if r.get("first_shot", false):
@@ -1090,11 +1242,29 @@ static func _lost_in_action(s: RunState, o: Dictionary) -> void:
 	if id == "" or rec(s, id).is_empty():
 		return
 	rec(s, id).state = "lost"
+	rec(s, id)["fell"] = true
 	if s.promises.get(id, "") == "made":
 		s.promises[id] = "void"
 
 
 # ---------- the regime answers ----------
+
+## The coalition answers too. An ally strained past what they'll carry leaves; one you hold something over
+## doesn't leave, they sell you (the same betrayal Heat can cause, earlier).
+static func _coalition_strain(s: RunState) -> void:
+	for id in allies(s):
+		if strain_of(s, id) < STRAIN_WALKS:
+			continue
+		var r := rec(s, id)
+		var c: Dictionary = Data.recruit(id)
+		var name := str(c.get("name", id))
+		if r.get("path", "") == "leverage" and not r.get("betrayed", false):
+			r["betrayed"] = true
+			_heat(s, 2)
+			_lose(s, id, "%s sold your safehouse to the police. You gave them every reason and one piece of leverage." % name)
+		else:
+			r["walked"] = true
+			_lose(s, id, str(c.get("walks", "%s has left the coalition, and said why, in public." % name)))
 
 static func _regime_response(s: RunState) -> void:
 	var every := int(diff(s).escalate)
@@ -1143,6 +1313,7 @@ static func _regime_response(s: RunState) -> void:
 			_lose(s, id, "%s found out what your promise was worth. They're gone, and they took their people with them." % str(Data.recruit(id).get("name", id)))
 	if s.teodor.state == "ally" and s.teodor.lied and not s.teodor.confessed and s.week >= 5:
 		_lose(s, "teodor", "Teodor learned there was never a plan for Kell. He's gone, and he took the dock with him.")
+	_coalition_strain(s)
 	# State TV works on whichever district it is watching hardest.
 	var worst := ""
 	for id in open_districts(s):
@@ -1197,13 +1368,27 @@ static func _check_acts(s: RunState) -> void:
 
 # ---------- events: seats, foreign offers, the regime's moves ----------
 
+## What a card can ask of the run before it turns up (data/events.json "needs"):
+##   ally / not_ally (a key recruit), allies (at least n in the coalition), taken, free, heat, phase, weeks_in_city,
+##   strings [power, n], promise [recruit, state], path [recruit, path], strained (a recruit at strain 1+),
+##   operative (a named member of the wider cast is on the roster and alive), ledger / no_ledger (a method),
+##   chose [event, option] (an earlier card was answered that way), district [id, status], min_legit, max_legit,
+##   prisoners (at least n held), act_only (this act and no later).
 static func _event_ok(s: RunState, e: Dictionary) -> bool:
 	if e.id in s.events_done or int(e.get("act", 1)) > s.act:
 		return false
 	var n: Dictionary = e.get("needs", {})
+	if n.has("act_only") and s.act != int(n.act_only):
+		return false
 	if n.has("ally") and not is_ally(s, str(n.ally)):
 		return false
+	if n.has("not_ally") and is_ally(s, str(n.not_ally)):
+		return false
+	if n.has("allies") and allies(s).size() < int(n.allies):
+		return false
 	if n.has("taken") and taken(s) < int(n.taken):
+		return false
+	if n.has("free") and count_status(s, "free") < int(n.free):
 		return false
 	if n.has("heat") and s.heat < int(n.heat):
 		return false
@@ -1211,19 +1396,62 @@ static func _event_ok(s: RunState, e: Dictionary) -> bool:
 		return false
 	if n.has("weeks_in_city") and s.week - int(s.flags.get("city_week", s.week)) < int(n.weeks_in_city):
 		return false
+	if n.has("strings") and int(s.powers.get(str(n.strings[0]), {}).get("strings", 0)) < int(n.strings[1]):
+		return false
+	if n.has("promise") and str(s.promises.get(str(n.promise[0]), "")) != str(n.promise[1]):
+		return false
+	if n.has("path") and (not is_ally(s, str(n.path[0])) or str(rec(s, str(n.path[0])).get("path", "")) != str(n.path[1])):
+		return false
+	if n.has("strained") and strain_of(s, str(n.strained)) < 1:
+		return false
+	if n.has("operative") and operative_index(s, str(n.operative)) < 0:
+		return false
+	if n.has("ledger") and not has_ledger(s, str(n.ledger)):
+		return false
+	if n.has("no_ledger") and has_ledger(s, str(n.no_ledger)):
+		return false
+	if n.has("chose") and str(s.flags.get("choices", {}).get(str(n.chose[0]), "")) != str(n.chose[1]):
+		return false
+	if n.has("district") and str(s.districts.get(str(n.district[0]), {}).get("status", "")) != str(n.district[1]):
+		return false
+	if n.has("min_legit") and s.legitimacy < int(n.min_legit):
+		return false
+	if n.has("max_legit") and s.legitimacy > int(n.max_legit):
+		return false
+	if n.has("prisoners") and s.prisoners < int(n.prisoners):
+		return false
 	return true
 
 
+## Where a named member of the cast sits on the roster (-1: never joined, or dead).
+static func operative_index(s: RunState, id: String) -> int:
+	for i in range(s.operatives.size()):
+		var o: Dictionary = s.operatives[i]
+		if not o.dead and (str(o.get("id", "")) == id or (id == "teodor" and o.is_teodor)):
+			return i
+	return -1
+
+
+## One card every other week at most. Seats, and anything that follows from an earlier answer, come first
+## in data order (the coalition doesn't wait); otherwise the dice pick among what could happen now.
 static func _roll_event(s: RunState) -> void:
 	if not s.event.is_empty() or s.phase != "city":
 		return
 	if s.week - int(s.flags.get("event_week", -9)) < 2:
 		return   # at most one card every other week
+	var pool := []
 	for e in Data.rows("events", "events"):
-		if _event_ok(s, e):
-			s.event = event_card(e)
-			s.flags["event_week"] = s.week
-			return
+		if not _event_ok(s, e):
+			continue
+		if e.get("kind", "") == "seat" or e.get("needs", {}).has("chose") or e.get("first", false):
+			pool = [e]
+			break
+		pool.append(e)
+	if pool.is_empty():
+		return
+	var pick: Dictionary = pool[0] if pool.size() == 1 else pool[s.rng.randi() % pool.size()]
+	s.event = event_card(pick)
+	s.flags["event_week"] = s.week
 
 
 ## The card as shown: foreign offers take their words from powers.json.
@@ -1250,19 +1478,34 @@ static func choose_event(s: RunState, option_id: String) -> void:
 	if opt.is_empty():
 		opt = e.options[0]
 	var lines: Array = s.flags.get("event_lines", [])
+	var said: int = s.report.size()
 	_apply_effects(s, opt.get("effects", {}), lines)
 	if opt.has("result"):
 		lines.append(str(opt.result))
+	# Anything the rules said while it was applied (an ally taking it personally) belongs on the same card.
+	while s.report.size() > said:
+		lines.append(s.report.pop_back())
 	s.flags["event_lines"] = lines
+	var choices: Dictionary = s.flags.get("choices", {})
+	choices[str(e.id)] = str(opt.id)
+	s.flags["choices"] = choices
 	s.events_done.append(str(e.id))
 	s.event = {}
 
 
+## What an answer does (data/events.json "effects"):
+##   cash, supplies, parts, legitimacy, heat, stability, corruption, prisoners, bolt_holes, turned (plain numbers)
+##   support_all n, support_home [recruit, n], support [district, n], control [district, n]
+##   ledger "method", mark "id", promise [recruit, state], deal [power, deal], renege "power", strings [power, n]
+##   strain [recruit, n] (or a list of those), strain_all n (every ally), betray "recruit" (you give them up), walks "recruit" (they go)
+##   out [operative id, weeks], gone "operative id" (a member of the cast leaves for good), joins n (new volunteers)
 static func _apply_effects(s: RunState, fx: Dictionary, lines: Array) -> void:
 	for k in fx:
 		match k:
 			"cash", "supplies", "parts", "legitimacy":
 				s.set(k, maxi(0 if k != "legitimacy" else -99, int(s.get(k)) + int(fx[k])))
+			"prisoners", "bolt_holes", "turned":
+				s.set(k, maxi(0, int(s.get(k)) + int(fx[k])))
 			"heat":
 				s.heat = maxi(0, s.heat + int(fx[k]))
 			"stability":
@@ -1277,12 +1520,63 @@ static func _apply_effects(s: RunState, fx: Dictionary, lines: Array) -> void:
 				var home: String = Data.recruit(str(fx[k][0])).get("home", "")
 				if s.districts.has(home):
 					_shift(s, home, int(fx[k][1]))
+			"support":
+				if s.districts.has(str(fx[k][0])):
+					_shift(s, str(fx[k][0]), int(fx[k][1]))
+			"control":
+				if s.districts.has(str(fx[k][0])) and s.districts[str(fx[k][0])].status == "regime":
+					var d: Dictionary = s.districts[str(fx[k][0])]
+					d.control = clampi(int(d.control) + int(fx[k][1]), 0, 100)
 			"ledger":
-				ledger_add(s, str(fx[k]))
+				shortcut(s, str(fx[k]))
+			"mark":
+				mark(s, str(fx[k]))
 			"promise":
 				s.promises[str(fx[k][0])] = str(fx[k][1])
+				if str(fx[k][1]) == "refused":
+					strain(s, str(fx[k][0]), 1)
 			"deal":
 				_take_deal(s, str(fx[k][0]), str(fx[k][1]), lines)
+			"renege":
+				renege(s, str(fx[k]))
+			"strings":
+				if s.powers.has(str(fx[k][0])):
+					s.powers[str(fx[k][0])].strings = maxi(0, int(s.powers[str(fx[k][0])].strings) + int(fx[k][1]))
+			"strain":
+				var pairs: Array = fx[k] if fx[k][0] is Array else [fx[k]]
+				for pair in pairs:
+					strain(s, str(pair[0]), int(pair[1]))
+			"strain_all":
+				for id in allies(s):
+					strain(s, id, int(fx[k]))
+			"betray":
+				betray(s, str(fx[k]))
+			"walks":
+				if is_ally(s, str(fx[k])):
+					rec(s, str(fx[k]))["walked"] = true
+					_lose(s, str(fx[k]), str(Data.recruit(str(fx[k])).get("walks", "")))
+			"out":
+				var i := operative_index(s, str(fx[k][0]))
+				if i >= 0:
+					s.operatives[i].out_weeks = maxi(int(s.operatives[i].out_weeks), int(fx[k][1]))
+			"gone":
+				var i := operative_index(s, str(fx[k]))
+				if i >= 0 and not s.operatives[i].is_you:
+					s.operatives[i].dead = true
+			"joins":
+				for j in range(int(fx[k])):
+					_add_cast_operative(s)
+
+
+## You give an ally up (to the police, to a rival, to the news). They are gone, their people know who did it,
+## and the Ledger files it under the knife. The ending reads their name back.
+static func betray(s: RunState, id: String) -> void:
+	if not is_ally(s, id):
+		return
+	var c: Dictionary = Data.recruit(id)
+	rec(s, id)["sold"] = true
+	_lose(s, id, str(c.get("sold_line", "%s is gone. You did that." % str(c.get("name", id)))))
+	shortcut(s, "knife", str(c.get("name", id)))   # everyone else in the coalition just watched you do it
 
 
 static func _take_deal(s: RunState, power_id: String, deal_id: String, lines: Array) -> void:

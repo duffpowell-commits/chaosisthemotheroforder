@@ -27,7 +27,12 @@
      "strings": 2
     }
    ],
-   "calls": "The Compact's lawyers arrive with the lease. They are very happy for you."
+   "calls": "The Compact's lawyers arrive with the lease. They are very happy for you.",
+   "epilogue": {
+    "held": "The container terminal flies the Compact's flag on weekdays. The lease has twenty-nine years to run and a clause about renewal.",
+    "reneged": "You tore up the Compact's paper. Their ships use another port now, and their lawyers use yours, every month, in a court across the strait.",
+    "paid": "The Compact was paid in full. They sent a card. It's the most expensive card anyone in Caldera has ever received."
+   }
   },
   {
    "id": "sorel",
@@ -58,7 +63,12 @@
      "effect": "intel"
     }
    ],
-   "calls": "The Colonel would like the keys to Broadcast Hill. He brought his own padlock."
+   "calls": "The Colonel would like the keys to Broadcast Hill. He brought his own padlock.",
+   "epilogue": {
+    "held": "Sorel's advisers never left. They have an office, a canteen and a very good idea of who you call at night.",
+    "reneged": "The Colonel went home without what he came for. The northern border has been slow ever since, by coincidence, every day.",
+    "paid": "Sorel got what it asked for and asked for nothing else. Nobody believes that will last, least of all the Colonel."
+   }
   },
   {
    "id": "diaspora",
@@ -87,7 +97,12 @@
      "strings": 2
     }
    ],
-   "calls": "The Committee's nominees have landed. They have brought furniture."
+   "calls": "The Committee's nominees have landed. They have brought furniture.",
+   "epilogue": {
+    "held": "Three exiles sit on the council. They've been home a year and have opinions about the thirty before that.",
+    "reneged": "The Committee's newspaper used to call you the legitimate voice of Caldera. It has found other things to call you.",
+    "paid": "The Committee came home, took their seats and were voted out of two of them. They call it ingratitude. It's called an election."
+   }
   }
  ]
 }

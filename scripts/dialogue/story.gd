@@ -54,7 +54,8 @@ static func context(s) -> Dictionary:
 
 static func context_keys() -> Array:
 	return ["aid_runs", "knows_skim", "lied", "confessed", "path", "loyalty", "legitimacy", "heat", "week", "kills",
-		"trust_ok", "knows", "loss", "act"]
+		"trust_ok", "knows", "loss", "act", "strain", "free", "occupied",
+		"ally_teodor", "ally_brisa", "ally_juno", "ally_reyk", "ally_corvina", "ally_pryce_hall"]
 
 
 # ---------- every other key recruit (NOOT M3): the same three paths, their own scenes ----------
@@ -75,6 +76,11 @@ static func context_for(s, who: String) -> Dictionary:
 	ctx["knows"] = Campaign.knows(s, who) if who != "" and not r.is_empty() else false
 	ctx["loss"] = str(s.hero.get("loss", ""))
 	ctx["act"] = int(s.act)
+	ctx["strain"] = Campaign.strain_of(s, who) if who != "" else 0
+	ctx["free"] = Campaign.count_status(s, "free")
+	ctx["occupied"] = Campaign.count_status(s, "occupied")
+	for id in ["teodor", "brisa", "juno", "reyk", "corvina", "pryce_hall"]:
+		ctx["ally_" + id] = Campaign.is_ally(s, id)
 	if who != "" and who != "teodor" and not r.is_empty():
 		ctx["lied"] = bool(r.get("lied", false))
 		ctx["confessed"] = bool(r.get("confessed", false))
@@ -100,9 +106,12 @@ static func city_pre_scenes(s, plan: Array) -> Array:
 		if plan[i].action != "meet":
 			continue
 		var who := str(plan[i].get("who", ""))
-		var node := who + ("_meet" if Campaign.rec(s, who).get("state", "") == "unmet" else "_talk")
+		var state := str(Campaign.rec(s, who).get("state", ""))
+		var node := who + ("_meet" if state == "unmet" else "_talk")
 		if who == "teodor":
-			node = "meet" if s.teodor.state == "unmet" else "talk"
+			node = "meet" if state == "unmet" else "talk"
+		if state == "ally":
+			node = who + "_sitdown"   # an ally who is uneasy: you go and listen
 		if has_node(node):
 			out.append({"node": node, "entry": i})
 	return out
@@ -140,6 +149,8 @@ static func city_post_beats(before: Dictionary, s, plan: Array) -> Array[String]
 		elif was.state == "ally" and now.state == "lost":
 			if now.get("betrayed", false) and not was.get("betrayed", false):
 				node = prefix + "betrayal"
+			elif now.get("walked", false) and not was.get("walked", false):
+				node = id + "_walked"
 			elif was.get("lied", false) and not was.get("confessed", false):
 				node = prefix + "found_out"
 		if node != "" and has_node(node):

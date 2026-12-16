@@ -106,8 +106,7 @@ func test_content_tables_meet_the_scope_floors() -> void:
 		check((e.options as Array).size() >= 2, "event %s is a choice" % e.id)
 		for o in e.options:
 			for fx in o.get("effects", {}):
-				check(fx in ["cash", "supplies", "parts", "legitimacy", "heat", "stability", "corruption", "support_all",
-					"support_home", "ledger", "promise", "deal"], "event %s uses a known effect (%s)" % [e.id, fx])
+				check(fx in EFFECTS, "event %s uses a known effect (%s)" % [e.id, fx])
 			if o.get("effects", {}).has("ledger"):
 				check(not Data.row("ledger", "methods", str(o.effects.ledger)).is_empty(), "event %s names a real ledger method" % e.id)
 
@@ -1130,3 +1129,331 @@ func test_story_stills_queue_once() -> void:
 	check((s.flags.get("stills", []) as Array).is_empty(), "a still is shown once a run")
 	for id in Text.STILLS:
 		check(ResourceLoader.exists(str(Text.STILLS[id].art)) and str(Text.STILLS[id].line) != "", "still %s has its art and its line" % id)
+
+
+# ---------- M4. Act 2, The Coalition ----------
+
+## Every effect an event answer may use (Campaign._apply_effects).
+const EFFECTS := ["cash", "supplies", "parts", "legitimacy", "heat", "stability", "corruption", "prisoners", "bolt_holes", "turned",
+	"support_all", "support_home", "support", "control", "ledger", "mark", "promise", "deal", "renege", "strings", "strain",
+	"strain_all", "betray", "walks", "out", "gone", "joins"]
+const KEY_SIX := ["teodor", "brisa", "juno", "reyk", "corvina", "pryce_hall"]
+const FATES := ["kept", "broken", "ally", "walked", "sold", "betrayed", "found_out", "fell"]
+
+
+func event_row(id: String) -> Dictionary:
+	for e in Data.rows("events", "events"):
+		if e.id == id:
+			return e
+	return {}
+
+
+## Puts a card on the table whatever its needs say (tests of what an answer does).
+func deal_card(s: RunState, id: String) -> void:
+	s.event = Campaign.event_card(event_row(id))
+
+
+## A coalition: Act 2, all six key recruits in by trust, the whole named cast on the roster.
+func coalition(seed_value := 5) -> RunState:
+	var s := city(seed_value)
+	s.act = 2
+	_open_all(s)
+	for id in KEY_SIX:
+		Campaign.rec(s, id).state = "met"
+		Campaign._joins(s, id, "trust", "high")
+	for c in Data.cast():   # past the roster cap on purpose: every named person is here to be tested
+		if c.kind == "cast" and Campaign.operative_index(s, str(c.id)) < 0:
+			s.operatives.append({"name": c.name, "is_you": false, "is_teodor": false, "out_weeks": 0, "dead": false, "cls": str(c.cls), "id": str(c.id)})
+	s.report.clear()
+	return s
+
+
+func test_act2_recruits_have_scenes_for_all_three_paths() -> void:
+	var first_words := {
+		"corvina": {"honest": "Tell her what", "blackmail": "Ask about", "lie": "Promise her"},
+		"pryce_hall": {"honest": "Tell him what", "blackmail": "Tell him you've read", "lie": "Promise him"},
+	}
+	for id in ["corvina", "pryce_hall"]:
+		for beat in ["meet", "talk", "joined_trust", "joined_leverage", "joined_lie", "found_out", "betrayal", "confess_stayed", "confess_left"]:
+			check(Story.has_node("%s_%s" % [id, beat]), "%s has a %s scene" % [id, beat])
+		var s := city()
+		check(play_scene(id + "_meet", Story.context_for(s, id))[0] >= 5, "%s: the first meeting is a real scene" % id)
+		for path in ["honest", "blackmail", "lie"]:
+			var t := city()
+			Campaign.rec(t, id).state = "met"
+			if path == "blackmail":
+				Campaign.rec(t, id)["knows"] = true
+			if path == "honest":
+				_earn_trust(t, id)
+			var out := play_scene(id + "_talk", Story.context_for(t, id), first_words[id][path])
+			check(str(out[1].get("choice", "")) == path, "%s: the %s line sets choice (%s)" % [id, path, out[1]])
+		var blind := city()
+		Campaign.rec(blind, id).state = "met"
+		check(str(play_scene(id + "_talk", Story.context_for(blind, id), first_words[id]["blackmail"])[1].get("choice", "")) != "blackmail",
+			"%s: no secret, no leverage line" % id)
+		var early := city()
+		Campaign.rec(early, id).state = "met"
+		var late := city()
+		Campaign.rec(late, id).state = "met"
+		_earn_trust(late, id)
+		check(play_scene(id + "_talk", Story.context_for(early, id), first_words[id]["honest"])[2]
+			!= play_scene(id + "_talk", Story.context_for(late, id), first_words[id]["honest"])[2], "%s: the honest ask reads differently once it's earned" % id)
+	# Every key recruit can be sat down with, and can walk.
+	for id in KEY_SIX:
+		check(Story.has_node(id + "_sitdown") and Story.has_node(id + "_walked"), "%s has sit-down and walk-out scenes" % id)
+	# The first coalition meeting gives a line to whoever is at the table.
+	var empty := city()
+	var full := coalition()
+	check(Story.has_node("coalition_table"), "Act 2 opens on the coalition's first meeting")
+	check(play_scene("coalition_table", Story.context_for(full, ""))[0] > play_scene("coalition_table", Story.context_for(empty, ""))[0] + 3,
+		"each ally at the table speaks")
+	var loss := city(5, {"hero": {"loss": "claim"}})
+	check(play_scene("corvina_meet", Story.context_for(loss, "corvina"))[0] > play_scene("corvina_meet", Story.context_for(empty, "corvina"))[0],
+		"your loss changes what Corvina says to you")
+
+
+func test_coalition_a_shortcut_strains_the_allies_who_will_not_stand_for_it() -> void:
+	var s := coalition()
+	check(Campaign.strain_of(s, "corvina") == 0 and Campaign.strained(s).is_empty(), "a fresh coalition is solid")
+	Campaign.ledger_add(s, "fabricate", "Chapel Hill")
+	check(Campaign.strain_of(s, "corvina") == Campaign.STRAIN_LEDGER, "forgery goes in the Ledger and Corvina takes it personally: %d" % Campaign.strain_of(s, "corvina"))
+	check(Campaign.strain_of(s, "teodor") == 0, "Teodor doesn't care about forgery")
+	check(s.report.any(func(l): return l.contains("Corvina") and l.contains("FORGERY")), "the report says who heard, and about what: %s" % [s.report])
+	check("corvina" in Campaign.meetable(s) and "corvina" in Campaign.strained(s), "an uneasy ally can be sat down with")
+	# Doing it again doesn't add a Ledger line, but she still counts.
+	Campaign.shortcut(s, "fabricate")
+	check(Campaign.strain_of(s, "corvina") == Campaign.STRAIN_LEDGER + 1 and s.ledger.size() == 1, "the second forgery strains her again: %d" % Campaign.strain_of(s, "corvina"))
+	# A sit-down: the scene is hers, the hour is yours.
+	var plan := [act("meet", 0, "", "", "corvina")]
+	check(Story.city_pre_scenes(s, plan)[0].node == "corvina_sitdown", "seeing an ally plays their sit-down, not the recruiting menu")
+	week(s, plan)
+	check(Campaign.strain_of(s, "corvina") == Campaign.STRAIN_LEDGER + 1 - Campaign.SITDOWN_EASES and Campaign.is_ally(s, "corvina"), "an hour across the table eases it")
+	# Past what she'll carry, she walks: gone from the roster, her promise void, her hill colder, a scene for it.
+	s.promises["corvina"] = "made"
+	Campaign.strain(s, "corvina", Campaign.STRAIN_WALKS)
+	var hill := int(s.districts.chapel_hill.support)
+	var before: Dictionary = Story.recruits_before(s)
+	week(s, [])
+	check(not Campaign.is_ally(s, "corvina") and Campaign.fate(s, "corvina") == "walked", "at %d she leaves: %s" % [Campaign.STRAIN_WALKS, Campaign.fate(s, "corvina")])
+	check(Campaign.operative_index(s, "corvina") < 0 and s.promises.corvina == "void" and int(s.districts.chapel_hill.support) < hill, "and takes the parish with her")
+	check(Story.city_post_beats(before, s, []) == ["corvina_walked"], "her walk-out scene plays: %s" % [Story.city_post_beats(before, s, [])])
+	check(Campaign.people_lines(s).any(func(l): return l == str(Data.recruit("corvina").epilogue.walked)), "the ending reads it back")
+	# Someone you hold something over doesn't walk. They sell you.
+	var t := coalition()
+	Campaign.rec(t, "brisa").path = "leverage"
+	Campaign.strain(t, "brisa", Campaign.STRAIN_WALKS)
+	var heat := t.heat
+	before = Story.recruits_before(t)
+	week(t, [])
+	check(Campaign.fate(t, "brisa") == "betrayed" and t.heat > heat, "a strained ally you blackmailed sells the safehouse: %s" % Campaign.fate(t, "brisa"))
+	check(Story.city_post_beats(before, t, []) == ["brisa_betrayal"], "and her betrayal scene plays")
+	# Only allies carry strain; a refused seat is the first mark against you.
+	var u := coalition()
+	deal_card(u, "seat_reyk")
+	Campaign.choose_event(u, "refuse")
+	check(Campaign.strain_of(u, "reyk") == 1, "a refused seat strains the one who asked")
+	var v := city()
+	Campaign.strain(v, "juno", 3)
+	check(Campaign.strain_of(v, "juno") == 0, "someone who never joined has nothing to strain")
+	# Every key recruit has a line they won't cross, and it's a real Ledger method.
+	for id in KEY_SIX:
+		var hates: Array = Data.recruit(id).get("breaks_with", [])
+		check(not hates.is_empty() and hates.all(func(m): return not Data.row("ledger", "methods", str(m)).is_empty()), "%s won't stand for something real: %s" % [id, hates])
+
+
+func test_you_can_betray_an_ally_and_everyone_watches() -> void:
+	var s := coalition()
+	s.heat = 5
+	check(Campaign._event_ok(s, event_row("prosecutors_offer")), "with Reyk in and the heat up, the prosecutor makes an offer")
+	deal_card(s, "prosecutors_offer")
+	var control := int(s.districts.northgate.control)
+	Campaign.choose_event(s, "give")
+	check(Campaign.fate(s, "reyk") == "sold" and not Campaign.is_ally(s, "reyk"), "Reyk is given up: %s" % Campaign.fate(s, "reyk"))
+	check(Campaign.has_ledger(s, "knife") and s.heat == 1 and int(s.districts.northgate.control) == control - 20, "the Ledger files it; the regime pays what it offered")
+	var reads: Array[String] = Campaign.ending_reads(s)
+	check(str(Data.recruit("reyk").epilogue.sold) in reads and str(Data.row("ledger", "methods", "knife").becomes) in reads, "the ending reads back his name and the knife")
+	check((s.flags.get("event_lines", []) as Array).any(func(l): return str(l).contains("Reyk")), "the card says what happened to him")
+	# A second betrayal: the Ledger has one line for the knife, but nobody at the table forgets either.
+	deal_card(s, "whose_signature")
+	Campaign.choose_event(s, "publish")
+	check(Campaign.fate(s, "pryce_hall") == "sold" and s.ledger.filter(func(e): return e.id == "knife").size() == 1, "Pryce-Hall goes the same way")
+	# The other answer keeps him and tells him.
+	var t := coalition()
+	Campaign.strain(t, "reyk", 2)
+	deal_card(t, "prosecutors_offer")
+	Campaign.choose_event(t, "tell")
+	check(Campaign.is_ally(t, "reyk") and Campaign.strain_of(t, "reyk") == 1 and not Campaign.has_ledger(t, "knife"), "telling him costs heat and earns him")
+	# You can't sell someone who isn't yours.
+	var u := city()
+	Campaign.betray(u, "reyk")
+	check(Campaign.fate(u, "reyk") == "never" and not Campaign.has_ledger(u, "knife"), "nobody to betray, nothing in the Ledger")
+
+
+func test_every_key_recruit_has_an_epilogue_for_every_fate() -> void:
+	for id in KEY_SIX:
+		var ep: Dictionary = Data.recruit(id).get("epilogue", {})
+		for f in FATES:
+			check(str(ep.get(f, "")).length() > 30, "%s has a line for '%s'" % [id, f])
+		check(str(Data.recruit(id).get("walks", "")).length() > 30 and str(Data.recruit(id).get("sold_line", "")).length() > 30, "%s has walk-out and sold lines" % id)
+		# Each fate is something the rules can do to them.
+		var got := {}
+		var a := coalition()
+		got[Campaign.fate(a, id)] = true                                   # ally
+		a.promises[id] = "kept"
+		got[Campaign.fate(a, id)] = true                                   # kept
+		a.promises[id] = "broken"
+		got[Campaign.fate(a, id)] = true                                   # broken
+		var b := coalition()
+		Campaign.strain(b, id, Campaign.STRAIN_WALKS)
+		week(b, [])
+		got[Campaign.fate(b, id)] = true                                   # walked
+		var c := coalition()
+		Campaign.betray(c, id)
+		got[Campaign.fate(c, id)] = true                                   # sold
+		var d := coalition()
+		Campaign.rec(d, id).path = "leverage"
+		Campaign.strain(d, id, Campaign.STRAIN_WALKS)
+		week(d, [])
+		got[Campaign.fate(d, id)] = true                                   # betrayed
+		var e := coalition()
+		Campaign.rec(e, id).path = "lie"
+		Campaign.rec(e, id)["lied"] = true
+		Campaign.rec(e, id)["lied_week"] = e.week - Campaign.LIE_WEEKS
+		e.week = maxi(e.week, 6)
+		week(e, [])
+		got[Campaign.fate(e, id)] = true                                   # found_out
+		var f2 := coalition()
+		var i := Campaign.operative_index(f2, id)
+		Campaign._lost_in_action(f2, f2.operatives[i])
+		got[Campaign.fate(f2, id)] = true                                  # fell
+		for f in FATES:
+			check(got.has(f), "%s can end up '%s' (got %s)" % [id, f, got.keys()])
+		check(Campaign.fate(city(), id) in ["never", "ally"] and (id == "teodor" or Campaign.people_lines(city()).is_empty()), "someone who never joined gets no line")
+
+
+func test_every_foreign_deal_leaves_a_mark_the_ending_reads() -> void:
+	for p in Data.rows("powers", "powers"):
+		for key in ["held", "reneged", "paid"]:
+			check(str(p.get("epilogue", {}).get(key, "")).length() > 30, "%s has a '%s' line" % [p.id, key])
+		for deal in p.deals:
+			var s := coalition()
+			var before: Array[String] = Campaign.ending_reads(s)
+			var lines := []
+			Campaign._take_deal(s, str(p.id), str(deal.id), lines)
+			var after: Array[String] = Campaign.ending_reads(s)
+			check(str(p.epilogue.held) in after and str(Data.row("ledger", "methods", "strings").becomes) in after and after.size() >= before.size() + 2,
+				"%s / %s: the ending reads the deal back" % [p.id, deal.id])
+			Campaign.renege(s, str(p.id))
+			var torn: Array[String] = Campaign.ending_reads(s)
+			check(str(p.epilogue.reneged) in torn and not str(p.epilogue.held) in torn and str(Data.row("ledger", "methods", "knife").becomes) in torn,
+				"%s / %s: tearing it up is read back too" % [p.id, deal.id])
+	# Each power sends a bill in Act 2, and each bill can be paid, refused or torn up.
+	for pair in [["meridian", "compact_ship"], ["sorel", "colonels_vetting"], ["diaspora", "committees_editor"]]:
+		var e := event_row(pair[1])
+		var s := coalition()
+		check(not Campaign._event_ok(s, e), "%s: no deal, no bill" % pair[1])
+		s.powers[pair[0]].strings = 1
+		s.powers[pair[0]].deals = ["x"]
+		check(Campaign._event_ok(s, e), "%s: the bill arrives once you've signed" % pair[1])
+		var tags := (e.options as Array).map(func(o): return str(o.tag))
+		check("dirty" in tags and "clean" in tags and "renege" in tags, "%s can be paid, refused or torn up: %s" % [pair[1], tags])
+		deal_card(s, pair[1])
+		Campaign.choose_event(s, str((e.options as Array).filter(func(o): return o.tag == "renege")[0].id))
+		check(int(s.powers[pair[0]].strings) == 0 and bool(s.powers[pair[0]].reneged) and Campaign.has_ledger(s, "knife"), "%s: torn up" % pair[1])
+
+
+func test_every_dirty_answer_and_betrayal_leaves_a_mark_the_ending_reads() -> void:
+	var checked := 0
+	for e in Data.rows("events", "events"):
+		for o in e.options:
+			var tag := str(o.get("tag", ""))
+			if not (tag in ["dirty", "betray", "renege"] or (o.get("effects", {}) as Dictionary).has("deal")):
+				continue
+			var s := coalition()
+			s.prisoners = 3
+			for pid in s.powers:
+				if tag == "renege":
+					s.powers[pid].strings = 1
+					s.powers[pid].deals = ["x"]
+			var before: Array[String] = Campaign.ending_reads(s)
+			deal_card(s, str(e.id))
+			Campaign.choose_event(s, str(o.id))
+			var after: Array[String] = Campaign.ending_reads(s)
+			var gained := after.filter(func(l): return not l in before)
+			check(not gained.is_empty(), "%s / %s (%s) leaves something for the ending to read" % [e.id, o.id, tag])
+			checked += 1
+		# Every card is answerable and says what came of it.
+		for o in e.options:
+			check(str(o.get("label", "")).length() > 3 and (str(o.get("result", "")).length() > 10 or e.kind == "offer"), "%s / %s has a label and a result" % [e.id, o.id])
+	check(checked >= 30, "at least thirty tempting answers in the deck: %d" % checked)
+	# Marks point at lines that exist.
+	for e in Data.rows("events", "events"):
+		for o in e.options:
+			var fx: Dictionary = o.get("effects", {})
+			if fx.has("mark"):
+				check(str(Data.row("ledger", "marks", str(fx.mark)).get("reads", "")).length() > 30, "mark '%s' has a line" % fx.mark)
+			if fx.has("ledger"):
+				check(not Data.row("ledger", "methods", str(fx.ledger)).is_empty(), "ledger method '%s' exists" % fx.ledger)
+
+
+func test_event_cards_wait_for_what_they_need() -> void:
+	var s := coalition()
+	check(not Campaign._event_ok(s, event_row("two_schools_thursday")), "Thursday doesn't come unless you told them both they'd won")
+	deal_card(s, "two_schools")
+	Campaign.choose_event(s, "both")
+	check(Campaign.has_ledger(s, "lie") and Campaign._event_ok(s, event_row("two_schools_thursday")), "then it does")
+	# What follows from an answer comes before anything the dice would pick.
+	s.flags["event_week"] = -9
+	Campaign._roll_event(s)
+	check(str(s.event.get("id", "")) in ["two_schools_thursday"] or str(s.event.get("kind", "")) == "seat", "a follow-up (or a seat) jumps the queue: %s" % s.event.get("id", ""))
+	# One of yours: the card needs them alive and on the roster.
+	var t := coalition()
+	check(Campaign._event_ok(t, event_row("ilse_logs")), "Ilse's card needs Ilse")
+	t.operatives[Campaign.operative_index(t, "ilse")].dead = true
+	check(not Campaign._event_ok(t, event_row("ilse_logs")), "and doesn't come without her")
+	# Paths, districts, the Ledger and prisoners gate cards too.
+	check(not Campaign._event_ok(t, event_row("the_minutes")), "the minutes only leak if you hold something over Pryce-Hall")
+	Campaign.rec(t, "pryce_hall").path = "leverage"
+	check(Campaign._event_ok(t, event_row("the_minutes")), "then they do")
+	check(not Campaign._event_ok(t, event_row("her_feed")), "Juno has nothing to post about until someone is dead")
+	Campaign.ledger_add(t, "killing")
+	check(Campaign._event_ok(t, event_row("her_feed")), "then she does")
+	check(not Campaign._event_ok(t, event_row("the_exchange")), "no prisoners, no exchange")
+	t.prisoners = 2
+	check(Campaign._event_ok(t, event_row("the_exchange")), "two held, and the Mission calls")
+	t.act = 3
+	check(not Campaign._event_ok(t, event_row("recipes")), "no dinner while Kell is shut")
+	t.districts.kell.status = "free"
+	check(Campaign._event_ok(t, event_row("recipes")), "Kell opens, and Teodor's brother cooks")
+	# The wider cast: every one of the eight has a card of their own.
+	for c in Data.cast():
+		if c.kind == "cast":
+			check(Data.rows("events", "events").any(func(e): return e.get("needs", {}).get("operative", "") == c.id), "%s has a story card" % c.id)
+	# Counts the scope asked for more of.
+	var kinds := {}
+	for e in Data.rows("events", "events"):
+		kinds[e.kind] = int(kinds.get(e.kind, 0)) + 1
+	check(int(kinds.get("coalition", 0)) >= 6 and int(kinds.get("debt", 0)) >= 4 and int(kinds.get("regime", 0)) >= 10 and int(kinds.get("cast", 0)) == 8,
+		"the deck: %s" % [kinds])
+
+
+func test_act2_plays_by_bot() -> void:
+	var reached := 0
+	var kinds := {}
+	var marks := 0
+	for i in range(8):
+		var style: String = Bot.STYLES[i % Bot.STYLES.size()]
+		var s: RunState = Bot.play(4000 + i * 53, style, {"tutorial": false})
+		check(s.is_over(), "seed %d (%s) ends" % [s.run_seed, style])
+		if s.act >= 3:
+			reached += 1
+		for id in s.events_done:
+			var e := event_row(str(id))
+			if not e.is_empty() and int(e.get("act", 1)) == 2:
+				kinds[e.kind] = int(kinds.get(e.kind, 0)) + 1
+		if s.act >= 2 and not Campaign.ending_reads(s).is_empty():
+			marks += 1
+	check(reached >= 4, "the bot gets through Act 2 on at least half the seeds: %d of 8" % reached)
+	for k in ["seat", "coalition", "regime", "cast"]:
+		check(int(kinds.get(k, 0)) > 0, "Act 2 cards of kind '%s' turned up in play: %s" % [k, kinds])
+	check(marks >= 4, "runs that reach the coalition leave something for the ending to read: %d" % marks)

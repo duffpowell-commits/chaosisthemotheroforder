@@ -112,5 +112,51 @@
    "tempts": "People like a face. It polls well.",
    "becomes": "Your portrait hangs in the permit office. Nobody ordered it. Nobody will take it down."
   }
+ ],
+ "marks": [
+  {
+   "id": "vetting",
+   "reads": "Sorel 'vetted' the officers who came over to you. Two changed their phone numbers. One changed his country. The form had your initials on it."
+  },
+  {
+   "id": "editor",
+   "reads": "The morning news has a style guide now. Item one says what to call you. You didn't write it, and you've stopped noticing that you say it too."
+  },
+  {
+   "id": "decoy",
+   "reads": "A man who looked like you was arrested on the east side. He's been out a while. He doesn't come to the reunions."
+  },
+  {
+   "id": "hostages",
+   "reads": "You kept prisoners as leverage once. Your justice ministry inherited the habit, and the rooms."
+  },
+  {
+   "id": "ward_sister",
+   "reads": "A ward sister lost her job over drugs she never took. She votes in every election. Never for you."
+  },
+  {
+   "id": "rifles",
+   "reads": "Sixty rifles left the Brightwater gun club one night. Forty came back in the amnesty. Nobody asks about the twenty."
+  },
+  {
+   "id": "immunity",
+   "reads": "The Continuity families left by the airport road with their accounts intact. It's in the agreement. Your signature is very clear."
+  },
+  {
+   "id": "balcony",
+   "reads": "There's a photograph of you on the ministry balcony the night the Square fell. It's on a stamp now. You didn't order the stamp."
+  },
+  {
+   "id": "exercises",
+   "reads": "Sorel's army came across the border 'on exercises' the week the Square fell. Some of the exercises are still going on."
+  },
+  {
+   "id": "one_ship",
+   "reads": "Teodor unloaded one ship alone, for the Compact, because you asked. The shift watched for nine hours. They still tell it, and you're not the hero of it."
+  },
+  {
+   "id": "thirsty",
+   "reads": "One August you let four districts go thirsty because angry people are useful. You keep a glass of water on your desk and don't drink it in front of anyone."
+  }
  ]
 }

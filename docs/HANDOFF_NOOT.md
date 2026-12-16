@@ -12,6 +12,41 @@ other builder's branch or PR until both are labeled for review.
 - Web build: `godot --headless --path . --export-release "Web" build/web/index.html` (needs the 4.8 `web_nothreads` templates).
 - The APK comes from CI on the PR (no Android SDK in a cloud session; never make a signing key).
 
+## M4. Act 2, The Coalition: districts 5 to 10 (Dec 16, 2026)
+- **The coalition watches what you do.** Every key recruit has Ledger methods they won't stand for (cast.json
+  `breaks_with`). Use one and each ally who objects gains strain (`Campaign.strain_of`, 0 solid .. `STRAIN_WALKS` 4
+  gone): +2 when it first goes in the Ledger, +1 every time after (`Campaign.shortcut`), +1 for a refused seat. The
+  report always says who heard and about what; the planner shows "uneasy" / "one more and they walk" beside them.
+  **See someone** now also offers a sit-down with an uneasy ally (`<id>_sitdown` scene, strain -2).
+- **Allies can betray you.** At 4 strain an ally walks out (`<id>_walked` scene; their district cools, their seat
+  promise is void). One you hold leverage over doesn't walk: they sell the safehouse (their `_betrayal` scene). The
+  older ways still stand (a lie found out after 4 weeks; leverage plus Heat 7).
+- **You can betray them.** Event answers tagged `betray` give an ally up (`Campaign.betray`: gone, "sold", the Ledger
+  files it under THE KNIFE, and everyone else at the table who minds knives notices): the Prosecutor's Offer (Reyk
+  for a quiet month in Northgate), Whose Signature (Pryce-Hall's name on the dormitory order), the Minister's Car.
+- **The ending reads all of it back** (`Campaign.ending_reads` = Ledger lines + one line per key recruit by what
+  became of them, `Campaign.fate`: kept / broken / ally / walked / sold / betrayed / found_out / fell + one line per
+  foreign power you signed with: held / reneged / paid + marks). Shown on the ending screen in M5.
+- **Scenes** (`dialogue/act2.dlg`, drafts for the writing lane): Mother Corvina Dahl and Edmund Pryce-Hall with all
+  three paths and every after-scene; the coalition's first meeting (after the Act 2 card; each ally at the table
+  speaks); sit-down and walk-out scenes for all six key recruits.
+- **Event deck: 46 cards (29 new)**, data only. Needs and effects grew (docs/DATA_FORMATS.md): cards can wait on a
+  path, a promise, strings, a named member of the cast, an earlier answer (`chose`), a district's status. Kinds:
+  `coalition` (the factions argue: Two Signatures and its Thursday, The Market Rate, Her Feed, The Minutes, Whose
+  Signature, Recipes, The Balcony), `debt` (each foreign power sends the bill: pay, refuse, or tear it up), `regime`
+  (The Kettle, Loyalty Week, The Water Bill, The Reward, The Other March, The Exchange, The Register, The
+  Prosecutor's Offer, The Minister's Car), `cast` (one card for each of the eight named volunteers). Seats and
+  follow-ups are dealt first; everything else by the run's dice, one card every other week at most.
+- Bot: answers the new kinds by style (hard betrays, client pays the bills, clean sits down with anyone at 2 strain).
+- Checks: 108 tests (8 new: Act 2 recruits reach all three paths; strain, sit-down, walk-out and sell-out; betrayal;
+  an epilogue for every fate of every key recruit and each fate reachable by the rules; every foreign deal read
+  back; every dirty / betray / renege answer in the deck leaves a line the ending reads; card conditions; Act 2 by
+  bot on 8 seeds). `tools/campaign_ui_check.gd` now walks the Act 2 card -> the coalition scene -> a betrayal card
+  -> a sit-down (screens in docs/renders/noot/m4/). 20-seed playthrough PASS (13 of 20 draft the constitution).
+- How the content was written: a patch script kept outside the repo; `data/*.json` is the truth, edit it directly.
+- Not done here: Act 3's own scenes and the ending screen's read-back (M5); the 60 to 70 table and the two
+  early "captured in week 5" bot runs on standard (M6 balance).
+
 ## M3. Act 1, The Cell: districts 1 to 4 (Dec 16, 2026). First point where the two builds can be compared.
 - **Poster look** (`scripts/ui/poster.gd`, Anton typeface, OFL): the title is a poster (sunburst, the woodcut
   print, block capitals, block buttons); every `_ink_button`, stamp and headline takes the poster ink and type; the

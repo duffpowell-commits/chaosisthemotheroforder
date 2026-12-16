@@ -95,6 +95,9 @@ static func _city_plan(s, style: String) -> Array:
 	for id in Campaign.confessable(s):
 		if not hard:
 			wants.append({"action": "confess", "who": id})
+	for id in Campaign.strained(s):   # keep the coalition together: sit down with anyone close to walking
+		if not hard and Campaign.strain_of(s, id) >= 2:
+			wants.append({"action": "meet", "who": id})
 	# Work the districts in the order the city opens them.
 	var focus := ""
 	for id in Campaign.targets(s, "aid"):
@@ -199,17 +202,18 @@ static func _fill(s, wants: Array, limit: int) -> Array:
 
 static func event_choice(s, style: String) -> String:
 	var e: Dictionary = s.event
-	var want := "clean"
+	var wants := ["clean"]
 	match str(e.get("kind", "")):
 		"seat":
-			want = "promise"
-		"offer":
-			want = "dirty" if style in ["hard", "client"] else "clean"
+			wants = ["promise"]
+		"offer", "debt":   # a foreign envoy: the client signs, and pays when the bill comes
+			wants = ["dirty"] if style in ["hard", "client"] else ["clean"]
 		_:
-			want = "dirty" if style == "hard" else "clean"
-	for o in e.get("options", []):
-		if o.get("tag", "") == want:
-			return str(o.id)
+			wants = ["betray", "dirty"] if style == "hard" else ["clean"]
+	for want in wants:
+		for o in e.get("options", []):
+			if o.get("tag", "") == want:
+				return str(o.id)
 	return str(e.options[0].id)
 
 
