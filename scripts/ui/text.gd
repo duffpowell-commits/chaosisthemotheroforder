@@ -42,7 +42,8 @@ const ACTION_CARDS := {
 const CHOICES := {}
 
 ## Display names for dialogue speakers.
-const SPEAKERS := {"YOU": "You", "TEODOR": "Teodor", "MARA": "Mara", "KESH": "Kesh", "ANCHOR": "The Anchor"}
+const SPEAKERS := {"YOU": "You", "TEODOR": "Teodor", "MARA": "Mara", "KESH": "Kesh", "ANCHOR": "The Anchor",
+	"BRISA": "Brisa", "JUNO": "Juno", "REYK": "Reyk", "CORVINA": "Mother Corvina", "PRYCE": "Pryce-Hall"}
 
 const ZONE_NAMES := {"dorms": "The Dormitories", "depot": "The Freight Depot"}
 
@@ -192,3 +193,42 @@ static func city_bulletin(s) -> Array[String]:
 		lines.append(str(Data.district(worst).get("state_tv", "Calm continues across Port Varga.")))
 	lines.append("The Harbor Exchange closed at a record high.")
 	return lines
+
+
+## Story stills shown in game (scope: "story stills and ending art are shown in the game"). The rules queue
+## an id in run.flags.stills at the moment it happens; the screen shows the picture and its line once.
+const STILLS := {
+	"teodor": {"art": "res://assets/ui/story/still_teodor_dock.jpg", "line": "The container yard, two in the morning. One man is not asleep."},
+	"strike": {"art": "res://assets/ui/story/still_strike.jpg", "line": "The cranes stop. Nobody tells them to. Everybody just knows."},
+	"broadcast": {"art": "res://assets/ui/story/still_broadcast.jpg", "line": "Every screen in the district, at once. People stop walking."},
+	"raid": {"art": "res://assets/ui/story/still_safehouse.jpg", "line": "Four in the morning. The wrong door, this time."},
+	"city": {"art": "res://assets/ui/story/still_yards_night.jpg", "line": "The Rail Yards were the first argument. Port Varga has eleven more."},
+	"kell": {"art": "res://assets/ui/story/still_phones.jpg", "line": "They come out of Kell blinking, with nothing in their hands, and somebody is there for each of them."},
+}
+
+## The Rail Yards teach one idea a week; the city and the coalition get one note each (Campaign.lesson).
+const LESSONS := {
+	"yards_1": {"title": "Week 1 · people first", "text": "A district moves when its people do. Send someone on an Aid run, someone to Listen, and go and see the foreman at the depot. One job per person, three a week."},
+	"yards_2": {"title": "Week 2 · they notice", "text": "Posters win Support and Legitimacy, and Heat. At Heat 9 they come for you; Lay low brings it down. The Signal Box op is open too: everyone not on a job goes with it."},
+	"yards_3": {"title": "Week 3 · look over there", "text": "The regime only has so many eyes. A Signal Fire pulls them into one zone and off the other. Both zones Ready, footage aired: call the rally."},
+	"city_1": {"title": "The city", "text": "Every district wants the same three things: Support (aid, posters), its operation run, then a rally. Each one also has a person who could bring it with them. Listen twice and you learn what they hide."},
+	"act_2": {"title": "The coalition", "text": "Four jobs a week now. People will ask you for promises and envoys will offer deals. Everything you sign is read back to you at the end."},
+	"act_3": {"title": "The last two", "text": "Kell and Continuity Square. Take the Square and it is over, and then it starts: seven articles, and every one either gives power away or keeps it."},
+}
+
+## Character creator (M3): what you lost before any of this. Small gifts; nothing is locked out.
+const LOSSES := [
+	{"id": "claim", "title": "The claim", "line": "The insurer denied it twice. She died during the appeal.", "gift": "+2 supplies. You know every clinic that looks the other way."},
+	{"id": "house", "title": "The house", "line": "The loan was sold three times. The third owner wanted the house.", "gift": "+2 cash. You learned to count money that isn't there."},
+	{"id": "savings", "title": "The crash", "line": "Twenty years in a fund that turned out to be somebody's yacht.", "gift": "+1 parts, +1 cash. You sold everything once already."},
+	{"id": "taken", "title": "The knock", "line": "They took your brother at four in the morning. No charge. No file.", "gift": "+1 Legitimacy. People who've lost someone talk to you."},
+	{"id": "job", "title": "The contract", "line": "The plant went to the minister's cousin. He closed it within the year.", "gift": "+1 supplies, +1 cash. Half the old shift still answers your calls."},
+]
+
+## Looks for You. Duff is the default; the others are recoloured stand-ins until the art pass.
+const LOOKS := [
+	{"id": "duff", "title": "Duff", "line": "Undercut, stretched lobes, sleeves of ink, a line cook's forearms.", "model": "duff", "tint": [1, 1, 1], "portrait": "res://assets/portraits/duff_neutral_warm.png"},
+	{"id": "ana", "title": "Ana", "line": "Cropped hair, scarred eyebrow's cousin, a nurse's patience.", "model": "mara", "tint": [1.0, 0.86, 0.78], "portrait": "res://assets/portraits/mara_calm_warm.png"},
+	{"id": "sol", "title": "Sol", "line": "Wiry, hood up, hasn't slept properly since second year.", "model": "kesh", "tint": [0.86, 0.94, 1.0], "portrait": "res://assets/portraits/kesh_suspicious_warm.png"},
+	{"id": "bram", "title": "Bram", "line": "Broad, grey at the temples, carries things for other people.", "model": "teodor", "tint": [1.0, 0.92, 0.84], "portrait": "res://assets/portraits/teodor_guarded_warm.png"},
+]

@@ -10,6 +10,7 @@ const Rules = preload("res://scripts/sim/rules.gd")
 const Campaign = preload("res://scripts/sim/campaign.gd")
 const Data = preload("res://scripts/sim/data.gd")
 const Screens = preload("res://scripts/ui/screens.gd")
+const Poster = preload("res://scripts/ui/poster.gd")
 const Policies = preload("res://scripts/sim/policies.gd")
 const Text = preload("res://scripts/ui/text.gd")
 const Dialogue = preload("res://scripts/dialogue/dialogue.gd")
@@ -40,7 +41,7 @@ const C_GOOD := Color("6fa36b")
 # Ledger action picker (Nov 25): darker paper for tiles, stamp red = movement red.
 const C_PAPER_DARK := Color("ddd2b8")
 const C_INK_SOFT := Color("4a423a")
-const C_STAMP := Color("9e1a14")
+const C_STAMP := Color("c8261c")   # poster red (was the dossier's 9e1a14)
 const TYPE_FONT := preload("res://assets/fonts/SpecialElite-Regular.ttf")
 const SYMBOLS_FONT := preload("res://assets/fonts/symbols_dejavu.ttf")
 const ACTION_ICON := "res://assets/ui/woodcut/icons/display/%s.png"  # 128 px copies
@@ -77,6 +78,8 @@ var dlg_runner
 var dlg_done: Callable
 var dlg_portrait := ""
 var dlg_log: Array = []  # lines so far in this scene, shown as a running transcript
+var dlg_subject := ""    # whose scene it is, by name
+var dlg_tint := Color.WHITE
 var on_title := false
 var where := ""  # which screen is up, for bug reports
 var left_from := ""  # the run screen the player backed out of to reach the title
@@ -126,34 +129,82 @@ func show_title() -> void:
 	where = "title"
 	_clear()
 	on_title = true
-	var box := _vbox(18)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	screen.add_child(box)
-	box.add_child(_typed(Config.TITLE.to_upper(), 48, C_FG))
-	box.add_child(_label("Port Varga, Caldera  ·  it starts in the Rail Yards", 22, C_MUTED))
-	box.add_child(_spacer(12))
-	box.add_child(_label("Twelve districts. One government that doesn't let up. Then the hard part.", 20, C_FG, true))
-	box.add_child(_spacer(12))
-	var row := _hbox(14)
+	# A propaganda poster (NOOT M3): sunburst, the woodcut print, the title in block capitals, block buttons.
+	for side in ["left", "right", "top", "bottom"]:
+		screen.add_theme_constant_override("margin_" + side, 0)
+	var root := Control.new()
+	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	screen.add_child(root)
+	root.add_child(Poster.rays(Poster.BLACK, Color("1d1a19"), Vector2(0.76, 0.58)))
+	var art := TextureRect.new()
+	art.name = "poster_art"
+	if ResourceLoader.exists("res://assets/ui/story/title_poster.jpg"):
+		art.texture = load("res://assets/ui/story/title_poster.jpg")
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.anchor_left = 0.5
+	art.anchor_right = 1.0
+	art.anchor_bottom = 1.0
+	art.offset_left = 24
+	art.offset_top = 28
+	art.offset_right = -28
+	art.offset_bottom = -42
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(art)
+	var edge := ReferenceRect.new()
+	edge.border_color = Poster.CREAM
+	edge.border_width = 6.0
+	edge.editor_only = false
+	edge.anchor_left = 0.5
+	edge.anchor_right = 1.0
+	edge.anchor_bottom = 1.0
+	edge.offset_left = 24
+	edge.offset_top = 28
+	edge.offset_right = -28
+	edge.offset_bottom = -42
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(edge)
+	var tape := Poster.stripes(14.0, Poster.BLACK, Poster.RED)
+	tape.anchor_top = 1.0
+	tape.anchor_bottom = 1.0
+	tape.anchor_right = 1.0
+	tape.offset_top = -14
+	root.add_child(tape)
+	var box := _vbox(10)
+	box.anchor_right = 0.5
+	box.anchor_bottom = 1.0
+	box.offset_left = 36
+	box.offset_top = 22
+	box.offset_right = 10
+	box.offset_bottom = -22
+	root.add_child(box)
+	var words := Config.TITLE.to_upper().split(" ")
+	var lines := "\n".join([" ".join(words.slice(0, 2)), " ".join(words.slice(2, 3)), " ".join(words.slice(3))]).strip_edges()
+	box.add_child(Poster.title(lines, 92, Poster.CREAM, Poster.RED))
+	var place := Poster.band("Port Varga, Caldera · it starts in the Rail Yards", 24, Poster.RED, Poster.CREAM)
+	place.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	box.add_child(place)
+	box.add_child(_label("Twelve districts. One government that doesn't let up. Then the hard part.", 20, Poster.CREAM, true))
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 12)
+	row.add_theme_constant_override("v_separation", 10)
 	box.add_child(row)
 	# Playable in 10 s (standards/08): one tap drops you into the Signal Box fight. A run's
-	# weeks come after, from New run.
+	# weeks come after, from New game.
 	var fight := _ink_button("FIGHT NOW  ▶", _fight_now, true)
-	fight.custom_minimum_size.x = 280
+	fight.custom_minimum_size.x = 250
 	row.add_child(fight)
 	for pair in ([["CONTINUE FIGHT" if FightSave.exists() else "CONTINUE", _continue_run]] if _has_save() else []) + [["NEW GAME", func(): Screens.new_game(self)]]:
 		var b := _ink_button(pair[0], pair[1], false)
-		b.custom_minimum_size.x = 270 if pair[0] == "CONTINUE FIGHT" else 220
-		b.add_theme_color_override("font_color", C_PAPER)
+		b.custom_minimum_size.x = 250 if pair[0] == "CONTINUE FIGHT" else 190
 		row.add_child(b)
 	var gear := _ink_button("SETTINGS", func(): SettingsSheet.open(self, show_title), false)
-	gear.custom_minimum_size.x = 220
-	gear.add_theme_color_override("font_color", C_PAPER)
+	gear.custom_minimum_size.x = 190
 	row.add_child(gear)
-	box.add_child(_spacer(8))
-	box.add_child(_label(Config.version_label(), 18, C_MUTED))
+	box.add_child(_label("The movement shows faces. The regime never does.  ·  %s" % Config.version_label(), 18, Poster.CREAM_DARK, true))
 	if old_save_note:
-		box.add_child(_label("A save from an older build was set aside. This build starts fresh.", 20, C_MUTED))
+		box.add_child(_label("A save from an older build was set aside. This build starts fresh.", 20, Poster.CREAM_DARK, true))
 
 
 ## Quick launch: the Signal Box with the core four and no run behind it (the result screen
@@ -196,6 +247,9 @@ func show_district() -> void:
 	head.add_child(_stamp("ASSIGNMENTS", C_INK, 24, -2.0))
 	var hint := _typed("Up to 3 jobs. Everyone else rests.", 20, C_INK_SOFT, true)
 	head.add_child(hint)
+	var note := Screens.lesson_note(self)   # the Rail Yards teach one idea a week
+	if note != null:
+		pcol.add_child(note)
 	var used := plan.size()
 	# A big cell scrolls its rows and drops the street photo, so END WEEK always shows.
 	var rows_n := s.ready_operatives().size()
@@ -239,6 +293,7 @@ func show_report() -> void:
 	head.add_child(_typed(("FILE 07 · RAIL YARDS CELL" if in_yards() else "PORT VARGA · ACT %d" % s.act) + " · WHAT THEY SAY / WHAT HAPPENED", 20, C_INK_SOFT))
 	if s.prisoners > 0:   # White Flag: always in view, even when the week's lines scroll
 		head.add_child(_stamp("PRISONERS · %d HELD" % s.prisoners, C_INK, 24, 2.0))
+	col.add_child(Screens.ledger_row(self))   # every shortcut so far, as stamps (the ending reads them back)
 	# A busy week's report scrolls; the button forward stays on screen.
 	var rsc := ScrollContainer.new()
 	rsc.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -288,10 +343,12 @@ func show_report() -> void:
 ## either Continue or the choices. Calls on_done(vars) when the scene ends.
 func show_dialogue(node: String, on_done: Callable) -> void:
 	where = "dialogue " + node
-	dlg_runner = Dialogue.Runner.new(Story.load_nodes(), Story.context(s))
+	dlg_runner = Dialogue.Runner.new(Story.load_nodes(), Story.context_for(s, Story.who_of(node)))
 	dlg_runner.start(node)
 	dlg_done = on_done
 	dlg_portrait = ""
+	dlg_subject = ""
+	dlg_tint = Color.WHITE
 	dlg_log.clear()
 	_dialogue_step()
 
@@ -305,20 +362,24 @@ func _dialogue_step() -> void:
 	_set_backdrop(_liberation())
 	var col := _page()
 	var speaker: String = ev.get("speaker", "")
-	if Story.PORTRAITS.has(speaker):
+	if speaker != "" and speaker != "YOU" and _portrait_for(speaker) != "":
 		dlg_portrait = _portrait_for(speaker)
+		dlg_subject = Text.SPEAKERS.get(speaker, speaker.capitalize())
+		dlg_tint = _tint_for(speaker)
 	var row := _hbox(26)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(row)
 	# Left: the subject's photo taped to the file, name typed under it.
 	if dlg_portrait != "" and ResourceLoader.exists(dlg_portrait):
 		var left := _vbox(6)
-		left.add_child(_polaroid(load(dlg_portrait), Vector2(270, 270), -2.5))
-		var who := dlg_portrait.get_file().get_slice("_", 0).to_upper()
+		var shot := _polaroid(load(dlg_portrait), Vector2(270, 270), -2.5)
+		shot.modulate = dlg_tint   # a recoloured stand-in until this person has a portrait of their own
+		left.add_child(shot)
+		var who := dlg_subject.to_upper() if dlg_subject != "" else dlg_portrait.get_file().get_slice("_", 0).to_upper()
 		left.add_child(_typed("SUBJECT: " + who, 20, C_INK_SOFT))
 		left.add_child(_spacer(10))
 		var me := _hbox(10)
-		me.add_child(_polaroid(load(OP_FACES["You"]), Vector2(110, 110), 3.0))
+		me.add_child(_polaroid(load(face_of("You")), Vector2(110, 110), 3.0))
 		me.add_child(_typed("AGENT:\nYOU", 20, C_INK_SOFT))
 		left.add_child(me)
 		row.add_child(left)
@@ -364,6 +425,8 @@ func _dialogue_step() -> void:
 ## The painted portrait that fits the moment: Teodor's face follows where he
 ## stands with you; cold (regime) light while the district is cold, warm once it turns.
 func _portrait_for(speaker: String) -> String:
+	if not Story.PORTRAITS.has(speaker):
+		return Story.portrait(speaker)   # the other key recruits: their stand-in from data/cast.json
 	var tone := "warm" if _liberation() >= 0.35 else "cold"
 	var mood := ""
 	match speaker:
@@ -512,13 +575,14 @@ func _end_week() -> void:
 		message.text = err
 		return
 	# Teodor's scenes play first: what you say in them decides the plan's choice.
-	_play_scenes(Story.pre_scenes(s, entries) if in_yards() else [], entries, func(): _resolve(entries, true))
+	_play_scenes(Story.pre_scenes(s, entries) if in_yards() else Story.city_pre_scenes(s, entries), entries, func(): _resolve(entries, true))
 
 
 ## with_story: the UI passes true so the night-before dream can play (scripts call it bare and go straight on).
 func _resolve(entries: Array, with_story := false) -> void:
 	var before: Dictionary = s.teodor.duplicate(true)
 	before["_yards"] = in_yards()   # Teodor's after-scenes belong to the Rail Yards weeks
+	before["_recruits"] = Story.recruits_before(s)
 	if not Campaign.mission_entry(s, entries).is_empty():
 		# Pay and run diversions, play the mission, finish the week after.
 		Campaign.begin_resolve(s, entries)
@@ -571,7 +635,10 @@ func _after_resolve(entries: Array, before: Dictionary) -> void:
 	var beats: Array = []
 	if before.get("_yards", true):
 		beats = Story.post_beats(before, s.teodor, entries).map(func(n): return {"node": n})
-	_play_scenes(beats, [], show_report)
+	else:
+		beats = Story.city_post_beats(before.get("_recruits", {}), s, entries).map(func(n): return {"node": n})
+	# Story stills first (the picture of what just happened), then the scenes, then the report.
+	Screens.play_stills(self, func(): _play_scenes(beats, [], show_report))
 
 
 ## Plays scenes one after another, then calls `done`. A scene tied to a plan
@@ -696,7 +763,7 @@ func _pick_action(op: int) -> void:
 	# file line, a faded CONFIDENTIAL stamp, and CLOSE.
 	var head := _hbox(16)
 	list.add_child(head)
-	var face: String = OP_FACES.get(who.name, "")
+	var face: String = face_of(who.name)
 	if face != "":
 		head.add_child(_polaroid(load(face), Vector2(62, 62), -4.0))
 	var titles := _vbox(0)
@@ -936,7 +1003,7 @@ func _fastener(kind: String) -> TextureRect:
 func _stamp(text: String, col: Color, size: int, tilt: float) -> Control:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_override("font", TYPE_FONT)
+	l.add_theme_font_override("font", Poster.FONT)
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
 	var sb := StyleBoxFlat.new()
@@ -954,8 +1021,8 @@ func _stamp(text: String, col: Color, size: int, tilt: float) -> Control:
 	m.set_shader_parameter("ink", load(DOSSIER % "ink_noise"))
 	l.material = m
 	# Measure with the font itself: a Label outside the tree reports a stale minimum size.
-	var tf: Font = TYPE_FONT
-	var sz := Vector2(tf.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 20,
+	var tf: Font = Poster.FONT
+	var sz := Vector2(tf.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 22,
 		tf.get_height(size) + 2)
 	var holder := Control.new()
 	holder.custom_minimum_size = sz + Vector2(6, 8)
@@ -1176,7 +1243,8 @@ func _framed(tex_path: String, screen: Rect2, inner: Control) -> AspectRatioCont
 ## Typewriter text (Special Elite), never under MIN_TEXT.
 func _typed(text: String, size: int, col: Color, wrap := false) -> Label:
 	var l := _label(text, size, col, wrap)
-	l.add_theme_font_override("font", TYPE_FONT)
+	# Poster type (M3): headlines are set in the poster face; small print stays on the typewriter.
+	l.add_theme_font_override("font", Poster.FONT if size >= 24 else TYPE_FONT)
 	return l
 
 
@@ -1218,26 +1286,7 @@ func _paper_button(b: Button, kind: String) -> void:
 func _ink_button(text: String, cb: Callable, filled: bool) -> Button:
 	var b := _button(text, cb, 0)
 	b.custom_minimum_size = Vector2(0, 72)
-	b.add_theme_font_override("font", TYPE_FONT)
-	b.add_theme_font_size_override("font_size", 28 if filled else 26)
-	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
-		var sb := StyleBoxFlat.new()
-		var a := 1.0 if filled else 0.0
-		if st == "pressed":
-			a = 0.8 if filled else 0.18
-		sb.bg_color = Color(C_STAMP, a)
-		sb.border_color = C_STAMP.darkened(0.2) if filled else C_STAMP
-		sb.set_border_width_all(3)
-		sb.set_corner_radius_all(4)
-		b.add_theme_stylebox_override(st, sb)
-	var fg := C_PAPER if filled else C_STAMP
-	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(k, fg)
-	if not filled:  # blotchy ink only on outline stamps; a filled pad stays readable
-		var m := ShaderMaterial.new()
-		m.shader = INK_SHADER
-		m.set_shader_parameter("ink", load(DOSSIER % "ink_noise"))
-		b.material = m
+	Poster.button(b, filled, 28 if filled else 26)   # a printed block: flat ink, heavy capitals, a hard edge
 	return b
 
 
@@ -1405,7 +1454,7 @@ func _teodor_status() -> String:
 func _operative_row(i: int, used: int) -> Control:
 	var o: Dictionary = s.operatives[i]
 	var row := _hbox(12)
-	var face: String = OP_FACES.get(o.name, "")
+	var face: String = face_of(o.name)
 	var pic := TextureRect.new()
 	pic.texture = load(face if face != "" else ACTION_ICON % "res_people")
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1413,9 +1462,12 @@ func _operative_row(i: int, used: int) -> Control:
 	pic.custom_minimum_size = Vector2(56, 56)
 	if face == "":
 		pic.material = _round_mat()
+	else:
+		pic.modulate = _tint_for(o.name)
 	row.add_child(pic)
-	var name_lbl := _typed(o.name.to_upper(), 22, C_INK)
-	name_lbl.custom_minimum_size = Vector2(96, 0)
+	var cls: String = Campaign.cls_of(s, i)
+	var name_lbl := _typed(o.name.to_upper() + ("\n" + cls if cls != "" and not in_yards() else ""), 20 if not in_yards() else 22, C_INK)
+	name_lbl.custom_minimum_size = Vector2(110, 0)
 	row.add_child(name_lbl)
 	if plan.has(i):
 		var e: Dictionary = plan[i]
@@ -1445,6 +1497,30 @@ func _operative_row(i: int, used: int) -> Control:
 		_paper_button(b, "manila")
 		row.add_child(b)
 	return row
+
+
+## A cast member's portrait: Yours follows the look you chose; recruits use their stand-in.
+func face_of(name: String) -> String:
+	if name == "You" and s != null:
+		for look in Text.LOOKS:
+			if look.id == str(s.hero.get("look", "duff")):
+				return look.portrait
+	if OP_FACES.has(name):
+		return OP_FACES[name]
+	for c in Data.cast():
+		if (c.name == name or c.get("short", "") == name) and str(c.get("portrait", "")) != "":
+			return str(c.portrait)
+	return ""
+
+
+## The recolour for a stand-in portrait (white for the painted cast).
+func _tint_for(speaker_or_name: String) -> Color:
+	for c in Data.cast():
+		if str(c.get("short", c.name)).to_upper() == speaker_or_name.to_upper() or c.name == speaker_or_name:
+			if c.get("kind", "") in ["key", "cast"] and c.id != "teodor":
+				var t: Array = c.get("tint", [1, 1, 1])
+				return Color(float(t[0]), float(t[1]), float(t[2]))
+	return Color.WHITE
 
 
 ## The Rail Yards weeks (the two-zone planner) or the city.

@@ -13,7 +13,7 @@ const url = process.argv[2] || 'http://localhost:8060/';
   await p.goto(url);
   await p.waitForFunction(() => !document.getElementById('status') || getComputedStyle(document.getElementById('status')).visibility === 'hidden', null, { timeout: 300000 });
   await p.waitForTimeout(5000);
-  await p.mouse.click(158, 437);          // FIGHT NOW
+  await p.mouse.click(160, 584);          // FIGHT NOW (poster title, NOOT M3; was 158, 437)
   await p.waitForTimeout(40000);
   await p.mouse.click(889, 507);          // Go
   await p.waitForTimeout(4000);

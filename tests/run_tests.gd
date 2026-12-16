@@ -1282,7 +1282,7 @@ func test_brand_title_keeps_save_identity() -> void:
 	check(ci.contains("config\\/name") and ci.contains("package\\/name=\\\"$TITLE"),
 		"CI stamps the Android label from project.godot config/name")
 	var ui := FileAccess.get_file_as_string("res://scripts/ui/game.gd")
-	check(ui.contains("_typed(Config.TITLE.to_upper()") and ui.contains("get_window().title = Config.TITLE"),
+	check(ui.contains("Config.TITLE.to_upper()") and ui.contains("get_window().title = Config.TITLE"),
 		"title screen heading + window/tab title")
 	check(not ui.to_lower().contains("mother of order"), "no old title on screen")
 

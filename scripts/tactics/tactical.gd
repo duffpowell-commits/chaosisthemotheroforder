@@ -18,6 +18,7 @@ const Feel = preload("res://scripts/tactics/feel.gd")
 const PlayStats = preload("res://scripts/stats.gd")
 const Data = preload("res://scripts/sim/data.gd")
 const Cel = preload("res://scripts/cel.gd")
+const Poster = preload("res://scripts/ui/poster.gd")
 
 const C_FG := Color("e7e3da")
 const C_MUTED := Color("9b988f")
@@ -417,6 +418,8 @@ func _cast_model(u) -> String:
 		return "guard"
 	if u.defected:
 		return "teodor" if u.name.length() % 2 == 0 else "kesh"   # helmet off: a face (the helmet rule)
+	if u.is_you and not _your_look().is_empty():
+		return str(_your_look().model)
 	var c := _cast_row(u)
 	if not c.is_empty():
 		return str(c.get("model", "kesh"))
@@ -447,8 +450,18 @@ func _cast_tint(u) -> Color:
 			"rookie": Color(1.0, 1.0, 1.15)}.get(u.kind, Color.WHITE)
 	if u.defected:
 		return Color(0.8, 0.85, 1.0)
-	var t: Array = _cast_row(u).get("tint", [1, 1, 1])
+	var t: Array = (_your_look() if u.is_you and not _your_look().is_empty() else _cast_row(u)).get("tint", [1, 1, 1])
 	return Color(float(t[0]), float(t[1]), float(t[2]))
+
+
+## The look the player chose for You (scripts/ui/text.gd LOOKS), from the mission's squad list; {} = the default.
+func _your_look() -> Dictionary:
+	for m in mission_meta.get("params", {}).get("squad", []):
+		if m.get("is_you", false) and m.has("look"):
+			for look in load("res://scripts/ui/text.gd").LOOKS:
+				if look.id == m.look:
+					return look
+	return {}
 
 
 func _low_graphics() -> bool:
@@ -518,7 +531,8 @@ func _build_hud() -> void:
 	var tb := HBoxContainer.new()
 	tb.add_theme_constant_override("separation", 24)
 	top.add_child(tb)
-	top_label = _hud_label("", 24, C_FG)
+	top_label = _hud_label("", 26, Poster.CREAM)
+	top_label.add_theme_font_override("font", Poster.FONT)
 	top_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	tb.add_child(top_label)
@@ -554,6 +568,7 @@ func _build_hud() -> void:
 	squad_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(squad_row)
 	end_btn = _hud_button("End turn", _on_end_turn)
+	Poster.button(end_btn, true, 26)
 	end_btn.custom_minimum_size = Vector2(COLUMN_W - 20, 56)
 	row.add_child(end_btn)
 
@@ -592,7 +607,9 @@ func _build_hud() -> void:
 
 func _panel_style() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(C_PANEL, 0.88)
+	sb.bg_color = Color(Poster.BLACK, 0.92)   # poster HUD (M3): black ink, a red rule, cream lettering
+	sb.border_color = Poster.RED
+	sb.border_width_bottom = 3
 	sb.content_margin_left = 18
 	sb.content_margin_right = 18
 	sb.content_margin_top = 10
@@ -616,6 +633,21 @@ func _hud_button(t: String, cb: Callable) -> Button:
 	b.add_theme_font_size_override("font_size", _fs(24))
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # phone text size: long labels wrap, never clip
 	b.pressed.connect(cb)
+	# Poster blocks: cream on black with a hard red edge; a pressed block sits down into the page.
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("1e1a19") if st != "pressed" else Poster.RED.darkened(0.3)
+		if st == "hover" or st == "focus":
+			sb.bg_color = Color("2a2423")
+		sb.border_color = Poster.RED if st != "disabled" else Color("4a403c")
+		sb.border_width_left = 4
+		sb.border_width_bottom = 2 if st == "pressed" else 4
+		sb.set_content_margin_all(8)
+		b.add_theme_stylebox_override(st, sb)
+	b.add_theme_color_override("font_color", Poster.CREAM)
+	b.add_theme_color_override("font_hover_color", Poster.CREAM)
+	b.add_theme_color_override("font_pressed_color", Poster.CREAM)
+	b.add_theme_color_override("font_disabled_color", Color(Poster.CREAM, 0.45))
 	return b
 
 

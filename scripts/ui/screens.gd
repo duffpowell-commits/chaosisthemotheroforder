@@ -11,6 +11,8 @@ const Text = preload("res://scripts/ui/text.gd")
 const Sfx = preload("res://scripts/audio.gd")
 const PlayStats = preload("res://scripts/stats.gd")
 const FightSave = preload("res://scripts/fight_save.gd")
+const Poster = preload("res://scripts/ui/poster.gd")
+const Story = preload("res://scripts/dialogue/story.gd")
 
 const LEGACY_PATH := "user://legacy.cfg"   # what finished runs leave behind (New Game Plus)
 
@@ -78,6 +80,9 @@ static func city(g) -> void:
 	pcol.add_child(head)
 	head.add_child(g._stamp("ASSIGNMENTS", g.C_INK, 24, -2.0))
 	head.add_child(g._typed("Up to %d jobs. Everyone else rests, or goes on the op." % Campaign.max_actions(s), 20, g.C_INK_SOFT, true))
+	var note := lesson_note(g)
+	if note != null:
+		pcol.add_child(note)
 	var rsc := ScrollContainer.new()
 	rsc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -210,7 +215,8 @@ static func _after_who(g, entry: Dictionary, id: String) -> void:
 	g._close_overlay()
 	entry.who = id
 	var s = g.s
-	if entry.action == "meet" and Campaign.rec(s, id).state == "met":
+	var talk_node: String = "talk" if id == "teodor" else id + "_talk"
+	if entry.action == "meet" and Campaign.rec(s, id).state == "met" and not Story.has_node(talk_node):
 		var name: String = Data.recruit(id).get("name", id)
 		var box: VBoxContainer = g._overlay_box("How do you come at %s?" % name)
 		for c in Text.MEET_CHOICES:
@@ -551,24 +557,193 @@ static func perks_for(leg: Dictionary) -> Array:
 
 # ---------- new game ----------
 
-## NEW GAME: pick how hard, then start (the character creator sits in front of this from M3).
+## NEW GAME: the character creator. Who you are (Duff is the default), what you lost, what you're good at,
+## and how hard the regime plays. Every row has a default, so BEGIN works on the first tap.
 static func new_game(g) -> void:
 	var leg := legacy()
-	var box: VBoxContainer = g._overlay_box("New game" if int(leg.runs) == 0 else "New Game Plus · run %d" % (int(leg.runs) + 1))
-	if int(leg.runs) > 0:
-		var seen: int = (leg.endings as Array).size()
-		box.add_child(g._label("You've seen %d of %d endings. You start with what the last run taught you: a stash, better ears%s." % [
-			seen, Data.rows("endings", "endings").size(), ", an old hand" if "veteran" in perks_for(leg) else ""], 20, g.C_INK_SOFT, true))
+	var o: Dictionary = g.new_opts
+	var hero: Dictionary = o.get("hero", {})
+	if not hero.has("look"):
+		hero = {"look": "duff", "loss": "claim", "cls": "talker"}
+	o = {"difficulty": str(o.get("difficulty", "standard")), "hero": hero}
+	g.new_opts = o
+	g.where = "creator"
+	g._clear()
+	g.on_title = false
+	for side in ["left", "right", "top", "bottom"]:
+		g.screen.add_theme_constant_override("margin_" + side, 0)
+	var root := Control.new()
+	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g.screen.add_child(root)
+	root.add_child(Poster.rays(Poster.CREAM, Poster.CREAM_DARK, Vector2(0.12, 0.2)))
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, 28)
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_bottom", 14)
+	root.add_child(margin)
+	var col: VBoxContainer = g._vbox(8)
+	margin.add_child(col)
+	var head: HBoxContainer = g._hbox(14)
+	col.add_child(head)
+	head.add_child(Poster.band("Who are you?" if int(leg.runs) == 0 else "New Game Plus · run %d" % (int(leg.runs) + 1), 34))
+	var sub_l: Label = g._label("Tap to change. Everything has a default." if int(leg.runs) == 0 else "You start with what the last run taught you: a stash, better ears%s." % (", an old hand" if "veteran" in perks_for(leg) else ""), 20, Poster.BLACK, true)
+	sub_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(sub_l)
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(sc)
+	var body: VBoxContainer = g._vbox(8)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(body)
+	var classes: Dictionary = Data.table("cast").get("classes", {})
+	var class_rows := []
+	for id in classes:
+		class_rows.append({"id": id, "title": classes[id].title, "line": classes[id].line})
+	var diff_rows := []
 	for id in ["story", "standard", "brutal"]:
-		var d: Dictionary = Text.DIFFICULTY[id]
-		var b: Button = g._card_button(d.title, d.line, func(): _start(g, id))
-		b.name = "difficulty_" + id
-		box.add_child(b)
-	box.add_child(g._overlay_cancel())
+		diff_rows.append({"id": id, "title": Text.DIFFICULTY[id].title, "line": Text.DIFFICULTY[id].line})
+	_creator_row(g, body, "Your face", Text.LOOKS, "look", str(hero.look))
+	_creator_row(g, body, "What you lost", Text.LOSSES, "loss", str(hero.loss))
+	_creator_row(g, body, "What you're good at", class_rows, "cls", str(hero.cls))
+	_creator_row(g, body, "How hard they play", diff_rows, "difficulty", str(o.difficulty))
+	var foot: HBoxContainer = g._hbox(14)
+	col.add_child(foot)
+	var back: Button = g._ink_button("BACK", g.show_title, false)
+	back.custom_minimum_size.x = 160
+	foot.add_child(back)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(spacer)
+	var go: Button = g._ink_button("BEGIN  ▶", func(): _start(g), true)
+	go.name = "begin"
+	go.custom_minimum_size.x = 300
+	foot.add_child(go)
 
 
-static func _start(g, difficulty: String) -> void:
-	g._close_overlay()
+## One row of the creator: a label and its choices as blocks; the chosen one is inked red and shows its line.
+static func _creator_row(g, parent: VBoxContainer, label: String, options: Array, key: String, chosen: String) -> void:
+	var row: HBoxContainer = g._hbox(10)
+	parent.add_child(row)
+	var l: Label = Poster.title(label, 22, Poster.BLACK, Color(0, 0, 0, 0))
+	l.custom_minimum_size.x = 210
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(l)
+	var flow := HFlowContainer.new()
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 6)
+	row.add_child(flow)
+	var line := ""
+	for opt in options:
+		var on: bool = str(opt.id) == chosen
+		var b: Button = g._button(str(opt.title), func(): _creator_pick(g, key, str(opt.id)), 0)
+		b.name = "%s_%s" % [key, opt.id]
+		b.custom_minimum_size = Vector2(150, 60)
+		Poster.button(b, on, 24)
+		flow.add_child(b)
+		if on:
+			line = str(opt.line) + ("  " + str(opt.gift) if opt.has("gift") else "")
+	if line != "":
+		var hint: Label = g._label(line, 20, Poster.BLACK, true)
+		hint.custom_minimum_size.y = 28
+		var pad := MarginContainer.new()
+		pad.add_theme_constant_override("margin_left", 220)
+		pad.add_child(hint)
+		parent.add_child(pad)
+
+
+static func _creator_pick(g, key: String, id: String) -> void:
+	if key == "difficulty":
+		g.new_opts["difficulty"] = id
+	else:
+		g.new_opts["hero"][key] = id
+	new_game(g)
+
+
+static func _start(g) -> void:
 	var leg := legacy()
-	g.new_opts = {"difficulty": difficulty, "ngp": int(leg.runs), "perks": perks_for(leg), "hero": g.new_opts.get("hero", {})}
+	g.new_opts["ngp"] = int(leg.runs)
+	g.new_opts["perks"] = perks_for(leg)
 	g._new_run(true)
+
+
+# ---------- lessons, the Ledger row, story stills ----------
+
+## The note pinned over this week's assignments: the one idea the game is teaching now (null when none).
+static func lesson_note(g) -> Control:
+	var id: String = Campaign.lesson(g.s)
+	if id == "" or not Text.LESSONS.has(id):
+		return null
+	var note: PanelContainer = Poster.card(Poster.CREAM, Poster.RED)
+	note.name = "lesson"
+	var v: VBoxContainer = g._vbox(2)
+	note.add_child(v)
+	v.add_child(Poster.title(str(Text.LESSONS[id].title), 22, Poster.RED, Color(0, 0, 0, 0)))
+	v.add_child(g._label(str(Text.LESSONS[id].text), 20, Poster.BLACK, true))
+	return note
+
+
+## The Ledger on the weekly report: one stamp per shortcut taken so far. Corruption itself stays hidden.
+static func ledger_row(g) -> Control:
+	var s = g.s
+	var row := HFlowContainer.new()
+	row.name = "ledger"
+	row.add_theme_constant_override("h_separation", 10)
+	row.add_child(g._typed("THE LEDGER:", 20, g.C_INK_SOFT))
+	if s.ledger.is_empty():
+		row.add_child(g._typed("nothing in it. Yet.", 20, g.C_INK_SOFT))
+		return row
+	var i := 0
+	for e in s.ledger:
+		var m: Dictionary = Data.row("ledger", "methods", str(e.id))
+		var st: Control = g._stamp(str(m.get("title", e.id)), g.C_STAMP, 20, -3.0 + 2.0 * (i % 4))
+		st.tooltip_text = str(m.get("tempts", ""))
+		row.add_child(st)
+		i += 1
+	return row
+
+
+## Shows each queued story still once (its picture and one line), then calls `done`.
+static func play_stills(g, done: Callable) -> void:
+	var s = g.s
+	var q: Array = s.flags.get("stills", [])
+	while not q.is_empty() and not Text.STILLS.has(q[0]):
+		q.pop_front()
+	if q.is_empty():
+		s.flags.erase("stills")
+		done.call()
+		return
+	var id: String = q.pop_front()
+	s.flags["stills"] = q
+	var info: Dictionary = Text.STILLS[id]
+	g.where = "still " + id
+	g._clear()
+	var holder := _art_page(g, str(info.art), 0.12)
+	var cap := ColorRect.new()
+	cap.color = Color(Poster.BLACK, 0.88)
+	cap.anchor_top = 1.0
+	cap.anchor_bottom = 1.0
+	cap.anchor_right = 1.0
+	cap.offset_top = -132
+	holder.add_child(cap)
+	var row: HBoxContainer = g._hbox(18)
+	row.anchor_top = 1.0
+	row.anchor_bottom = 1.0
+	row.anchor_right = 1.0
+	row.offset_top = -120
+	row.offset_bottom = -12
+	row.offset_left = 28
+	row.offset_right = -28
+	holder.add_child(row)
+	var line: Label = g._label(str(info.line), 24, Poster.CREAM, true)
+	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(line)
+	var go: Button = g._ink_button("CONTINUE  ▶", func(): play_stills(g, done), true)
+	go.name = "still_continue"
+	go.custom_minimum_size.x = 280
+	go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(go)

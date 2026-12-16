@@ -958,3 +958,175 @@ func test_squad_bot_plays_every_kind_of_mission() -> void:
 		check(won > 0, "%s (%s): the bot can win it (%d of %d)" % [def.id, kind, won, runs])
 		check(out > 0, "%s (%s): the bot can get someone out (%d of %d)" % [def.id, kind, out, runs])
 	check(by_kind.has("upload") and by_kind.has("hold") and by_kind.has("escort"), "a broadcast, a strike and a march all exist: %s" % [by_kind.keys()])
+
+
+# ---------- M3: Act 1 ----------
+
+const Story = preload("res://scripts/dialogue/story.gd")
+const Dialogue = preload("res://scripts/dialogue/dialogue.gd")
+const Text = preload("res://scripts/ui/text.gd")
+
+
+## Plays one scene to its end, taking the menu option whose text starts with `pick` ("" = the first).
+## Returns [lines spoken, vars set, the text].
+func play_scene(node: String, ctx: Dictionary, pick := "") -> Array:
+	var r := Dialogue.Runner.new(Story.load_nodes(), ctx)
+	r.start(node)
+	var lines := 0
+	var said := ""
+	var guard := 0
+	while guard < 200:
+		guard += 1
+		var ev: Dictionary = r.next()
+		if ev.type == "end":
+			break
+		if ev.type == "line":
+			lines += 1
+			said += str(ev.text) + "\n"
+		elif ev.type == "choices":
+			var chosen: int = ev.options[0].index
+			for o in ev.options:
+				if pick != "" and str(o.text).begins_with(pick):
+					chosen = o.index
+			r.choose(chosen)
+	return [lines, r.vars, said]
+
+
+func test_act1_recruits_have_scenes_for_all_three_paths() -> void:
+	var picks := {"honest": "Tell", "lie": "Promise", "blackmail": ""}
+	var first_words := {
+		"brisa": {"honest": "Tell her what", "blackmail": "Say the name", "lie": "Tell her the movement"},
+		"juno": {"honest": "Tell her what", "blackmail": "Ask how", "lie": "Promise her"},
+		"reyk": {"honest": "Tell him what", "blackmail": "Tell him you've watched", "lie": "Promise him"},
+	}
+	for id in ["brisa", "juno", "reyk"]:
+		for beat in ["meet", "talk", "joined_trust", "joined_leverage", "joined_lie", "found_out", "betrayal", "confess_stayed", "confess_left"]:
+			check(Story.has_node("%s_%s" % [id, beat]), "%s has a %s scene" % [id, beat])
+		var s := city()
+		check(play_scene(id + "_meet", Story.context_for(s, id))[0] >= 5, "%s: the first meeting is a real scene" % id)
+		# The three ways in, each chosen from the same menu.
+		for path in ["honest", "blackmail", "lie"]:
+			var t := city()
+			Campaign.rec(t, id).state = "met"
+			if path == "blackmail":
+				Campaign.rec(t, id)["knows"] = true
+			if path == "honest":
+				_earn_trust(t, id)
+			var out := play_scene(id + "_talk", Story.context_for(t, id), first_words[id][path])
+			check(str(out[1].get("choice", "")) == path, "%s: the %s line sets choice (%s)" % [id, path, out[1]])
+		# Without their secret the leverage line isn't on the menu.
+		var blind := city()
+		Campaign.rec(blind, id).state = "met"
+		var no_secret := play_scene(id + "_talk", Story.context_for(blind, id), first_words[id]["blackmail"])
+		check(str(no_secret[1].get("choice", "")) != "blackmail", "%s: no secret, no leverage line" % id)
+		# The honest ask answers differently once it has been earned.
+		var early := city()
+		Campaign.rec(early, id).state = "met"
+		var late := city()
+		Campaign.rec(late, id).state = "met"
+		_earn_trust(late, id)
+		check(play_scene(id + "_talk", Story.context_for(early, id), first_words[id]["honest"])[2]
+			!= play_scene(id + "_talk", Story.context_for(late, id), first_words[id]["honest"])[2], "%s: the honest ask reads differently before and after it's earned" % id)
+	# The week plays them in order: scene before, rules, scene after.
+	var w := city()
+	Campaign.rec(w, "brisa").state = "met"
+	var plan := [act("meet", 0, "", "", "brisa")]
+	var pre: Array = Story.city_pre_scenes(w, plan)
+	check(pre.size() == 1 and pre[0].node == "brisa_talk" and pre[0].entry == 0, "a visit plays the recruit's talk scene first: %s" % [pre])
+	plan[0].choice = str(play_scene(pre[0].node, Story.context_for(w, "brisa"), "Tell her the movement")[1].get("choice", ""))
+	var before: Dictionary = Story.recruits_before(w)
+	week(w, plan)
+	check(Story.city_post_beats(before, w, plan) == ["brisa_joined_lie"], "then the scene for how they joined")
+	before = Story.recruits_before(w)
+	for i in range(Campaign.LIE_WEEKS):
+		before = Story.recruits_before(w)
+		week(w, [])
+	check(Story.city_post_beats(before, w, []) == ["brisa_found_out"], "and, a month on, the scene where the lie comes out")
+	var m := city()
+	check(Story.city_pre_scenes(m, [act("meet", 0, "", "", "juno")])[0].node == "juno_meet", "someone you haven't met gets their meeting scene")
+	# Losses open a line of their own.
+	var taken := city(5, {"hero": {"loss": "taken"}})
+	var plain := city()
+	check(play_scene("reyk_meet", Story.context_for(taken, "reyk"))[0] > play_scene("reyk_meet", Story.context_for(plain, "reyk"))[0],
+		"your loss changes what Reyk says to you")
+
+
+func test_lessons_teach_one_idea_a_week() -> void:
+	var s: RunState = Campaign.new_run(12, {"tutorial": true})
+	check(Campaign.lesson(s) == "yards_1" and Text.LESSONS.has("yards_1"), "week 1 has its lesson")
+	Campaign.resolve_week(s, [act("aid", 1, "depot")])
+	check(Campaign.lesson(s) == "yards_2", "week 2 has the next one")
+	Campaign.resolve_week(s, [act("aid", 1, "depot")])
+	check(Campaign.lesson(s) == "yards_3", "week 3 the last")
+	Campaign.resolve_week(s, [act("scavenge", 1)])
+	check(Campaign.lesson(s) == "", "then the yards stop explaining")
+	var off: RunState = Campaign.new_run(12, {"tutorial": false})
+	check(Campaign.lesson(off) == "", "a run without lessons has none")
+	var c := city()
+	check(Campaign.lesson(c) == "city_1", "the city gets one note")
+	week(c, [])
+	check(Campaign.lesson(c) == "", "once")
+	c.act = 2
+	check(Campaign.lesson(c) == "act_2", "and so does the coalition")
+	for id in Text.LESSONS:
+		check(str(Text.LESSONS[id].text).length() < 260, "lesson %s is short enough to read at a glance" % id)
+
+
+## Scope M3: "a first-timer bot clears district 1 using only what the game taught it".
+func test_first_timer_bot_clears_district_one() -> void:
+	var cleared := 0
+	var runs := 12
+	for i in range(runs):
+		var s: RunState = Campaign.new_run(300 + i * 11, {"tutorial": true})
+		var used := {}
+		var guard := 0
+		while not s.is_over() and guard < 40 and s.districts.rail_yards.status == "regime" and s.week <= 16:
+			guard += 1
+			if not s.event.is_empty():
+				Campaign.choose_event(s, Bot.event_choice(s, "clean"))
+				continue
+			var plan: Array = Bot.plan(s, "clean")
+			if s.phase == "yards" and s.week <= 2:
+				for e in plan:
+					check(e.action in Campaign.TEACH[s.week], "week %d: the bot only used what it had been taught (%s)" % [s.week, e.action])
+			for e in plan:
+				used[e.action] = true
+			Campaign.resolve_week(s, plan)
+		if s.districts.rail_yards.status != "regime":
+			cleared += 1
+		if i == 0:
+			check(s.flags.get("lesson_yards_1", false) and s.flags.get("lesson_yards_2", false), "the lessons were on screen while it played")
+			check(used.has("aid") and used.has("see_teodor"), "it did what week 1 taught: %s" % [used.keys()])
+	check(cleared * 2 >= runs, "a first-timer bot takes the Rail Yards in at least half its runs (%d of %d)" % [cleared, runs])
+
+
+func test_creator_who_you_are_changes_the_start() -> void:
+	var plain: RunState = Campaign.new_run(2, {"tutorial": false})
+	check(plain.hero.look == "duff" and plain.operatives[0].cls == "talker", "Duff, a talker, is the default")
+	for loss in Text.LOSSES:
+		var s: RunState = Campaign.new_run(2, {"tutorial": false, "hero": {"loss": loss.id}})
+		var gift: Dictionary = Campaign.LOSSES[loss.id]
+		for k in gift:
+			check(int(s.get(k)) == int(plain.get(k)) + int(gift[k]), "%s: %s +%d" % [loss.id, k, int(gift[k])])
+		var home: String = Campaign.LOSS_HOME[loss.id]
+		check(int(s.districts[home].support) == int(plain.districts[home].support) + 6, "%s: %s starts a little warmer" % [loss.id, home])
+	var medic: RunState = Campaign.new_run(2, {"tutorial": false, "hero": {"cls": "medic", "look": "ana"}})
+	check(medic.operatives[0].cls == "medic" and medic.hero.look == "ana", "your class and face are yours")
+	medic.week = 2
+	var params: Dictionary = Campaign.mission_params(medic, [{"action": "signal_box", "op": 0, "zone": "", "choice": ""}])
+	check(params.squad[0].cls == "medic" and params.squad[0].look == "ana", "and they go into the fight with you: %s" % [params.squad[0]])
+	check(Text.LOOKS[0].id == "duff" and Text.LOOKS.size() >= 3 and Text.LOSSES.size() >= 5, "a default, other faces, five losses")
+	for look in Text.LOOKS:
+		check(ResourceLoader.exists(str(look.portrait)), "look %s has a portrait" % look.id)
+
+
+func test_story_stills_queue_once() -> void:
+	var s: RunState = Campaign.new_run(6, {"tutorial": false})
+	s.week = 2
+	Campaign.resolve_week(s, [{"action": "signal_box", "op": 1, "zone": "", "choice": ""}], won("signal_box"))
+	check("broadcast" in s.flags.get("stills", []), "airing the footage queues its picture: %s" % [s.flags.get("stills", [])])
+	s.flags["stills"] = []
+	Campaign._still(s, "broadcast")
+	check((s.flags.get("stills", []) as Array).is_empty(), "a still is shown once a run")
+	for id in Text.STILLS:
+		check(ResourceLoader.exists(str(Text.STILLS[id].art)) and str(Text.STILLS[id].line) != "", "still %s has its art and its line" % id)

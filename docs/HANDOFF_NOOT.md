@@ -12,6 +12,34 @@ other builder's branch or PR until both are labeled for review.
 - Web build: `godot --headless --path . --export-release "Web" build/web/index.html` (needs the 4.8 `web_nothreads` templates).
 - The APK comes from CI on the PR (no Android SDK in a cloud session; never make a signing key).
 
+## M3. Act 1, The Cell: districts 1 to 4 (Dec 16, 2026). First point where the two builds can be compared.
+- **Poster look** (`scripts/ui/poster.gd`, Anton typeface, OFL): the title is a poster (sunburst, the woodcut
+  print, block capitals, block buttons); every `_ink_button`, stamp and headline takes the poster ink and type; the
+  planning desk keeps its paper layout (Duff's default for call 5); the fight HUD is black with a red rule and
+  cream blocks; act cards, stills and endings are full-bleed art under a band.
+- **Character creator** (`Screens.new_game`): your face (Duff is the default; three recoloured stand-ins), what you
+  lost (five losses from the design doc: a small gift, a warmer home district, a line in some scenes), what you're
+  good at (five classes), how hard they play. Every row has a default, so BEGIN works on the first tap.
+- **The Rail Yards teach as you play**: `Campaign.TEACH` unlocks actions over weeks 1 to 3 and `Campaign.lesson`
+  pins one short note over the assignments each week (`Text.LESSONS`); the city and each later act get one note.
+  In fights: the brief card explains patrols, facing and whichever guard kinds are on that map.
+- **Key recruits with scenes**: Brisa Okonjo (Saltmarket), Juno Castellan (Lantern Row) and Tomas Reyk (Harbor
+  Gate) each have meet, talk (the menu sets trust / leverage / lie), three joined scenes, found out, betrayal and
+  two confession scenes in `dialogue/act1.dlg` (drafts for the writing lane). `Story.city_pre_scenes` and
+  `Story.city_post_beats` play them around the week, exactly as Teodor's play in the yards.
+- **The wider cast**: Ilse, Dov, Renata, Sami, Oren, Lida, Pell, Yusra join through Recruit, each with a class and
+  a story line on the report.
+- **Ledger stamps on the weekly report** (`Screens.ledger_row`); Corruption stays hidden until the ending.
+- **Story stills in game** (`Text.STILLS`, `Screens.play_stills`): the dock at night when you first meet Teodor, the
+  strike, the broadcast, the wrong-door raid, the first look at the wider city, Kell opening.
+- Checks: 100 tests (5 new: recruit scenes reach every path, lessons, a first-timer bot clears district 1 using
+  only what it was taught, the creator, stills). `tools/campaign_ui_check.gd` now walks creator -> lesson -> a
+  recruit's scene -> still -> report and saves 24 screens (docs/renders/noot/m3/, 1280x720). 20-seed playthrough
+  PASS (13 of 20 draft the constitution).
+- Not done here, and where it goes: Corvina's and Pryce-Hall's scenes (M4), the city as a drawn map rather than a
+  list (not built; the list is the planner), portraits and models for new people are recoloured stand-ins.
+- `tools/web_first_move.js` taps FIGHT NOW by pixel: updated to the poster title's position (160, 584).
+
 ## M2. Fights at full depth (Dec 15-16, 2026)
 All of it is switched on by `Battle.deep`, which every real mission sets; bare test yards and the old skirmish keep
 the M4 rules, so the older rule tests still mean what they meant.

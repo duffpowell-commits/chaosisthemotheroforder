@@ -46,6 +46,18 @@ func _shot(name: String) -> void:
 	print("saved ", path)
 
 
+## Taps CONTINUE on story stills and dialogue until something else is on screen.
+func _past_stills(g) -> void:
+	var guard := 0
+	while guard < 40 and (g.where.begins_with("still") or g.where.begins_with("dialogue")):
+		guard += 1
+		if g.where.begins_with("still"):
+			(g.screen.find_child("still_continue", true, false) as Button).pressed.emit()
+		else:
+			g._dialogue_finish_fast()
+		await _frames(2)
+
+
 func _run() -> void:
 	for f in ["run.save", "plan.save", "fight.save", "legacy.cfg"]:
 		if FileAccess.file_exists("user://" + f):
@@ -58,11 +70,20 @@ func _run() -> void:
 	# NEW GAME asks how hard, then starts.
 	Screens.new_game(g)
 	await _frames(3)
-	expect(g.overlay != null and g.overlay.find_child("difficulty_standard", true, false) != null, "NEW GAME offers three difficulty levels")
-	await _shot("new_game")
-	g._close_overlay()
-	g.new_opts = {"difficulty": "standard", "tutorial": true}
+	expect(g.where == "creator" and g.screen.find_child("difficulty_standard", true, false) != null, "NEW GAME opens the character creator, with three difficulty levels")
+	for id in ["look_duff", "loss_claim", "loss_taken", "cls_talker", "cls_medic", "begin"]:
+		expect(g.screen.find_child(id, true, false) != null, "the creator offers " + id)
+	expect(g.new_opts.hero.look == "duff", "Duff is the default")
+	await _shot("creator")
+	Screens._creator_pick(g, "loss", "taken")
+	Screens._creator_pick(g, "cls", "medic")
+	await _frames(2)
+	expect(g.new_opts.hero.loss == "taken" and g.new_opts.hero.cls == "medic" and g.where == "creator", "a tap changes the pick and stays on the creator")
+	g.new_opts["tutorial"] = true
 	g._new_run()
+	expect(g.s.hero.loss == "taken" and g.s.operatives[0].cls == "medic" and g.s.legitimacy == 1, "the run starts as the person you made (the knock: +1 Legitimacy)")
+	expect(g.screen.find_child("lesson", true, false) != null, "week 1 pins its one lesson over the assignments")
+	await _frames(2)
 	await _frames(3)
 	expect(g.s.phase == "yards" and g.where == "district" and g.s.districts.size() == 12, "a new game opens in the Rail Yards with the city behind it")
 	await _shot("rail_yards_week1")
@@ -113,12 +134,21 @@ func _run() -> void:
 	expect(g.overlay != null, "see someone asks who")
 	Screens._after_who(g, {"action": "meet", "op": op2, "zone": "", "choice": "", "who": ""}, who)
 	await _frames(3)
-	expect(g.overlay != null, "then how: the truth, leverage or a promise")
-	await _shot("city_meet_how")
-	g._close_overlay()
+	expect(g.overlay == null and g.plan.has(op2) and g.plan[op2].who == who, "someone with a written scene goes straight on the plan: the scene asks how")
 	g._end_week()
 	await _frames(3)
+	expect(g.where.begins_with("dialogue"), "their scene plays before the week resolves (%s)" % g.where)
+	await _shot("city_meet_scene")
+	g._dialogue_step()
+	await _frames(2)
+	await _shot("city_meet_scene_2")
+	g._dialogue_finish_fast()
+	await _frames(3)
+	expect(g.where.begins_with("still") and g.s.flags.get("still_city", false), "then a story still (%s)" % g.where)
+	await _shot("story_still")
+	await _past_stills(g)
 	expect(g.where == "report" and g.s.week > 0, "END WEEK resolves the city week and shows the report")
+	expect(g.screen.find_child("ledger", true, false) != null, "the report carries the Ledger row")
 	await _shot("city_report")
 	# An event card.
 	for e in Data.rows("events", "events"):

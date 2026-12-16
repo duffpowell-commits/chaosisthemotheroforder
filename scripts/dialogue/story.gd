@@ -8,7 +8,8 @@ extends RefCounted
 const Dialogue = preload("res://scripts/dialogue/dialogue.gd")
 const SCRIPT_PATH := "res://dialogue/teodor.dlg"
 ## Every script file; nodes from all of them share one namespace (lint catches duplicates across files).
-const SCRIPT_PATHS := ["res://dialogue/teodor.dlg", "res://dialogue/chapter1.dlg"]
+const SCRIPT_PATHS := ["res://dialogue/teodor.dlg", "res://dialogue/chapter1.dlg", "res://dialogue/act1.dlg",
+	"res://dialogue/act2.dlg"]
 
 ## Every scene the game can start directly.
 const ALL_NODES := ["meet", "talk", "confess", "strike", "confess_stayed", "confess_left", "found_out", "betrayal",
@@ -29,6 +30,8 @@ static func load_nodes() -> Dictionary:
 	if _cache.is_empty():
 		var text := ""
 		for path in SCRIPT_PATHS:
+			if not FileAccess.file_exists(path):
+				continue   # a later act's script that hasn't been written yet
 			var f := FileAccess.open(path, FileAccess.READ)
 			if f == null:
 				push_error("story: can't open " + path)
@@ -50,7 +53,109 @@ static func context(s) -> Dictionary:
 
 
 static func context_keys() -> Array:
-	return ["aid_runs", "knows_skim", "lied", "confessed", "path", "loyalty", "legitimacy", "heat", "week", "kills"]
+	return ["aid_runs", "knows_skim", "lied", "confessed", "path", "loyalty", "legitimacy", "heat", "week", "kills",
+		"trust_ok", "knows", "loss", "act"]
+
+
+# ---------- every other key recruit (NOOT M3): the same three paths, their own scenes ----------
+# Scenes are named <recruit id>_<beat>: meet, talk, joined_trust / joined_leverage / joined_lie,
+# found_out, betrayal, confess_stayed, confess_left. A recruit with no scenes written yet still works:
+# the planner asks "how?" itself and the report carries the outcome.
+
+static func has_node(name: String) -> bool:
+	return load_nodes().has(name)
+
+
+## What a recruit's scene can test: Teodor's keys (for shared lines) plus their own.
+static func context_for(s, who: String) -> Dictionary:
+	var Campaign = load("res://scripts/sim/campaign.gd")
+	var ctx := context(s)
+	var r: Dictionary = Campaign.rec(s, who)
+	ctx["trust_ok"] = Campaign.trust_ok(s, who) if who != "" and not r.is_empty() else false
+	ctx["knows"] = Campaign.knows(s, who) if who != "" and not r.is_empty() else false
+	ctx["loss"] = str(s.hero.get("loss", ""))
+	ctx["act"] = int(s.act)
+	if who != "" and who != "teodor" and not r.is_empty():
+		ctx["lied"] = bool(r.get("lied", false))
+		ctx["confessed"] = bool(r.get("confessed", false))
+		ctx["path"] = str(r.get("path", ""))
+		ctx["loyalty"] = str(r.get("loyalty", ""))
+	return ctx
+
+
+## The recruit a scene belongs to ("" for Teodor's unprefixed scenes and anything else).
+static func who_of(node: String) -> String:
+	var Data = load("res://scripts/sim/data.gd")
+	for c in Data.cast():
+		if c.get("kind", "") == "key" and node.begins_with(str(c.id) + "_"):
+			return str(c.id)
+	return ""
+
+
+## City weeks: scenes to play before the week resolves ([{node, entry}]). A "talk" scene sets `choice`.
+static func city_pre_scenes(s, plan: Array) -> Array:
+	var Campaign = load("res://scripts/sim/campaign.gd")
+	var out := []
+	for i in range(plan.size()):
+		if plan[i].action != "meet":
+			continue
+		var who := str(plan[i].get("who", ""))
+		var node := who + ("_meet" if Campaign.rec(s, who).get("state", "") == "unmet" else "_talk")
+		if who == "teodor":
+			node = "meet" if s.teodor.state == "unmet" else "talk"
+		if has_node(node):
+			out.append({"node": node, "entry": i})
+	return out
+
+
+## A snapshot of every key recruit before the week, for city_post_beats.
+static func recruits_before(s) -> Dictionary:
+	var out := {}
+	for id in s.recruits:
+		out[id] = s.recruits[id].duplicate(true)
+	out["teodor"] = s.teodor.duplicate(true)
+	return out
+
+
+## City weeks: scenes for what the week did to each key recruit.
+static func city_post_beats(before: Dictionary, s, plan: Array) -> Array[String]:
+	var Campaign = load("res://scripts/sim/campaign.gd")
+	var out: Array[String] = []
+	var Data = load("res://scripts/sim/data.gd")
+	for c in Data.cast():
+		if c.get("kind", "") != "key":
+			continue
+		var id := str(c.id)
+		var was: Dictionary = before.get(id, {})
+		var now: Dictionary = Campaign.rec(s, id)
+		if was.is_empty() or now.is_empty():
+			continue
+		var prefix := "" if id == "teodor" else id + "_"
+		var node := ""
+		var confessed_now := plan.any(func(p): return p.action == "confess" and p.get("who", "") == id)
+		if confessed_now:
+			node = prefix + ("confess_stayed" if now.state == "ally" else "confess_left")
+		elif was.state != "ally" and now.state == "ally":
+			node = prefix + "joined_" + str(now.path)
+		elif was.state == "ally" and now.state == "lost":
+			if now.get("betrayed", false) and not was.get("betrayed", false):
+				node = prefix + "betrayal"
+			elif was.get("lied", false) and not was.get("confessed", false):
+				node = prefix + "found_out"
+		if node != "" and has_node(node):
+			out.append(node)
+	return out
+
+
+## Whose face a line is spoken with: the three painted casts, or the recruit's (recoloured) stand-in.
+static func portrait(speaker: String) -> String:
+	if PORTRAITS.has(speaker):
+		return PORTRAITS[speaker]
+	var Data = load("res://scripts/sim/data.gd")
+	for c in Data.cast():
+		if str(c.get("short", c.name)).to_upper() == speaker or str(c.id).to_upper() == speaker:
+			return str(c.get("portrait", ""))
+	return ""
 
 
 ## Scenes to play before the week resolves: [{node, entry}], entry = index in plan.

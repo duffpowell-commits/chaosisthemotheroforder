@@ -109,10 +109,46 @@ const LOSSES := {
 	"job": {"supplies": 1, "cash": 1},   # the contract: half the old shift still answers your calls
 }
 
+## The district where your loss makes you one of them: it starts a little warmer.
+const LOSS_HOME := {"claim": "chapel_hill", "house": "saltmarket", "savings": "exchange", "taken": "kell", "job": "foundry_flats"}
+
 static func _apply_loss(s: RunState) -> void:
-	var gift: Dictionary = LOSSES.get(str(s.hero.get("loss", "")), {})
+	var loss := str(s.hero.get("loss", ""))
+	var gift: Dictionary = LOSSES.get(loss, {})
 	for k in gift:
 		s.set(k, int(s.get(k)) + int(gift[k]))
+	if LOSS_HOME.has(loss) and s.districts.has(LOSS_HOME[loss]):
+		s.districts[LOSS_HOME[loss]].support = int(s.districts[LOSS_HOME[loss]].support) + 6
+
+
+## The one idea this week is teaching (an id in Text.LESSONS), or "" once it has been seen.
+static func lesson(s: RunState) -> String:
+	var id := ""
+	if s.phase == "yards" and s.flags.get("tutorial", false) and s.week <= 3:
+		id = "yards_%d" % s.week
+	elif s.phase == "city":
+		if s.act == 1:
+			id = "city_1"
+		else:
+			id = "act_%d" % s.act
+	if id == "" or s.flags.get("lesson_" + id, false):
+		return ""
+	return id
+
+
+## A week that resolves has had its lesson.
+static func _lesson_done(s: RunState, id: String) -> void:
+	if id != "":
+		s.flags["lesson_" + id] = true
+
+
+## Queues a story still for the screen to show once (Text.STILLS).
+static func _still(s: RunState, id: String) -> void:
+	var q: Array = s.flags.get("stills", [])
+	if not id in q and not s.flags.get("still_" + id, false):
+		q.append(id)
+		s.flags["stills"] = q
+		s.flags["still_" + id] = true
 
 
 ## New Game Plus (M6): what a finished run leaves behind.
@@ -462,6 +498,8 @@ static func mission_params(s: RunState, plan: Array) -> Dictionary:
 			"legitimacy": s.legitimacy, "squad": squad.slice(0, SQUAD_MAX), "seed": s.rng.randi()}
 	for m in out.squad:
 		m["cls"] = cls_of(s, int(m.op))
+		if m.get("is_you", false):
+			m["look"] = str(s.hero.get("look", "duff"))
 	out["difficulty"] = s.difficulty
 	return out
 
@@ -497,9 +535,11 @@ static func auto_mission(s: RunState, plan: Array) -> Dictionary:
 
 
 static func begin_resolve(s: RunState, plan: Array) -> void:
+	s.flags["lesson_now"] = lesson(s)   # the lesson on screen while this week was planned
 	if s.phase == "yards":
 		var err := validate(s, plan)
 		assert(err == "", err)
+		s.flags["yards_before"] = {"aired": s.broadcast_aired, "teodor": s.teodor.state, "bolt": s.bolt_holes}
 		Rules.begin_resolve(s, plan)
 		if s.ending != "":
 			_yards_ended(s)
@@ -521,12 +561,22 @@ static func begin_resolve(s: RunState, plan: Array) -> void:
 
 
 static func finish_resolve(s: RunState, plan: Array, mission := {}) -> void:
+	_lesson_done(s, str(s.flags.get("lesson_now", "")))
 	if s.phase == "yards":
 		Rules.finish_resolve(s, plan, mission)
 		_yards_ledger(s, plan, mission)
 		s.weeks_played += 1
+		var was: Dictionary = s.flags.get("yards_before", {})
+		if s.broadcast_aired and not was.get("aired", false):
+			_still(s, "broadcast")
+		if s.teodor.state != "unmet" and was.get("teodor", "") == "unmet":
+			_still(s, "teodor")
+		if plan.any(func(p): return p.action == "strike") and s.teodor.strike_used:
+			_still(s, "strike")
 		if s.ending != "":
 			_yards_ended(s)
+			if s.bolt_holes < int(was.get("bolt", s.bolt_holes)):
+				_still(s, "raid")
 		return
 	for p in plan:
 		if p.action == "diversion":
@@ -601,6 +651,7 @@ static func _yards_ended(s: RunState) -> void:
 	if how != "window_closes":
 		s.week += 1
 	s.phase = "city"
+	_still(s, "city")
 	s.flags["city_week"] = s.week
 	for dd in Data.districts():
 		if int(dd.act) == 1:
@@ -742,6 +793,10 @@ static func _do(s: RunState, p: Dictionary) -> void:
 					s.report.append("People in %s wanted to join. You have nowhere left to put them." % where)
 				else:
 					s.report.append("%s joined in %s." % [" and ".join(names), where])
+					for who in names:   # the wider cast each come with a story
+						for c in Data.cast():
+							if c.name == who and c.get("kind", "") == "cast":
+								s.report.append("%s: %s" % [who, str(c.line)])
 			else:
 				s.report.append("Nobody in %s would talk to %s." % [where, op.name])
 		"scavenge":
@@ -988,8 +1043,11 @@ static func apply_mission(s: RunState, p: Dictionary, r: Dictionary) -> void:
 		if kills == 0:
 			s.legitimacy += 2
 			_heat(s, 1)
-		if str(def.id) == "signal_box":
+		if str(def.id) in ["signal_box", "dead_air"]:
 			s.broadcast_aired = true
+			_still(s, "broadcast")
+		if str(def.id) == "kell_gate":
+			_still(s, "kell")
 		s.report.append("%s: %s." % [where, str(def.get("objective", {}).get("done", "the op worked")).trim_suffix(".")])
 	else:
 		_heat(s, 1)
@@ -1048,6 +1106,7 @@ static func _regime_response(s: RunState) -> void:
 		if s.bolt_holes > 0:
 			s.bolt_holes -= 1
 			s.heat = 5
+			_still(s, "raid")
 			s.report.append("They came at four in the morning, to the wrong flat. You have one less place to hide.")
 		else:
 			s.ending = "captured"
