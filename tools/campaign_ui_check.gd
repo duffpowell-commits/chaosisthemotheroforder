@@ -46,6 +46,15 @@ func _shot(name: String) -> void:
 	print("saved ", path)
 
 
+## Taps CONTINUE on story stills only.
+func _past_stills_only(g) -> void:
+	var guard := 0
+	while guard < 20 and g.where.begins_with("still"):
+		guard += 1
+		(g.screen.find_child("still_continue", true, false) as Button).pressed.emit()
+		await _frames(2)
+
+
 ## Taps CONTINUE on story stills and dialogue until something else is on screen.
 func _past_stills(g) -> void:
 	var guard := 0
@@ -255,10 +264,51 @@ func _run() -> void:
 			break
 	expect(s.phase == "republic", "a bot run reaches the Republic")
 	g.s = s
+	# Act 3 opens on its card, then the scene before the last two districts (M5).
+	s.flags.erase("act2_scene")
+	s.flags["act3_scene"] = true
+	s.flags["republic_table"] = true   # held back until the check reaches it below
+	s.phase = "city"
+	Screens.route(g)
+	await _frames(3)
+	expect(g.where == "act 3", "Act 3 opens on its card (%s)" % g.where)
+	(g.screen.find_child("act_continue", true, false) as Button).pressed.emit()
+	await _frames(3)
+	expect(g.where == "dialogue the_last_two", "then the scene before Kell and the Square (%s)" % g.where)
+	await _shot("the_last_two")
+	s.event = {}
+	s.flags["event_week"] = 9999
+	g._dialogue_finish_fast()
+	await _frames(3)
+	s.phase = "republic"
+	# Kell opening and the Square falling play after the week that did it.
+	s.flags.erase("scene_kell_open")
+	Campaign._scene(s, "kell_open")
+	s.flags.erase("scene_square_falls")
+	Campaign._scene(s, "square_falls")
+	g._after_resolve([], {"_yards": false, "_recruits": {}})
+	await _frames(3)
+	await _past_stills_only(g)
+	expect(g.where == "dialogue kell_open", "Kell opens: its scene plays (%s)" % g.where)
+	await _shot("kell_open")
+	var steps := 0
+	while g.where == "dialogue kell_open" and steps < 40:   # line by line, so the next scene is seen starting
+		steps += 1
+		g._dialogue_step()
+		await _frames(1)
+	expect(g.where == "dialogue square_falls", "the Square falls: its scene plays (%s)" % g.where)
+	await _shot("square_falls")
+	g._dialogue_finish_fast()
+	await _frames(3)
+	s.flags.erase("republic_table")
 	g._save()
 	Screens.route(g)
 	await _frames(3)
-	expect(g.where == "republic", "the Republic opens on its first article")
+	expect(g.where == "dialogue republic_table", "the Republic opens on its first session (%s)" % g.where)
+	await _shot("republic_table")
+	g._dialogue_finish_fast()
+	await _frames(3)
+	expect(g.where == "republic", "then the first article")
 	expect(g.screen.find_children("opt_*", "Button", true, false).size() >= 3, "an article offers at least three options")
 	await _shot("republic_article")
 	var guard := 0
@@ -269,8 +319,18 @@ func _run() -> void:
 			await _shot("republic_remnant")
 		Screens._republic_chosen(g, Bot.article_choice(g.s, "clean"))
 		await _frames(2)
+		if g.overlay != null:   # what came of it
+			var cont := g.overlay.find_child("republic_continue", true, false) as Button
+			expect(cont != null, "an answer shows what came of it")
+			if guard == 1:
+				await _shot("republic_result")
+			if cont != null:
+				cont.pressed.emit()
+			await _frames(2)
 	expect(g.s.is_over() and g.where == "ending", "seven articles later there is an ending (%s)" % g.s.ending)
 	expect(g.screen.find_child("art", true, false) != null, "the ending shows its art")
+	expect(g.screen.find_child("standing", true, false) != null and g.screen.find_child("face_0", true, false) != null
+		and g.screen.find_child("visor_0", true, false) == null, "and who is still standing, with their faces")
 	expect(not FileAccess.file_exists("user://run.save"), "the finished run's save is gone")
 	await _shot("ending")
 	Screens.credits(g)
@@ -285,7 +345,21 @@ func _run() -> void:
 		g.show_ending()
 		await _frames(2)
 		expect(g.where == "ending" and g.screen.find_child("art", true, false) != null, "ending %s draws with its art" % e.id)
-		if e.id in ["new_continuity", "unowned", "captured"]:
-			await _shot("ending_" + e.id)
+		var visors: bool = bool(e.get("visors", false))
+		expect((g.screen.find_child("visor_0", true, false) != null) == visors and (g.screen.find_child("face_0", true, false) == null) == (visors or e.id in ["captured", "fallen"] and Campaign.standing(g.s).is_empty()),
+			"ending %s: %s" % [e.id, "your people in visors, no faces" if visors else "faces"])
+		await _shot("ending_" + e.id)
+	# An ending with a run behind it reads the people, the paper and the marks back.
+	Campaign.rec(g.s, "reyk").state = "ally"
+	Campaign.betray(g.s, "reyk")
+	var deal_lines := []
+	Campaign._take_deal(g.s, "meridian", "meridian_lease", deal_lines)
+	Campaign.mark(g.s, "rifles")
+	g.s.ending = "long_emergency"
+	g.show_ending()
+	await _frames(2)
+	for part in ["people", "powers", "marks"]:
+		expect(g.screen.find_child("reads_" + part, true, false) != null, "the ending reads back the " + part)
+	await _shot("ending_reads_back")
 	print("CAMPAIGN UI PASS" if ok else "CAMPAIGN UI FAIL")
 	quit(0 if ok else 1)

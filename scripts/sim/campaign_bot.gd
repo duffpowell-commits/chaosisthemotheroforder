@@ -221,6 +221,8 @@ static func article_choice(s, style: String) -> String:
 	var step: Dictionary = Campaign.republic_step(s)
 	if step.kind == "remnant":
 		var want := "dirty" if style == "hard" else "clean"
+		if style == "client" and step.event.get("needs", {}).has("strings"):
+			want = "dirty"   # the client honours every foreign paper put in front of it
 		for o in step.event.options:
 			if o.get("tag", "") == want:
 				return str(o.id)

@@ -1042,7 +1042,10 @@ static func _take(s: RunState, zone: String, status: String) -> void:
 		s.flags["occupied_n"] = int(s.flags.get("occupied_n", 0)) + 1
 		if zone == "continuity_square":
 			ledger_add(s, "coup")
+	if zone == "kell":
+		_scene(s, "kell_open")
 	if zone == "continuity_square":
+		_scene(s, "square_falls")
 		_enter_republic(s)
 
 
@@ -1377,7 +1380,11 @@ static func _check_acts(s: RunState) -> void:
 static func _event_ok(s: RunState, e: Dictionary) -> bool:
 	if e.id in s.events_done or int(e.get("act", 1)) > s.act:
 		return false
-	var n: Dictionary = e.get("needs", {})
+	return needs_ok(s, e.get("needs", {}))
+
+
+## The same conditions, for anything that asks (event cards, the Republic's visitors).
+static func needs_ok(s: RunState, n: Dictionary) -> bool:
 	if n.has("act_only") and s.act != int(n.act_only):
 		return false
 	if n.has("ally") and not is_ally(s, str(n.ally)):
@@ -1632,7 +1639,7 @@ static func republic_step(s: RunState) -> Dictionary:
 		return {"kind": "done"}
 	var con: Dictionary = Data.table("constitution")
 	for r in con.get("remnants", []):
-		if int(r.after) == s.article_i and not r.id in s.events_done:
+		if int(r.after) == s.article_i and not r.id in s.events_done and needs_ok(s, r.get("needs", {})):
 			return {"kind": "remnant", "event": r}
 	var arts: Array = con.get("articles", [])
 	if s.article_i >= arts.size():
@@ -1659,6 +1666,8 @@ static func _lease_forbids(s: RunState, art: Dictionary, o: Dictionary) -> bool:
 
 static func republic_choose(s: RunState, option_id: String) -> void:
 	var step := republic_step(s)
+	var lines: Array = []   # what came of it, for the screen (s.flags.republic_lines)
+	var was := stability_band(s.stability)
 	match step.kind:
 		"remnant":
 			var e: Dictionary = step.event
@@ -1670,6 +1679,12 @@ static func republic_choose(s: RunState, option_id: String) -> void:
 			s.corruption += int(opt.get("corruption", 0))
 			if opt.has("ledger"):
 				ledger_add(s, str(opt.ledger))
+			var said: int = s.report.size()
+			_apply_effects(s, opt.get("effects", {}), lines)
+			if opt.has("result"):
+				lines.append(str(opt.result))
+			while s.report.size() > said:
+				lines.append(s.report.pop_back())
 			s.events_done.append(str(e.id))
 			s.weeks_played += 1
 		"article":
@@ -1685,6 +1700,8 @@ static func republic_choose(s: RunState, option_id: String) -> void:
 			s.articles[str(step.article.id)] = str(opt.id)
 			s.stability = clampi(s.stability + int(opt.get("stability", 0)), 0, 100)
 			s.corruption += int(opt.get("corruption", 0))
+			if opt.has("after"):
+				lines.append(str(opt.after))
 			if opt.has("ledger"):
 				ledger_add(s, str(opt.ledger))
 			if opt.has("strings"):
@@ -1693,17 +1710,71 @@ static func republic_choose(s: RunState, option_id: String) -> void:
 				if s.promises.get(f, "") == "made":
 					s.promises[f] = "kept"
 					s.stability = clampi(s.stability + 2, 0, 100)
+					lines.append(str(Data.recruit(f).get("kept_line", "")))
 			for f in opt.get("breaks", []):
 				if s.promises.get(f, "") == "made":
 					s.promises[f] = "broken"
 					s.stability = clampi(s.stability - 5, 0, 100)
 					ledger_add(s, "broken_word", str(Data.recruit(f).get("faction", f)))
+					lines.append(str(Data.recruit(f).get("broken_line", "")))
 			s.article_i += 1
 			s.week += 1
 			s.weeks_played += 1
+	var now := stability_band(s.stability)
+	if now != was:
+		lines.append("The coalition is %s now." % now)
+	s.flags["republic_lines"] = lines.filter(func(l): return str(l) != "")
 	if republic_step(s).kind == "done":
 		s.ending = decide_ending(s)
 		s.phase = "over"
+
+
+## The coalition's footing in a word (the Republic screen shows the word, never the number).
+static func stability_band(v: int) -> String:
+	if v >= 70:
+		return "solid"
+	if v >= 50:
+		return "holding"
+	if v >= 35:
+		return "strained"
+	return "coming apart"
+
+
+## Scenes the rules want played (Act 3): the screen plays them after the week's stills, once each.
+static func _scene(s: RunState, node: String) -> void:
+	if s.flags.get("scene_" + node, false):
+		return
+	s.flags["scene_" + node] = true
+	var q: Array = s.flags.get("scenes", [])
+	q.append(node)
+	s.flags["scenes"] = q
+
+
+## Takes the queued scenes (the screen calls this once it is ready to play them).
+static func take_scenes(s: RunState) -> Array:
+	var q: Array = s.flags.get("scenes", [])
+	s.flags.erase("scenes")
+	return q
+
+
+## The helmet rule, turned on you: in an ending where you became them (endings.json "visors"), or once you
+## put your own guards in visors (the mark from The Doors), your people are shown faceless too.
+static func visors(s: RunState) -> bool:
+	return has_mark(s, "visors") or bool(Data.row("endings", "endings", s.ending).get("visors", false))
+
+
+## Who is still standing at the end: You (unless you fell or were taken), then every living named person.
+static func standing(s: RunState) -> Array:
+	var out := []
+	for o in s.operatives:
+		if o.dead:
+			continue
+		if o.is_you and s.ending in ["captured", "fallen"]:
+			continue
+		var named: bool = o.is_you or o.is_teodor or str(o.get("id", "")) != ""
+		if named:
+			out.append({"name": str(o.name), "id": "you" if o.is_you else ("teodor" if o.is_teodor else str(o.get("id", "")))})
+	return out
 
 
 ## The ending the Ledger and Corruption earned (data/endings.json holds the words and the art).

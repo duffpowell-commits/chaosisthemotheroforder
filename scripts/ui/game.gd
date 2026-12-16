@@ -637,6 +637,10 @@ func _after_resolve(entries: Array, before: Dictionary) -> void:
 		beats = Story.post_beats(before, s.teodor, entries).map(func(n): return {"node": n})
 	else:
 		beats = Story.city_post_beats(before.get("_recruits", {}), s, entries).map(func(n): return {"node": n})
+	for node in Campaign.take_scenes(s):   # Act 3: Kell opening, the Square falling
+		if Story.has_node(str(node)):
+			beats.append({"node": str(node)})
+	_save()
 	# Story stills first (the picture of what just happened), then the scenes, then the report.
 	Screens.play_stills(self, func(): _play_scenes(beats, [], show_report))
 

@@ -12,6 +12,32 @@ other builder's branch or PR until both are labeled for review.
 - Web build: `godot --headless --path . --export-release "Web" build/web/index.html` (needs the 4.8 `web_nothreads` templates).
 - The APK comes from CI on the PR (no Android SDK in a cloud session; never make a signing key).
 
+## M5. Act 3, The Republic, and the endings (Dec 16, 2026)
+- **Scenes** (`dialogue/act3.dlg`, drafts): `the_last_two` (after the Act 3 card), `kell_open` and `square_falls`
+  (queued by the rules when Kell and the Square change hands, `Campaign._scene` / `take_scenes`; game.gd plays them
+  after the week's stills), `republic_table` (the first session, before Article 1). Lines change with who is still
+  with you, your loss, the Minister's deal, the balcony, visors.
+- **Every answer in the Republic says what came of it**: each article option has an `after` line; an article that
+  keeps or breaks a promise is answered by that recruit (`kept_line` / `broken_line`); when the coalition's footing
+  shifts it is named in a word (`Campaign.stability_band`), never a number. Shown in a "What came of it" sheet.
+- **Visitors between articles** can have `needs` and `effects` now. New: each foreign power comes to collect if you
+  hold its paper (The Attaché's Pen, The Colonel Stays for Dinner, Three Chairs: honour it, open it up, or tear it
+  up), and **The Doors**: your head of security asks to put the ministry's guards in visors.
+- **The helmet rule turned on you** (`Campaign.visors`): on an ending marked `visors` (The New Continuity,
+  Occupiers' Peace), or once you chose visors at The Doors, the ending draws your people as faceless tiles with no
+  names ("N of them. You can't tell which is which."); otherwise their faces and names (`Screens.standing_row`).
+- **The ending reads the run back** under its own words: THE LEDGER READS, THE PEOPLE (one line per key recruit by
+  fate), WHAT YOU SIGNED (one per foreign power), THE CITY REMEMBERS (marks).
+- Corruption stays hidden: fed by each Ledger method once and by every power kept in the articles; a test checks
+  every hoard option raises it, every give option lowers it, and the word never reaches a report.
+- Checks: 114 tests (6 new: what came of it; foreign powers collecting; Corruption's sources; visors; Act 3 scenes
+  and when they play; every ending has art, words and a read-back). `tools/campaign_ui_check.gd` walks the Act 3
+  card -> the_last_two -> Kell -> the Square -> the first session -> an article and its result -> every one of the
+  11 ending screens (faces or visors checked on each) -> an ending reading people, paper and marks back. Pictures:
+  docs/renders/noot/m5/. 20-seed playthrough PASS.
+- Not done here: balance (the 60 to 70 table at three levels, early captures, runs that stall at ten districts),
+  New Game Plus beyond its first cut, lite mode numbers, touch targets: all M6.
+
 ## M4. Act 2, The Coalition: districts 5 to 10 (Dec 16, 2026)
 - **The coalition watches what you do.** Every key recruit has Ledger methods they won't stand for (cast.json
   `breaks_with`). Use one and each ally who objects gains strain (`Campaign.strain_of`, 0 solid .. `STRAIN_WALKS` 4

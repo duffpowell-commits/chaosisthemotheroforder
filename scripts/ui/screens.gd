@@ -24,6 +24,11 @@ static func route(g) -> void:
 		g.show_ending()
 		return
 	if s.phase == "republic":
+		if not s.flags.get("republic_table", false) and Story.has_node("republic_table"):
+			s.flags["republic_table"] = true   # the first session: who is at the table, and what's on it
+			g._save()
+			g._play_scenes([{"node": "republic_table"}], [], func(): republic(g))
+			return
 		republic(g)
 		return
 	for act in [2, 3]:
@@ -356,13 +361,7 @@ static func _art_page(g, art: String, wash: float) -> Control:
 # ---------- Act 3: the Republic ----------
 
 static func stability_word(v: int) -> String:
-	if v >= 70:
-		return "solid"
-	if v >= 50:
-		return "holding"
-	if v >= 35:
-		return "strained"
-	return "coming apart"
+	return Campaign.stability_band(v)
 
 
 static func republic(g) -> void:
@@ -430,12 +429,26 @@ static func republic(g) -> void:
 
 
 static func _republic_chosen(g, option_id: String) -> void:
-	Campaign.republic_choose(g.s, option_id)
+	var s = g.s
+	Campaign.republic_choose(s, option_id)
 	g._save()
-	if g.s.is_over():
-		g.show_ending()
-	else:
-		republic(g)
+	var next := func():
+		if s.is_over():
+			g.show_ending()
+		else:
+			republic(g)
+	var lines: Array = s.flags.get("republic_lines", [])
+	if lines.is_empty():
+		next.call()
+		return
+	# What came of it: the article's own consequence, then anyone whose promise it kept or broke.
+	var box: VBoxContainer = g._overlay_box("What came of it")
+	box.name = "republic_result"
+	for line in lines:
+		box.add_child(g._label(str(line), 22, g.C_INK, true))
+	var ok: Button = g._ink_button("CONTINUE  ▶", func(): g._close_overlay(); next.call(), true)
+	ok.name = "republic_continue"
+	box.add_child(ok)
 
 
 # ---------- endings and credits ----------
@@ -479,12 +492,23 @@ static func ending(g) -> void:
 			body.add_child(g._label("— " + line, 20, g.C_PAPER, true))
 	else:
 		body.add_child(g._typed("THE LEDGER IS EMPTY. NOBODY WILL BELIEVE THAT.", 20, g.C_ACCENT, true))
+	# The people, the powers and anything else the city remembers (M5): one line each, read back.
+	for part in [["THE PEOPLE:", Campaign.people_lines(s), "people"], ["WHAT YOU SIGNED:", Campaign.power_lines(s), "powers"],
+			["THE CITY REMEMBERS:", Campaign.mark_lines(s), "marks"]]:
+		if (part[1] as Array).is_empty():
+			continue
+		var head: Label = g._typed(str(part[0]), 20, g.C_ACCENT)
+		head.name = "reads_" + str(part[2])
+		body.add_child(head)
+		for line in part[1]:
+			body.add_child(g._label("— " + str(line), 20, g.C_PAPER, true))
 	var econ := Campaign.economy(s)
 	var facts := "%d weeks  ·  %d of 12 districts free, %d held by force  ·  %d operations, %d won  ·  Legitimacy %d" % [
 		s.weeks_played, Campaign.count_status(s, "free"), Campaign.count_status(s, "occupied"), s.missions_played, s.missions_won, s.legitimacy]
 	if econ != "":
 		facts += "  ·  The economy that came out of it: %s" % {"cooperative": "cooperative", "social": "social-democratic", "command": "run from one ministry", "market": "open to the highest bidder"}.get(econ, econ)
 	body.add_child(g._label(facts, 20, g.C_MUTED, true))
+	holder.add_child(standing_row(g))
 	var go: Button = g._ink_button("CREDITS  ▶", func(): credits(g), true)
 	go.name = "to_credits"
 	go.custom_minimum_size.x = 280
@@ -496,6 +520,71 @@ static func ending(g) -> void:
 		remember_run(s)
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(g.SAVE_PATH))
 		FightSave.clear()
+
+
+## Who is still standing, along the foot of the picture. The helmet rule (the movement shows faces, the regime
+## never does) is turned on you here: in an ending where you became them, or once you put your own guards in
+## visors, your people are drawn faceless and unnamed.
+static func standing_row(g) -> Control:
+	var s = g.s
+	var visors: bool = Campaign.visors(s)
+	var people: Array = Campaign.standing(s).slice(0, 8)
+	var wrap := VBoxContainer.new()
+	wrap.name = "standing"
+	wrap.anchor_left = 0.58
+	wrap.anchor_right = 1.0
+	wrap.anchor_top = 1.0
+	wrap.anchor_bottom = 1.0
+	wrap.offset_top = -176
+	wrap.offset_bottom = -14
+	wrap.offset_right = -18
+	wrap.add_theme_constant_override("separation", 6)
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if people.is_empty():
+		return wrap
+	var cap: Label = g._typed("AT THE DOORS, IN VISORS" if visors else "STILL STANDING", 18, g.C_FG)
+	cap.name = "standing_caption"
+	wrap.add_child(cap)
+	var row: HBoxContainer = g._hbox(8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.add_child(row)
+	for i in range(people.size()):
+		var p: Dictionary = people[i]
+		var frame := PanelContainer.new()
+		frame.custom_minimum_size = Vector2(58, 58)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("0b0c0f")
+		sb.border_color = Poster.CREAM if not visors else Color("3a3d44")
+		sb.set_border_width_all(2)
+		frame.add_theme_stylebox_override("panel", sb)
+		row.add_child(frame)
+		if visors:
+			frame.name = "visor_%d" % i
+			# A helmet, front on: a dark dome with one cold strip of light across where the eyes would be.
+			var glint := ColorRect.new()
+			glint.color = Color(0.62, 0.7, 0.78, 0.85)
+			glint.custom_minimum_size = Vector2(38, 7)
+			glint.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			glint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			glint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			frame.add_child(glint)
+		else:
+			frame.name = "face_%d" % i
+			var face: String = g.face_of(str(p.name))
+			var pic := TextureRect.new()
+			pic.texture = load(face if face != "" else g.ACTION_ICON % "res_people")
+			pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			if face != "":
+				pic.modulate = g._tint_for(str(p.name))
+			frame.add_child(pic)
+	# Faces have names. Visors don't: that is the point of a visor.
+	var names: Label = g._label("%d of them. You can't tell which is which." % people.size() if visors \
+		else ", ".join(people.map(func(p): return str(p.name))), 20, g.C_PAPER, true)
+	names.name = "standing_names"
+	wrap.add_child(names)
+	return wrap
 
 
 static func credits(g) -> void:

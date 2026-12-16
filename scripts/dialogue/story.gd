@@ -9,7 +9,7 @@ const Dialogue = preload("res://scripts/dialogue/dialogue.gd")
 const SCRIPT_PATH := "res://dialogue/teodor.dlg"
 ## Every script file; nodes from all of them share one namespace (lint catches duplicates across files).
 const SCRIPT_PATHS := ["res://dialogue/teodor.dlg", "res://dialogue/chapter1.dlg", "res://dialogue/act1.dlg",
-	"res://dialogue/act2.dlg"]
+	"res://dialogue/act2.dlg", "res://dialogue/act3.dlg"]
 
 ## Every scene the game can start directly.
 const ALL_NODES := ["meet", "talk", "confess", "strike", "confess_stayed", "confess_left", "found_out", "betrayal",
@@ -55,7 +55,8 @@ static func context(s) -> Dictionary:
 static func context_keys() -> Array:
 	return ["aid_runs", "knows_skim", "lied", "confessed", "path", "loyalty", "legitimacy", "heat", "week", "kills",
 		"trust_ok", "knows", "loss", "act", "strain", "free", "occupied",
-		"ally_teodor", "ally_brisa", "ally_juno", "ally_reyk", "ally_corvina", "ally_pryce_hall"]
+		"ally_teodor", "ally_brisa", "ally_juno", "ally_reyk", "ally_corvina", "ally_pryce_hall",
+		"lost_n", "balcony", "immunity", "visors"]
 
 
 # ---------- every other key recruit (NOOT M3): the same three paths, their own scenes ----------
@@ -79,8 +80,15 @@ static func context_for(s, who: String) -> Dictionary:
 	ctx["strain"] = Campaign.strain_of(s, who) if who != "" else 0
 	ctx["free"] = Campaign.count_status(s, "free")
 	ctx["occupied"] = Campaign.count_status(s, "occupied")
+	var lost := 0
 	for id in ["teodor", "brisa", "juno", "reyk", "corvina", "pryce_hall"]:
 		ctx["ally_" + id] = Campaign.is_ally(s, id)
+		if Campaign.fate(s, id) in ["walked", "sold", "betrayed", "found_out", "fell"]:
+			lost += 1
+	ctx["lost_n"] = lost
+	ctx["balcony"] = Campaign.has_mark(s, "balcony")
+	ctx["immunity"] = Campaign.has_mark(s, "immunity")
+	ctx["visors"] = Campaign.has_mark(s, "visors")
 	if who != "" and who != "teodor" and not r.is_empty():
 		ctx["lied"] = bool(r.get("lied", false))
 		ctx["confessed"] = bool(r.get("confessed", false))

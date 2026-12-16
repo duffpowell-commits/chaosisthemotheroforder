@@ -455,7 +455,7 @@ func test_republic_drafts_seven_articles_with_remnants_between() -> void:
 		else:
 			seen_remnants += 1
 			Campaign.republic_choose(s, "refuse")
-	check(seen_articles == 7 and seen_remnants == 3, "7 articles, 3 visits from the old order (%d, %d)" % [seen_articles, seen_remnants])
+	check(seen_articles == 7 and seen_remnants == 4, "7 articles, 4 visits between them when nobody abroad holds your paper (%d, %d)" % [seen_articles, seen_remnants])
 	check(s.is_over() and s.phase == "over" and s.articles.size() == 7, "then the run ends")
 	check(Campaign.economy(s) == "cooperative", "the economy came out of the articles")
 
@@ -501,7 +501,7 @@ func test_every_ending_is_reachable() -> void:
 	got[e.ending] = true
 	check(e.ending == "new_continuity", "every power kept: %s (corruption %d)" % [e.ending, e.corruption])
 	var f := republic()
-	for id in ["blackmail", "lie", "fabricate", "secrecy", "knife", "strings"]:
+	for id in ["blackmail", "lie", "fabricate", "secrecy", "knife", "strings", "first_shot"]:
 		Campaign.ledger_add(f, id)
 	draft(f, "middle")
 	got[f.ending] = true
@@ -1457,3 +1457,198 @@ func test_act2_plays_by_bot() -> void:
 	for k in ["seat", "coalition", "regime", "cast"]:
 		check(int(kinds.get(k, 0)) > 0, "Act 2 cards of kind '%s' turned up in play: %s" % [k, kinds])
 	check(marks >= 4, "runs that reach the coalition leave something for the ending to read: %d" % marks)
+
+
+# ---------- M5. Act 3, The Republic, and the endings ----------
+
+func remnant_row(id: String) -> Dictionary:
+	for r in Data.table("constitution").get("remnants", []):
+		if r.id == id:
+			return r
+	return {}
+
+
+## Drafts articles (the middle road) until the next thing on the table is the visitor with this id.
+func until_visitor(s: RunState, id: String) -> bool:
+	var guard := 0
+	while s.phase == "republic" and guard < 30:
+		guard += 1
+		var step: Dictionary = Campaign.republic_step(s)
+		if step.kind == "remnant" and step.event.id == id:
+			return true
+		Campaign.republic_choose(s, Bot.article_choice(s, "middle"))
+	return false
+
+
+func test_republic_every_answer_says_what_came_of_it() -> void:
+	for art in Data.table("constitution").get("articles", []):
+		for o in art.options:
+			check(str(o.get("after", "")).length() > 30, "article %s / %s says what came of it" % [art.id, o.id])
+	for r in Data.table("constitution").get("remnants", []):
+		for o in r.options:
+			check(str(o.get("result", "")).length() > 20, "visitor %s / %s says what came of it" % [r.id, o.id])
+	for id in KEY_SIX:
+		check(str(Data.recruit(id).get("kept_line", "")).length() > 20 and str(Data.recruit(id).get("broken_line", "")).length() > 20, "%s answers a promise kept and a promise broken" % id)
+	# The screen is handed the lines: the article's own, then whoever it kept faith with or didn't.
+	var s := republic()
+	s.promises = {"teodor": "made"}
+	Campaign.republic_choose(s, "councils")
+	var lines: Array = s.flags.get("republic_lines", [])
+	check(lines.size() >= 2 and str(lines[0]).contains("tea rota") and str(Data.recruit("teodor").kept_line) in lines, "councils: its consequence and Teodor's answer: %s" % [lines])
+	var b := republic()
+	Campaign._joins(b, "teodor", "trust", "high")
+	b.promises = {"teodor": "made"}
+	Campaign.republic_choose(b, "ministry")
+	check(str(Data.recruit("teodor").broken_line) in (b.flags.get("republic_lines", []) as Array) and Campaign.fate(b, "teodor") == "broken", "a ministry over the port: his other answer")
+	# When the coalition's footing changes, it says so in a word, never a number.
+	var c := republic()
+	c.stability = 51
+	Campaign.republic_choose(c, "councils")
+	check((c.flags.get("republic_lines", []) as Array).any(func(l): return str(l).contains("strained")), "the footing is named when it shifts: %s" % [c.flags.get("republic_lines", [])])
+	check(not (c.flags.get("republic_lines", []) as Array).any(func(l): return str(l).contains("%d" % c.stability)), "and the number stays hidden")
+
+
+func test_republic_foreign_powers_come_to_collect() -> void:
+	for pair in [["meridian", "lease_due"], ["sorel", "colonel_stays"], ["diaspora", "three_chairs"]]:
+		var power: String = pair[0]
+		var clean := republic()
+		check(not until_visitor(clean, pair[1]), "%s: nobody calls if you never signed" % pair[1])
+		# Sign: the paper gets heavier.
+		var a := republic()
+		a.powers[power].strings = 1
+		a.powers[power].deals = ["x"]
+		check(until_visitor(a, pair[1]), "%s: they come once you hold their paper" % pair[1])
+		var tags := (remnant_row(pair[1]).options as Array).map(func(o): return str(o.tag))
+		check(tags == ["dirty", "clean", "renege"], "%s can be honoured, opened up or torn up: %s" % [pair[1], tags])
+		var corruption := a.corruption
+		Campaign.republic_choose(a, str(remnant_row(pair[1]).options[0].id))
+		check(a.corruption > corruption and int(a.powers[power].strings) >= 1, "%s honoured: more of you is theirs" % pair[1])
+		# Tear it up: free of it, and it goes in the Ledger.
+		var b := republic()
+		b.powers[power].strings = 2
+		b.powers[power].deals = ["x"]
+		until_visitor(b, pair[1])
+		Campaign.republic_choose(b, str(remnant_row(pair[1]).options[2].id))
+		check(int(b.powers[power].strings) == 0 and bool(b.powers[power].reneged) and Campaign.has_ledger(b, "knife"), "%s torn up" % pair[1])
+		check(str(Data.row("powers", "powers", power).epilogue.reneged) in Campaign.ending_reads(b), "%s: and the ending reads that back" % pair[1])
+
+
+func test_corruption_is_fed_by_the_ledger_and_by_every_power_kept() -> void:
+	# The Ledger: each method, once.
+	for m in Data.rows("ledger", "methods"):
+		var s := city()
+		var before := s.corruption
+		Campaign.ledger_add(s, str(m.id))
+		check(s.corruption == before + int(m.corruption) and int(m.corruption) > 0, "%s feeds Corruption" % m.id)
+		Campaign.ledger_add(s, str(m.id))
+		check(s.corruption == before + int(m.corruption), "%s only once" % m.id)
+	# The articles: keeping a power always costs, handing one back always pays.
+	for art in Data.table("constitution").get("articles", []):
+		for o in art.options:
+			if o.get("hoard", false):
+				check(int(o.corruption) > 0 and int(o.stability) > 0, "%s / %s: keeping it steadies you and corrupts you" % [art.id, o.id])
+			if o.get("give", false):
+				check(int(o.corruption) < 0 and int(o.stability) < 0, "%s / %s: handing it back cleans you and costs you" % [art.id, o.id])
+	# It is never on a screen before the ending: nothing in the run's report names the number.
+	var r := republic()
+	Campaign.ledger_add(r, "blackmail")
+	draft(r, "hard")
+	check(r.corruption >= 14 and r.ending == "new_continuity", "every power kept: the New Continuity (%d)" % r.corruption)
+	check(not r.report.any(func(l): return str(l).to_lower().contains("corruption")), "the word never appears in a report")
+
+
+func test_helmet_rule_your_own_people_in_visors() -> void:
+	# The movement shows faces.
+	var good := republic()
+	draft(good, "clean")
+	check(not Campaign.visors(good), "a clean ending (%s): faces" % good.ending)
+	var who: Array = Campaign.standing(good)
+	check(who.size() >= 3 and who[0].id == "you", "You and yours are still standing: %s" % [who.map(func(p): return p.name)])
+	# The endings where you became them say so in the data, and the screen is told.
+	for e in Data.rows("endings", "endings"):
+		var s := republic()
+		s.ending = str(e.id)
+		s.phase = "over"
+		check(Campaign.visors(s) == bool(e.get("visors", false)), "ending %s: visors %s" % [e.id, bool(e.get("visors", false))])
+	var dark := republic()
+	draft(dark, "hard")
+	check(dark.ending == "new_continuity" and Campaign.visors(dark), "the New Continuity: your people at the doors, in visors")
+	# Or you chose it yourself, at The Doors, for good reasons.
+	var chose := republic()
+	check(until_visitor(chose, "the_doors"), "your head of security asks about helmets")
+	Campaign.republic_choose(chose, "visors")
+	check(Campaign.has_mark(chose, "visors") and Campaign.visors(chose), "visors down: the rule is turned on you whatever the ending")
+	draft(chose, "clean")
+	check(Campaign.visors(chose) and str(Data.row("ledger", "marks", "visors").reads) in Campaign.ending_reads(chose), "and it is read back (%s)" % chose.ending)
+	var faces := republic()
+	until_visitor(faces, "the_doors")
+	Campaign.republic_choose(faces, "faces")
+	check(not Campaign.has_mark(faces, "visors"), "faces: nothing marked")
+	# Who stands: the dead don't, nameless volunteers aren't listed, and You aren't there if you were taken.
+	var s := coalition()
+	s.operatives[Campaign.operative_index(s, "reyk")].dead = true
+	Campaign._add_cast_operative(s)
+	var names: Array = Campaign.standing(s).map(func(p): return p.id)
+	check(not "reyk" in names and "you" in names and "corvina" in names and not "" in names, "standing: %s" % [names])
+	s.ending = "captured"
+	check(not "you" in Campaign.standing(s).map(func(p): return p.id), "captured: you are not at the doors")
+	# The regime never shows a face in a fight; a guard who comes over does (the M2 test covers the model swap).
+	for m in Data.rows("missions", "missions"):
+		check(not str(m.get("brief", "")).to_lower().contains("unmasked guard"), "mission %s keeps the rule" % m.id)
+
+
+func test_act3_scenes_and_when_they_play() -> void:
+	for node in ["the_last_two", "kell_open", "square_falls", "republic_table"]:
+		check(Story.has_node(node), "Act 3 has the scene '%s'" % node)
+	check(Dialogue.lint(Story.load_nodes(), Story.context_keys()).is_empty(), "every script lints clean: %s" % [Dialogue.lint(Story.load_nodes(), Story.context_keys())])
+	# Kell opening is queued once, when Kell changes hands.
+	var s := coalition()
+	s.act = 3
+	check(Campaign.take_scenes(s).is_empty(), "nothing queued on an ordinary week")
+	Campaign._take(s, "kell", "free")
+	check(Campaign.take_scenes(s) == ["kell_open"] and Campaign.take_scenes(s).is_empty(), "Kell opens: its scene, once")
+	Campaign._take(s, "kell", "free")
+	check(Campaign.take_scenes(s).is_empty(), "never twice")
+	# The Square falling is queued as the Republic begins.
+	Campaign._take(s, "continuity_square", "free")
+	check(s.phase == "republic" and Campaign.take_scenes(s) == ["square_falls"], "the Square falls: its scene, and the Republic")
+	# What you did changes what they show.
+	var plain := coalition()
+	var marked := coalition()
+	Campaign.mark(marked, "balcony")
+	check(play_scene("square_falls", Story.context_for(plain, ""))[2] != play_scene("square_falls", Story.context_for(marked, ""))[2], "the balcony is empty unless you chose to stand on it")
+	Campaign.mark(marked, "immunity")
+	check(play_scene("square_falls", Story.context_for(marked, ""))[2].contains("airport road"), "the deal you took is on the airport road")
+	var lost := coalition()
+	Campaign.betray(lost, "reyk")
+	check(play_scene("republic_table", Story.context_for(lost, ""))[0] > play_scene("republic_table", Story.context_for(plain, ""))[0], "an empty chair at the first session")
+	var alone := city()
+	check(play_scene("the_last_two", Story.context_for(plain, ""))[0] > play_scene("the_last_two", Story.context_for(alone, ""))[0], "allies speak before the last two districts")
+	var taken := coalition()
+	taken.hero["loss"] = "taken"
+	check(play_scene("kell_open", Story.context_for(taken, ""))[0] > play_scene("kell_open", Story.context_for(city(), ""))[0], "Kell opening is different if someone of yours was taken, and if Teodor is there")
+
+
+func test_every_ending_has_its_art_words_and_read_back() -> void:
+	var ids := Data.rows("endings", "endings").map(func(e): return str(e.id))
+	check(ids.size() >= 8, "at least eight endings (scope floor): %d" % ids.size())
+	for e in Data.rows("endings", "endings"):
+		check(ResourceLoader.exists(str(e.art)), "ending %s has its art in the build (%s)" % [e.id, e.art])
+		check(str(e.text).length() > 200 and str(e.title).length() > 3, "ending %s has its words" % e.id)
+	# Whatever the ending, it reads back what the run did: Ledger, people, powers, marks.
+	var s := coalition()
+	Campaign.ledger_add(s, "blackmail")
+	Campaign.betray(s, "reyk")
+	var lines := []
+	Campaign._take_deal(s, "sorel", "sorel_advisers", lines)
+	Campaign.mark(s, "rifles")
+	for id in ids:
+		s.ending = id
+		var reads: Array[String] = Campaign.ending_reads(s)
+		check(reads.size() >= 4 + 5 and str(Data.row("ledger", "methods", "blackmail").becomes) in reads and str(Data.recruit("reyk").epilogue.sold) in reads
+			and str(Data.row("powers", "powers", "sorel").epilogue.held) in reads and str(Data.row("ledger", "marks", "rifles").reads) in reads,
+			"ending %s reads the run back (%d lines)" % [id, reads.size()])
+	# A run with nothing to read still has an ending.
+	var clean := republic()
+	draft(clean, "clean")
+	check(Campaign.ledger_lines(clean).is_empty() and Campaign.power_lines(clean).is_empty(), "clean hands: an empty Ledger and no foreign paper (%s)" % clean.ending)

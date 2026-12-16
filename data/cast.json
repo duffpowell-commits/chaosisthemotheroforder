@@ -82,7 +82,9 @@
     "betrayed": "Teodor gave them your door. He got his brother's case reviewed for it. The review is ongoing.",
     "found_out": "Teodor knows there was never a plan for his brother. He made one himself. You aren't in it.",
     "fell": "The night shift reads Teodor's name at the start of every meeting, then starts the meeting. It's what he'd have wanted, and they hate that."
-   }
+   },
+   "kept_line": "Teodor read the clause twice, folded it and put it in his overalls. 'In writing,' he said. It's the longest speech he's made all year.",
+   "broken_line": "Teodor heard it on the radio, on shift. He finished the shift. He isn't a man who walks off a ship half unloaded."
   },
   {
    "id": "brisa",
@@ -122,7 +124,9 @@
     "betrayed": "Brisa did the sum and you were the name. She still has her permits. She doesn't sleep, but she never did.",
     "found_out": "Four hundred stallholders toasted a debt you never bought. Brisa told them herself, standing on a crate. They remember who lied and who stood on the crate.",
     "fell": "There's a stall by the east gate that nobody rents. Brisa's clipboard hangs on it. People pay their dues to the clipboard."
-   }
+   },
+   "kept_line": "Brisa struck the permit debt out of the book herself, one line at a time, with a ruler.",
+   "broken_line": "Brisa looked at the article for a long time. 'I'll tell them,' she said. 'I'm getting good at it.'"
   },
   {
    "id": "juno",
@@ -164,7 +168,9 @@
     "betrayed": "Juno told forty thousand people where you were. She thought she was stopping something. She may have been right.",
     "found_out": "Juno found out what was planned for Northgate the same way everyone did. She posted your promise next to the photographs and said nothing else.",
     "fell": "Lantern Row has a mural of Juno now. The students repaint it every term. She'd have hated the likeness and loved the argument about it."
-   }
+   },
+   "kept_line": "Juno posted the date. Just the date. It had forty thousand likes before she'd put the phone down.",
+   "broken_line": "Juno posted the clause with the date you'd promised her underneath. No caption. It didn't need one."
   },
   {
    "id": "reyk",
@@ -205,7 +211,9 @@
     "betrayed": "Reyk went back with your safehouse in his pocket. They reinstated him at his old rank. He's still writing down what he sees.",
     "found_out": "There was never a signed amnesty. Reyk found that out from a lawyer, wrote the date in his notebook and closed it.",
     "fell": "Reyk's notebook was found in his jacket. The last page has that day's date, a place, and nothing else. He always wrote things down afterwards."
-   }
+   },
+   "kept_line": "Reyk wrote the article number in his notebook and underlined it. He has never underlined anything before.",
+   "broken_line": "Reyk closed the notebook. 'I told them it would be different,' he said. 'I'll go and tell them it isn't.'"
   },
   {
    "id": "corvina",
@@ -246,7 +254,9 @@
     "betrayed": "Mother Corvina gave the police a flat, a floor and an hour, and told them to bring a doctor. She has it down as her forty-fourth.",
     "found_out": "The ward sisters on the fourth floor are sleeping in their shoes again. Mother Corvina told them why. She said your name once, like a diagnosis.",
     "fell": "They rang the bells of St. Brannock's for Mother Corvina for a full hour. Nobody alive knew how to stop them; she'd always done it herself."
-   }
+   },
+   "kept_line": "Mother Corvina had the clause read from the pulpit, between the banns and the notice about the roof.",
+   "broken_line": "Mother Corvina said nothing. She rang the bell once, at the wrong hour. The hill knew what it meant."
   },
   {
    "id": "pryce_hall",
@@ -287,7 +297,9 @@
     "betrayed": "Pryce-Hall drafted the warrant for your arrest himself. It was correctly dated, correctly stamped and cited the right statute. He was always thorough.",
     "found_out": "There was never a list. Pryce-Hall kept the staffing plan for his ministry anyway. It's in a drawer. He takes it out on the anniversary.",
     "fell": "Pryce-Hall's desk was cleared by a clerk he'd trained. She found his resignation letter, undated, in the top drawer. He'd been carrying it for nine years."
-   }
+   },
+   "kept_line": "Pryce-Hall initialled every page of the article, including the blank one at the back.",
+   "broken_line": "Pryce-Hall asked for it in writing. Then he asked for a second copy, for his files. He has files on you now."
   },
   {
    "id": "ilse",
