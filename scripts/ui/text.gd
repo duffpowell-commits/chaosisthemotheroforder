@@ -47,13 +47,13 @@ const SPEAKERS := {"YOU": "You", "TEODOR": "Teodor", "MARA": "Mara", "KESH": "Ke
 const ZONE_NAMES := {"dorms": "The Dormitories", "depot": "The Freight Depot"}
 
 const HEAT_LEVELS := [
-	[9, "FOUND"], [7, "Targeted raids"], [5, "Checkpoint raids"], [3, "Patrols"], [0, "Quiet"],
+	[9, "FOUND"], [7, "Targeted raids"], [5, "Stop-and-search"], [3, "Patrols"], [0, "Quiet"],
 ]
 
 const ENDINGS := {
 	"district_turns": {
 		"title": "The District Turns",
-		"text": "They came out of the dormitories with the footage still playing on the station screens. Nobody fired. By morning the checkpoint was a market again. The Continuity Government called it a misunderstanding. Nobody in the Rail Yards believed them anymore.",
+		"text": "They came out of the dormitories with the footage still playing on the station screens. Nobody fired. By morning the patrol cars were gone and the stalls were back. The Continuity Government called it a misunderstanding. Nobody in the Rail Yards believed them anymore.",
 		"grade": 1.0,
 	},
 	"yards_silent": {
@@ -68,12 +68,12 @@ const ENDINGS := {
 	},
 	"captured": {
 		"title": "Captured",
-		"text": "They came at four in the morning. The interrogation room has no windows. Somewhere above you the cell is still working: the posters, the aid runs, the names. Whatever you built is walking on without you now.",
+		"text": "They came at four in the morning. The interview room has no windows. Somewhere above you the cell is still working: the posters, the aid runs, the names. Whatever you built is walking on without you now.",
 		"grade": 0.15,
 	},
 	"window_closes": {
 		"title": "The Window Closes",
-		"text": "Week six ended and the soldiers came in trucks. The curfew moved to seven. The posters came down. Nobody was shot, and nothing changed, and everyone remembers that you tried.",
+		"text": "Week six ended and the riot vans came in a column. The permit office closed for review. New cameras went up on every corner. The posters came down. Nobody was shot, and nothing changed, and everyone remembers that you tried.",
 		"grade": 0.0,
 	},
 }
@@ -92,7 +92,7 @@ static func regime_bulletin(s) -> Array[String]:
 	if avg >= 50:
 		lines.append("A small number of agitators disrupted the Rail Yards. Most residents reject them.")
 	else:
-		lines.append("Calm continues in District 7. The Emergency Order remains in force for your protection.")
+		lines.append("Calm continues in District 7. The Public Order Notice remains in force for your protection.")
 	lines.append("The Harbor Exchange closed at a record high.")
 	return lines
 

@@ -30,9 +30,22 @@ func expect(cond: bool, msg: String) -> void:
 
 
 func _run() -> void:
+	# An old build's save (no version field) is set aside, never loaded, never a crash (NOOT scope, Dec 15).
+	var old := FileAccess.open("user://run.save", FileAccess.WRITE)
+	old.store_string(JSON.stringify({"run_seed": 5, "week": 2, "cash": 4, "zones": {}, "teodor": {}}))
+	old.close()
 	change_scene_to_file("res://scenes/game.tscn")
 	await _frames(5)
 	var g = current_scene
+	expect(not g._has_save() and not FileAccess.file_exists("user://run.save")
+		and FileAccess.file_exists("user://run.save.old") and g.on_title, "an old save is set aside, the title still opens")
+	g._continue_run()   # a stray Continue on nothing lands on the title
+	await _frames(2)
+	expect(g.on_title, "Continue with no usable save stays on the title")
+	var junk := FileAccess.open("user://run.save", FileAccess.WRITE)
+	junk.store_string("not json {")
+	junk.close()
+	expect(not g._has_save(), "a broken save file is set aside too")
 	g._new_run()
 	await _frames(2)
 	var op: int = g.s.ready_operatives()[0]

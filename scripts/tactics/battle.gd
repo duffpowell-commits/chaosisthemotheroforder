@@ -164,6 +164,13 @@ var fled := 0               # guards who broke and ran
 var fox := Vector2i(-1, -1)  # left tile of the container block the fox is sprayed on (-1 = none this fight)
 var fox_found := false
 var fresh: Array = []       # 8.5 pass: guards on patrol when this regime turn began; they don't shoot it
+# Data-driven missions (NOOT M1, Dec 15): everything a mission definition (data/missions.json) can change.
+var mission_id := ""        # "" = the legacy hard-wired Signal Box
+var junction := JUNCTION_POS  # the floodlight junction box on this map ((-1, -1) = none)
+var upload_turns := UPLOAD_TURNS  # separate turns of work the objective needs
+var reinforcements := REINFORCEMENTS
+var reinforce_delay := REINFORCE_DELAY
+var obj := {}               # words for the objective: {noun, start, done} (empty = the signal box's own lines)
 
 
 # ---------- setup ----------
@@ -238,6 +245,11 @@ const SQUAD_XS := [3, 7, 11, 1, 5, 9]
 
 
 static func create_mission(params: Dictionary) -> RefCounted:
+	var mid := str(params.get("mission", ""))
+	if mid != "":
+		var def: Dictionary = load("res://scripts/sim/data.gd").mission(mid)
+		if not def.is_empty():
+			return create_from_def(def, params)
 	var b = create_skirmish(int(params.get("seed", 1)))
 	b.units.clear()
 	b.mission = true
@@ -266,6 +278,70 @@ static func create_mission(params: Dictionary) -> RefCounted:
 		b.place_fox(fr.randi_range(0, FOX_WALLS.size() - 1))
 	b._mark_calm()
 	return b
+
+
+## A mission built from its definition (data/missions.json; format in docs/DATA_FORMATS.md).
+## Map legend: '.' floor, 'h' half cover, 'F' full cover, 'G' high ground, 'B' the objective
+## (blocks like a container, worked from next to it), 'J' the floodlight junction box.
+## The squad enters on `spawns` and leaves by the south edge, as in the Signal Box.
+static func create_from_def(def: Dictionary, params: Dictionary) -> RefCounted:
+	var b = load("res://scripts/tactics/battle.gd").new()
+	b.setup_empty(int(params.get("seed", 1)))
+	b.mission = true
+	b.mission_id = str(def.get("id", ""))
+	b.sight = int(def.get("sight", MISSION_SIGHT))
+	b.legitimacy = int(params.get("legitimacy", 0))
+	b.junction = Vector2i(-1, -1)
+	var rows: Array = def.get("map", [])
+	for y in range(mini(H, rows.size())):
+		var row := str(rows[y])
+		for x in range(mini(W, row.length())):
+			var p := Vector2i(x, y)
+			match row[x]:
+				"h": b.set_tile(p, HALF)
+				"F": b.set_tile(p, FULL)
+				"G": b.set_tile(p, HIGH)
+				"B":
+					b.set_tile(p, BOX)
+					b.box = p
+				"J":
+					b.set_tile(p, JUNCTION)
+					b.junction = p
+	b.upload_turns = int(def.get("work_turns", UPLOAD_TURNS))
+	b.reinforcements = int(def.get("reinforcements", REINFORCEMENTS))
+	b.reinforce_delay = int(def.get("reinforce_delay", REINFORCE_DELAY))
+	b.obj = def.get("objective", {})
+	var squad: Array = params.get("squad", [{"name": "You", "op": 0, "is_you": true}])
+	var spawns: Array = def.get("spawns", [])
+	for i in range(mini(squad.size(), spawns.size())):
+		var m: Dictionary = squad[i]
+		var u = b.add_unit(str(m.name), US, _v(spawns[i]))
+		u.op = int(m.get("op", -1))
+		u.is_you = bool(m.get("is_you", false))
+	var routes: Array = def.get("routes", [])
+	var n := int(params.get("guards", int(def.get("guards", 4)))) + int(def.get("extra", 0))
+	var extra_pct := int(params.get("extra_pct", def.get("extra_pct", 0)))   # balance knob: a chance of one more guard
+	if extra_pct > 0 and b.rng.randi_range(1, 100) <= extra_pct:
+		n += 1
+	n = clampi(n, 1, routes.size())
+	var waver: int = b.rng.randi_range(0, n - 1)
+	for i in range(n):
+		var route: Array = (routes[i] as Array).map(func(w): return _v(w))
+		var g = b.add_unit("Guard %d" % (i + 1), REGIME, route[0])
+		g.route = route
+		g.wavering = i == waver
+	b.white_flag = WHITE_FLAG
+	if def.has("fox_walls"):
+		var fr := RandomNumberGenerator.new()
+		fr.seed = int(params.get("seed", 1)) * 7919 + 17
+		if fr.randi_range(1, 100) <= FOX_CHANCE:
+			b.place_fox(fr.randi_range(0, FOX_WALLS.size() - 1))
+	b._mark_calm()
+	return b
+
+
+static func _v(a) -> Vector2i:
+	return Vector2i(int(a[0]), int(a[1]))
 
 
 ## Puts the fox on FOX_WALLS[i] (tactical.gd forces it the first time a player ever fights).
@@ -674,7 +750,7 @@ func _trigger_overwatch(g: Unit) -> void:
 
 
 func can_upload(u: Unit) -> bool:
-	return mission and u.alive() and u.ap >= 1 and upload < UPLOAD_TURNS \
+	return mission and u.alive() and u.ap >= 1 and upload < upload_turns \
 		and last_upload_turn != turn and _cheb(u.pos, box) == 1
 
 
@@ -686,10 +762,10 @@ func do_upload(u: Unit) -> bool:
 	u.ap -= 1
 	upload += 1
 	last_upload_turn = turn
-	if upload < UPLOAD_TURNS:
-		log.append("%s %s the upload" % [u.name, _verb(u, "starts")])
+	if upload < upload_turns:
+		log.append("%s %s %s" % [u.name, _verb(u, "starts"), str(obj.get("start", "the upload"))])
 		return true
-	log.append("The footage is on every screen in the district")
+	log.append(str(obj.get("done", "The footage is on every screen in the district")))
 	alert_all("the broadcast")
 	stunned = BROADCAST_STUN
 	for g in alive_units(REGIME):
@@ -813,7 +889,7 @@ func smoke(u: Unit, at: Vector2i) -> bool:
 
 func can_lights_out(u: Unit) -> bool:
 	return mission and u.alive() and u.side == US and u.ap >= 1 and not lights_used \
-		and _cheb(u.pos, JUNCTION_POS) == 1 and tile(JUNCTION_POS) == JUNCTION
+		and in_bounds(junction) and _cheb(u.pos, junction) == 1 and tile(junction) == JUNCTION
 
 
 ## Kill the floodlight: the box's half of the yard goes dark for 3 turns.
@@ -827,7 +903,7 @@ func lights_out(u: Unit) -> bool:
 	log.append("The floodlight dies. The north yard goes black")
 	var near := lights_checker()
 	if near != null:
-		near.check = JUNCTION_POS
+		near.check = junction
 		log.append("%s goes to check the junction box" % near.name)
 	add_noise(NOISE_LIGHTS, u.pos)
 	return true
@@ -921,7 +997,7 @@ func trips_alarm(n: int) -> bool:
 func lights_checker() -> Unit:
 	var near: Unit = null
 	for g in alive_units(REGIME):
-		if g.state == PATROL and (near == null or _manhattan(g.pos, JUNCTION_POS) < _manhattan(near.pos, JUNCTION_POS)):
+		if g.state == PATROL and (near == null or _manhattan(g.pos, junction) < _manhattan(near.pos, junction)):
 			near = g
 	return near
 
@@ -939,7 +1015,7 @@ func add_noise(n: int, at: Vector2i) -> void:
 			log.append("%s hears something" % g.name)
 	if noise >= NOISE_MAX and not alarm:
 		alarm = true
-		reinforce_in = REINFORCE_DELAY
+		reinforce_in = reinforce_delay
 		log.append("The alarm sounds")
 		alert_all("the alarm")
 
@@ -947,7 +1023,7 @@ func add_noise(n: int, at: Vector2i) -> void:
 func _reinforce() -> void:
 	var n := 0
 	for x in [7, 2, 12, 5, 9, 0, 13]:
-		if n >= REINFORCEMENTS:
+		if n >= reinforcements:
 			break
 		var p := Vector2i(x, 0)
 		if not standable(p):
@@ -987,7 +1063,8 @@ func mission_result() -> Dictionary:
 			dead.append(u.name)
 		else:
 			hurt.append(u.name)
-	return {"aired": upload >= UPLOAD_TURNS, "kills": kills, "defections": defections,
+	return {"aired": upload >= upload_turns, "success": upload >= upload_turns, "mission": mission_id,
+		"kills": kills, "defections": defections,
 		"subdued": subdued, "dead": dead, "hurt": hurt, "out": out,
 		"you_dead": dead.has(_you_name()), "prisoners": prisoners, "fled": fled}
 

@@ -1,0 +1,1769 @@
+{
+ "missions": [
+  {
+   "id": "signal_box",
+   "name": "The Signal Box",
+   "district": "rail_yards",
+   "kind": "upload",
+   "theme": "yard",
+   "brief": "Get to the signal box at the north end of the depot. Work it on two separate turns and the raid footage plays on every screen in the district. Then get out by the south edge.",
+   "objective": {
+    "noun": "signal box",
+    "verb": "Upload",
+    "start": "the upload",
+    "done": "The footage is on every screen in the district",
+    "marker": "UPLOAD HERE",
+    "after": "AIRED: get out south"
+   },
+   "map": [
+    "..............",
+    "..FF...B..FF..",
+    "..........h...",
+    "....h.........",
+    ".FF.....GGG...",
+    "......h.......",
+    "...h.....FF...",
+    ".........FF...",
+    "J.FF...h......",
+    "..FF..........",
+    "......GG...h..",
+    ".h............",
+    "......FF....h.",
+    ".............."
+   ],
+   "spawns": [
+    [
+     3,
+     13
+    ],
+    [
+     7,
+     13
+    ],
+    [
+     11,
+     13
+    ],
+    [
+     1,
+     13
+    ],
+    [
+     5,
+     13
+    ],
+    [
+     9,
+     13
+    ]
+   ],
+   "routes": [
+    [
+     [
+      1,
+      2
+     ],
+     [
+      7,
+      2
+     ]
+    ],
+    [
+     [
+      12,
+      3
+     ],
+     [
+      12,
+      7
+     ]
+    ],
+    [
+     [
+      5,
+      6
+     ],
+     [
+      8,
+      6
+     ]
+    ],
+    [
+     [
+      9,
+      0
+     ],
+     [
+      4,
+      0
+     ]
+    ],
+    [
+     [
+      10,
+      5
+     ],
+     [
+      13,
+      5
+     ]
+    ],
+    [
+     [
+      1,
+      6
+     ],
+     [
+      1,
+      10
+     ]
+    ],
+    [
+     [
+      10,
+      9
+     ],
+     [
+      13,
+      9
+     ]
+    ],
+    [
+     [
+      8,
+      8
+     ],
+     [
+      12,
+      8
+     ]
+    ]
+   ],
+   "guards": 4,
+   "extra": 1,
+   "ref_squad": 3,
+   "fox_walls": true,
+   "reward": {
+    "control": 40,
+    "support": 20
+   }
+  },
+  {
+   "id": "permit_office",
+   "name": "The Permit Office",
+   "district": "saltmarket",
+   "kind": "upload",
+   "theme": "market",
+   "brief": "The inspectors keep every stallholder's debt in one filing room behind the market. Reach the records window, work it on two separate turns, and the debts stop existing. Leave by the south edge.",
+   "objective": {
+    "noun": "records window",
+    "verb": "Pull files",
+    "start": "pulling the debt files",
+    "done": "The debt files are gone. Nobody in Saltmarket owes the inspectors a thing",
+    "marker": "RECORDS HERE",
+    "after": "FILES OUT: get out south"
+   },
+   "map": [
+    "......B.......",
+    ".FF.......FF..",
+    ".FF..h....FF..",
+    ".....h........",
+    "..h......hh...",
+    "..h..FF.......",
+    "J....FF...h...",
+    "..............",
+    ".hh....GG.....",
+    ".......GG..FF.",
+    "...F.......FF.",
+    "...F..h.......",
+    ".........h....",
+    ".............."
+   ],
+   "spawns": [
+    [
+     2,
+     13
+    ],
+    [
+     6,
+     13
+    ],
+    [
+     10,
+     13
+    ],
+    [
+     0,
+     13
+    ],
+    [
+     4,
+     13
+    ],
+    [
+     8,
+     13
+    ]
+   ],
+   "routes": [
+    [
+     [
+      4,
+      1
+     ],
+     [
+      9,
+      1
+     ]
+    ],
+    [
+     [
+      12,
+      3
+     ],
+     [
+      12,
+      7
+     ]
+    ],
+    [
+     [
+      3,
+      7
+     ],
+     [
+      8,
+      7
+     ]
+    ],
+    [
+     [
+      0,
+      3
+     ],
+     [
+      4,
+      3
+     ]
+    ],
+    [
+     [
+      8,
+      4
+     ],
+     [
+      8,
+      6
+     ]
+    ],
+    [
+     [
+      1,
+      10
+     ],
+     [
+      1,
+      12
+     ]
+    ],
+    [
+     [
+      10,
+      11
+     ],
+     [
+      13,
+      11
+     ]
+    ],
+    [
+     [
+      9,
+      2
+     ],
+     [
+      9,
+      3
+     ]
+    ]
+   ],
+   "guards": 4,
+   "extra": 0,
+   "ref_squad": 4,
+   "reward": {
+    "control": 40,
+    "support": 15
+   }
+  },
+  {
+   "id": "lantern_march",
+   "name": "The Clock Tower",
+   "district": "lantern_row",
+   "kind": "upload",
+   "theme": "campus",
+   "brief": "The campus clock tower has the only loudspeakers the university never switched off. Reach the tower door, work it on two separate turns, and the whole quarter hears the names of the detained. Leave by the south edge.",
+   "objective": {
+    "noun": "tower door",
+    "verb": "Wire speakers",
+    "start": "wiring the tower speakers",
+    "done": "The clock tower reads the names of the detained to the whole quarter",
+    "marker": "TOWER DOOR",
+    "after": "ON AIR: get out south"
+   },
+   "map": [
+    "..............",
+    "...FF....FF...",
+    "...FF.B..FF...",
+    "..............",
+    ".h....hh....h.",
+    "..............",
+    "..FF......FF..",
+    "..FF..GG..FF..",
+    "......GG......",
+    ".h..........h.",
+    "....F....F....",
+    "J...F....F....",
+    "..h........h..",
+    ".............."
+   ],
+   "spawns": [
+    [
+     3,
+     13
+    ],
+    [
+     7,
+     13
+    ],
+    [
+     10,
+     13
+    ],
+    [
+     1,
+     13
+    ],
+    [
+     5,
+     13
+    ],
+    [
+     12,
+     13
+    ]
+   ],
+   "routes": [
+    [
+     [
+      5,
+      3
+     ],
+     [
+      8,
+      3
+     ]
+    ],
+    [
+     [
+      0,
+      2
+     ],
+     [
+      0,
+      6
+     ]
+    ],
+    [
+     [
+      13,
+      2
+     ],
+     [
+      13,
+      6
+     ]
+    ],
+    [
+     [
+      5,
+      5
+     ],
+     [
+      8,
+      5
+     ]
+    ],
+    [
+     [
+      1,
+      8
+     ],
+     [
+      4,
+      8
+     ]
+    ],
+    [
+     [
+      9,
+      8
+     ],
+     [
+      12,
+      8
+     ]
+    ],
+    [
+     [
+      6,
+      10
+     ],
+     [
+      7,
+      12
+     ]
+    ],
+    [
+     [
+      2,
+      0
+     ],
+     [
+      11,
+      0
+     ]
+    ]
+   ],
+   "guards": 4,
+   "extra": 0,
+   "ref_squad": 4,
+   "reward": {
+    "control": 40,
+    "support": 20
+   }
+  },
+  {
+   "id": "customs_shed",
+   "name": "The Customs Shed",
+   "district": "harbor_gate",
+   "kind": "upload",
+   "theme": "port",
+   "brief": "Customs holds the manifests that show who really owns the cargo nobody inspects. Reach the manifest cage, work it on two separate turns, and the port's dirty books are yours. Leave by the south edge.",
+   "objective": {
+    "noun": "manifest cage",
+    "verb": "Copy manifests",
+    "start": "copying the manifests",
+    "done": "You have the manifests. The port's owners have a problem",
+    "marker": "MANIFESTS HERE",
+    "after": "COPIED: get out south"
+   },
+   "map": [
+    "..........B...",
+    ".FFFF.........",
+    "......h..FF...",
+    "..h......FF...",
+    "......GGG.....",
+    ".FF...........",
+    ".FF..h....h...",
+    "..........FFF.",
+    "...GG.........",
+    "J..GG....h....",
+    "..........FF..",
+    ".h...FF.......",
+    ".....FF...h...",
+    ".............."
+   ],
+   "spawns": [
+    [
+     2,
+     13
+    ],
+    [
+     8,
+     13
+    ],
+    [
+     12,
+     13
+    ],
+    [
+     0,
+     13
+    ],
+    [
+     4,
+     13
+    ],
+    [
+     10,
+     13
+    ]
+   ],
+   "routes": [
+    [
+     [
+      6,
+      1
+     ],
+     [
+      12,
+      1
+     ]
+    ],
+    [
+     [
+      13,
+      2
+     ],
+     [
+      13,
+      6
+     ]
+    ],
+    [
+     [
+      4,
+      3
+     ],
+     [
+      8,
+      3
+     ]
+    ],
+    [
+     [
+      0,
+      2
+     ],
+     [
+      0,
+      4
+     ]
+    ],
+    [
+     [
+      6,
+      7
+     ],
+     [
+      9,
+      7
+     ]
+    ],
+    [
+     [
+      3,
+      5
+     ],
+     [
+      4,
+      7
+     ]
+    ],
+    [
+     [
+      11,
+      8
+     ],
+     [
+      13,
+      9
+     ]
+    ],
+    [
+     [
+      7,
+      10
+     ],
+     [
+      9,
+      11
+     ]
+    ]
+   ],
+   "guards": 4,
+   "extra": 0,
+   "ref_squad": 4,
+   "reward": {
+    "control": 40,
+    "support": 15
+   }
+  },
+  {
+   "id": "foundry_gate",
+   "name": "The Foundry Gate",
+   "district": "foundry_flats",
+   "kind": "upload",
+   "theme": "foundry",
+   "brief": "The plant's time clock decides who gets paid and who gets reported. Reach the clock room, work it on two separate turns, and the blacklist dies with it. Leave by the south edge.",
+   "objective": {
+    "noun": "clock room",
+    "verb": "Wipe blacklist",
+    "start": "wiping the blacklist",
+    "done": "The blacklist is gone. Every name on it clocks in tomorrow",
+    "marker": "CLOCK ROOM",
+    "after": "WIPED: get out south"
+   },
+   "map": [
+    "..............",
+    ".B....FFFF....",
+    "..........h...",
+    "FF............",
+    "FF..hh....GG..",
+    "..........GG..",
+    "...F..........",
+    "...F...h..FF..",
+    "..........FF..",
+    ".GG...F.......",
+    ".GG...F....h..",
+    "..............",
+    "J...h....FF...",
+    ".............."
+   ],
+   "spawns": [
+    [
+     3,
+     13
+    ],
+    [
+     7,
+     13
+    ],
+    [
+     11,
+     13
+    ],
+    [
+     1,
+     13
+    ],
+    [
+     5,
+     13
+    ],
+    [
+     13,
+     13
+    ]
+   ],
+   "routes": [
+    [
+     [
+      3,
+      1
+     ],
+     [
+      3,
+      3
+     ]
+    ],
+    [
+     [
+      6,
+      3
+     ],
+     [
+      12,
+      3
+     ]
+    ],
+    [
+     [
+      0,
+      5
+     ],
+     [
+      2,
+      6
+     ]
+    ],
+    [
+     [
+      5,
+      6
+     ],
+     [
+      9,
+      6
+     ]
+    ],
+    [
+     [
+      13,
+      6
+     ],
+     [
+      13,
+      10
+     ]
+    ],
+    [
+     [
+      4,
+      8
+     ],
+     [
+      8,
+      8
+     ]
+    ],
+    [
+     [
+      8,
+      10
+     ],
+     [
+      8,
+      11
+     ]
+    ],
+    [
+     [
+      2,
+      0
+     ],
+     [
+      9,
+      0
+     ]
+    ]
+   ],
+   "guards": 5,
+   "extra": 0,
+   "ref_squad": 5,
+   "reward": {
+    "control": 40,
+    "support": 15
+   }
+  },
+  {
+   "id": "sanctuary",
+   "name": "Sanctuary",
+   "district": "chapel_hill",
+   "kind": "upload",
+   "theme": "hospital",
+   "brief": "St. Brannock's keeps its real admissions book off the city system. The police want it. Reach the records desk, work it on two separate turns, and the book leaves with you. Leave by the south edge.",
+   "objective": {
+    "noun": "records desk",
+    "verb": "Take the book",
+    "start": "pulling the admissions book",
+    "done": "The admissions book is out. Nobody in those beds exists on paper",
+    "marker": "RECORDS DESK",
+    "after": "GOT IT: get out south"
+   },
+   "map": [
+    "......B.......",
+    "..FF......FF..",
+    "..FF..h...FF..",
+    "..............",
+    ".h..GG....h...",
+    "....GG........",
+    "FF.........FF.",
+    "FF...h.....FF.",
+    ".........h....",
+    "...FF.........",
+    "...FF...GG....",
+    ".h......GG..h.",
+    "J.....h.......",
+    ".............."
+   ],
+   "spawns": [
+    [
+     2,
+     13
+    ],
+    [
+     6,
+     13
+    ],
+    [
+     10,
+     13
+    ],
+    [
+     4,
+     13
+    ],
+    [
+     8,
+     13
+    ],
+    [
+     12,
+     13
+    ]
+   ],
+   "routes": [
+    [
+     [
+      4,
+      0
+     ],
+     [
+      9,
+      0
+     ]
+    ],
+    [
+     [
+      0,
+      3
+     ],
+     [
+      5,
+      3
+     ]
+    ],
+    [
+     [
+      8,
+      3
+     ],
+     [
+      13,
+      3
+     ]
+    ],
+    [
+     [
+      7,
+      5
+     ],
+     [
+      10,
+      5
+     ]
+    ],
+    [
+     [
+      2,
+      8
+     ],
+     [
+      6,
+      8
+     ]
+    ],
+    [
+     [
+      13,
+      8
+     ],
+     [
+      13,
+      10
+     ]
+    ],
+    [
+     [
+      6,
+      10
+     ],
+     [
+      7,
+      12
+     ]
+    ],
+    [
+     [
+      1,
+      9
+     ],
+     [
+      2,
+      10
+     ]
+    ]
+   ],
+   "guards": 5,
+   "extra": 0,
+   "ref_squad": 5,
+   "reward": {
+    "control": 40,
+    "support": 20
+   }
+  },
+  {
+   "id": "garden_party",
+   "name": "The Garden Party",
+   "district": "brightwater",
+   "kind": "upload",
+   "theme": "suburb",
+   "brief": "The residents' association runs every private camera in Brightwater from one pool house. Reach the camera hub, work it on two separate turns, and the estate goes blind. Leave by the south edge.",
+   "objective": {
+    "noun": "camera hub",
+    "verb": "Pull the feed",
+    "start": "pulling the camera feed",
+    "done": "Every private camera in Brightwater shows last Tuesday",
+    "marker": "CAMERA HUB",
+    "after": "BLIND: get out south"
+   },
+   "map": [
+    "..............",
+    "..hh.....FFF..",
+    ".........FBF..",
+    "..FF..........",
+    "..FF...h......",
+    "......GG...h..",
+    ".h....GG......",
+    "..........FF..",
+    "...hh.....FF..",
+    "..............",
+    ".FF....F......",
+    ".FF....F...hh.",
+    "J.............",
+    ".............."
+   ],
+   "spawns": [
+    [
+     1,
+     13
+    ],
+    [
+     5,
+     13
+    ],
+    [
+     9,
+     13
+    ],
+    [
+     3,
+     13
+    ],
+    [
+     7,
+     13
+    ],
+    [
+     12,
+     13
+    ]
+   ],
+   "routes": [
+    [
+     [
+      8,
+      3
+     ],
+     [
+      12,
+      3
+     ]
+    ],
+    [
+     [
+      5,
+      1
+     ],
+     [
+      7,
+      2
+     ]
+    ],
+    [
+     [
+      0,
+      2
+     ],
+     [
+      1,
+      5
+     ]
+    ],
+    [
+     [
+      4,
+      5
+     ],
+     [
+      5,
+      7
+     ]
+    ],
+    [
+     [
+      9,
+      5
+     ],
+     [
+      9,
+      9
+     ]
+    ],
+    [
+     [
+      13,
+      5
+     ],
+     [
+      13,
+      9
+     ]
+    ],
+    [
+     [
+      4,
+      10
+     ],
+     [
+      5,
+      12
+     ]
+    ],
+    [
+     [
+      9,
+      10
+     ],
+     [
+      10,
+      12
+     ]
+    ]
+   ],
+   "guards": 5,
+   "extra": 0,
+   "ref_squad": 5,
+   "reward": {
+    "control": 40,
+    "support": 15
+   }
+  },
+  {
+   "id": "ledger_room",
+   "name": "The Ledger Room",
+   "district": "exchange",
+   "kind": "upload",
+   "theme": "finance",
+   "brief": "The Harbor Exchange keeps the Continuity Government's donor book in a server closet with a brass plaque. Reach it, work it on two separate turns, and every name goes public. Leave by the south edge.",
+   "objective": {
+    "noun": "donor ledger",
+    "verb": "Leak the book",
+    "start": "leaking the donor book",
+    "done": "The donor book is public. The Exchange opens lower tomorrow",
+    "marker": "DONOR LEDGER",
+    "after": "LEAKED: get out south"
+   },
+   "map": [
+    "..............",
+    ".FF..FBF..FF..",
+    ".FF.......FF..",
+    "....h....h....",
+    "..............",
+    "GG....FF....GG",
+    "GG....FF....GG",
+    "..............",
+    "..h........h..",
+    "....FF..FF....",
+    "....FF..FF....",
+    ".h..........h.",
+    "J.....hh......",
+    ".............."
+   ],
+   "spawns": [
+    [
+     2,
+     13
+    ],
+    [
+     6,
+     13
+    ],
+    [
+     10,
+     13
+    ],
+    [
+     4,
+     13
+    ],
+    [
+     8,
+     13
+    ],
+    [
+     12,
+     13
+    ]
+   ],
+   "routes": [
+    [
+     [
+      4,
+      2
+     ],
+     [
+      9,
+      2
+     ]
+    ],
+    [
+     [
+      0,
+      3
+     ],
+     [
+      3,
+      4
+     ]
+    ],
+    [
+     [
+      10,
+      4
+     ],
+     [
+      13,
+      3
+     ]
+    ],
+    [
+     [
+      2,
+      7
+     ],
+     [
+      5,
+      7
+     ]
+    ],
+    [
+     [
+      8,
+      7
+     ],
+     [
+      11,
+      7
+     ]
+    ],
+    [
+     [
+      6,
+      8
+     ],
+     [
+      7,
+      10
+     ]
+    ],
+    [
+     [
+      0,
+      9
+     ],
+     [
+      1,
+      10
+     ]
+    ],
+    [
+     [
+      12,
+      9
+     ],
+     [
+      13,
+      10
+     ]
+    ]
+   ],
+   "guards": 5,
+   "extra": 0,
+   "ref_squad": 5,
+   "reward": {
+    "control": 40,
+    "support": 15
+   }
+  },
+  {
+   "id": "motor_pool",
+   "name": "The Motor Pool",
+   "district": "northgate",
+   "kind": "upload",
+   "theme": "precinct",
+   "brief": "Every riot van in Port Varga is dispatched from one board in the Northgate motor pool. Reach the dispatch board, work it on two separate turns, and tomorrow's vans go to the wrong side of town. Leave by the south edge.",
+   "objective": {
+    "noun": "dispatch board",
+    "verb": "Scramble dispatch",
+    "start": "scrambling the dispatch board",
+    "done": "The dispatch board sends every van to the wrong address",
+    "marker": "DISPATCH BOARD",
+    "after": "SCRAMBLED: get out south"
+   },
+   "map": [
+    ".......B......",
+    "..FF......FF..",
+    "..FF..h...FF..",
+    "..............",
+    ".FF.FF..FF.FF.",
+    "..............",
+    "...h......h...",
+    "......GG......",
+    ".FF...GG...FF.",
+    ".FF........FF.",
+    "....h....h....",
+    "..............",
+    "J..FF....FF...",
+    ".............."
+   ],
+   "spawns": [
+    [
+     1,
+     13
+    ],
+    [
+     6,
+     13
+    ],
+    [
+     11,
+     13
+    ],
+    [
+     3,
+     13
+    ],
+    [
+     8,
+     13
+    ],
+    [
+     13,
+     13
+    ]
+   ],
+   "routes": [
+    [
+     [
+      5,
+      0
+     ],
+     [
+      10,
+      0
+     ]
+    ],
+    [
+     [
+      4,
+      3
+     ],
+     [
+      9,
+      3
+     ]
+    ],
+    [
+     [
+      0,
+      3
+     ],
+     [
+      0,
+      7
+     ]
+    ],
+    [
+     [
+      13,
+      3
+     ],
+     [
+      13,
+      7
+     ]
+    ],
+    [
+     [
+      4,
+      5
+     ],
+     [
+      9,
+      5
+     ]
+    ],
+    [
+     [
+      4,
+      7
+     ],
+     [
+      5,
+      9
+     ]
+    ],
+    [
+     [
+      8,
+      9
+     ],
+     [
+      9,
+      7
+     ]
+    ],
+    [
+     [
+      6,
+      11
+     ],
+     [
+      7,
+      12
+     ]
+    ]
+   ],
+   "guards": 6,
+   "extra": 0,
+   "ref_squad": 5,
+   "reward": {
+    "control": 40,
+    "support": 15
+   }
+  },
+  {
+   "id": "dead_air",
+   "name": "Dead Air",
+   "district": "broadcast_hill",
+   "kind": "upload",
+   "theme": "studio",
+   "brief": "Continuity News 24 goes out from one master control desk on Broadcast Hill. Reach it, work it on two separate turns, and for one night the whole country watches your channel. Leave by the south edge.",
+   "objective": {
+    "noun": "master control",
+    "verb": "Take the feed",
+    "start": "taking the national feed",
+    "done": "Unbroken Radio is on every television in Caldera",
+    "marker": "MASTER CONTROL",
+    "after": "ON AIR: get out south"
+   },
+   "map": [
+    "..............",
+    "....FFBFF.....",
+    "..h.......h...",
+    ".......h......",
+    "FF..GG....FF..",
+    "FF..GG....FF..",
+    "..............",
+    "...h....hh....",
+    "..........GG..",
+    ".FF.......GG..",
+    ".FF..F........",
+    ".....F...h....",
+    "J..h.......FF.",
+    ".............."
+   ],
+   "spawns": [
+    [
+     2,
+     13
+    ],
+    [
+     6,
+     13
+    ],
+    [
+     9,
+     13
+    ],
+    [
+     4,
+     13
+    ],
+    [
+     8,
+     13
+    ],
+    [
+     12,
+     13
+    ]
+   ],
+   "routes": [
+    [
+     [
+      3,
+      0
+     ],
+     [
+      10,
+      0
+     ]
+    ],
+    [
+     [
+      4,
+      2
+     ],
+     [
+      8,
+      2
+     ]
+    ],
+    [
+     [
+      2,
+      3
+     ],
+     [
+      3,
+      6
+     ]
+    ],
+    [
+     [
+      7,
+      5
+     ],
+     [
+      9,
+      6
+     ]
+    ],
+    [
+     [
+      12,
+      2
+     ],
+     [
+      13,
+      6
+     ]
+    ],
+    [
+     [
+      0,
+      7
+     ],
+     [
+      2,
+      8
+     ]
+    ],
+    [
+     [
+      6,
+      8
+     ],
+     [
+      8,
+      9
+     ]
+    ],
+    [
+     [
+      7,
+      11
+     ],
+     [
+      8,
+      12
+     ]
+    ]
+   ],
+   "guards": 6,
+   "extra": 0,
+   "ref_squad": 6,
+   "reward": {
+    "control": 40,
+    "support": 20
+   }
+  },
+  {
+   "id": "kell_gate",
+   "name": "Kell Gate",
+   "district": "kell",
+   "kind": "upload",
+   "theme": "prison",
+   "brief": "Kell's remand wing opens from one lock desk at the gatehouse. Reach it, work it on two separate turns, and six years of people who were never charged walk out. Leave by the south edge.",
+   "objective": {
+    "noun": "lock desk",
+    "verb": "Open the wing",
+    "start": "opening the remand wing",
+    "done": "The remand wing is open. They come out blinking",
+    "marker": "LOCK DESK",
+    "after": "OPEN: get out south"
+   },
+   "map": [
+    "..............",
+    ".FFF..B..FFF..",
+    ".F.........F..",
+    "....h....h....",
+    "..............",
+    "..FF.GGGG.FF..",
+    "..FF......FF..",
+    "..............",
+    ".h...FF.....h.",
+    ".....FF.......",
+    "..GG......GG..",
+    "..GG..h...GG..",
+    "J.............",
+    ".............."
+   ],
+   "spawns": [
+    [
+     1,
+     13
+    ],
+    [
+     5,
+     13
+    ],
+    [
+     9,
+     13
+    ],
+    [
+     3,
+     13
+    ],
+    [
+     7,
+     13
+    ],
+    [
+     12,
+     13
+    ]
+   ],
+   "routes": [
+    [
+     [
+      4,
+      2
+     ],
+     [
+      9,
+      2
+     ]
+    ],
+    [
+     [
+      3,
+      0
+     ],
+     [
+      10,
+      0
+     ]
+    ],
+    [
+     [
+      0,
+      3
+     ],
+     [
+      0,
+      7
+     ]
+    ],
+    [
+     [
+      13,
+      3
+     ],
+     [
+      13,
+      7
+     ]
+    ],
+    [
+     [
+      4,
+      4
+     ],
+     [
+      9,
+      4
+     ]
+    ],
+    [
+     [
+      4,
+      7
+     ],
+     [
+      9,
+      7
+     ]
+    ],
+    [
+     [
+      1,
+      9
+     ],
+     [
+      4,
+      9
+     ]
+    ],
+    [
+     [
+      8,
+      9
+     ],
+     [
+      9,
+      11
+     ]
+    ]
+   ],
+   "guards": 6,
+   "extra": 0,
+   "ref_squad": 6,
+   "reward": {
+    "control": 40,
+    "support": 20
+   }
+  },
+  {
+   "id": "the_square",
+   "name": "The Square",
+   "district": "continuity_square",
+   "kind": "upload",
+   "theme": "square",
+   "brief": "The Continuity Government answers to one switchboard under the ministry steps. Reach it, work it on two separate turns, and every office in the building hears the crowd outside instead of its orders. Leave by the south edge.",
+   "objective": {
+    "noun": "ministry switchboard",
+    "verb": "Open the lines",
+    "start": "opening the ministry lines",
+    "done": "Every phone in the ministry rings at once. Nobody inside gives another order",
+    "marker": "SWITCHBOARD",
+    "after": "IT'S DONE: get out south"
+   },
+   "map": [
+    "......B.......",
+    ".FF.h...h.FF..",
+    ".FF.......FF..",
+    "..............",
+    "GGG..FF..GGG..",
+    ".....FF.......",
+    "..h........h..",
+    "..............",
+    ".FF..h..h..FF.",
+    ".FF........FF.",
+    "......GG......",
+    "..h...GG...h..",
+    "J.............",
+    ".............."
+   ],
+   "spawns": [
+    [
+     1,
+     13
+    ],
+    [
+     5,
+     13
+    ],
+    [
+     9,
+     13
+    ],
+    [
+     3,
+     13
+    ],
+    [
+     7,
+     13
+    ],
+    [
+     12,
+     13
+    ]
+   ],
+   "routes": [
+    [
+     [
+      4,
+      0
+     ],
+     [
+      9,
+      0
+     ]
+    ],
+    [
+     [
+      4,
+      3
+     ],
+     [
+      9,
+      3
+     ]
+    ],
+    [
+     [
+      0,
+      3
+     ],
+     [
+      0,
+      6
+     ]
+    ],
+    [
+     [
+      13,
+      3
+     ],
+     [
+      13,
+      7
+     ]
+    ],
+    [
+     [
+      3,
+      5
+     ],
+     [
+      4,
+      7
+     ]
+    ],
+    [
+     [
+      8,
+      5
+     ],
+     [
+      9,
+      7
+     ]
+    ],
+    [
+     [
+      4,
+      9
+     ],
+     [
+      9,
+      9
+     ]
+    ],
+    [
+     [
+      4,
+      11
+     ],
+     [
+      5,
+      12
+     ]
+    ]
+   ],
+   "guards": 6,
+   "extra": 0,
+   "ref_squad": 6,
+   "reward": {
+    "control": 60,
+    "support": 20
+   }
+  }
+ ]
+}

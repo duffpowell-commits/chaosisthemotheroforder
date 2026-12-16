@@ -3,6 +3,8 @@ extends RefCounted
 ## No scenes, no UI: the rules read and write this, saves serialize it.
 
 const MAX_WEEKS := 6
+## Save format. Bumped to 2 for No One Owns Tomorrow (Dec 15, 2026): older saves are set aside, never loaded.
+const SAVE_VERSION := 2
 
 var run_seed := 0
 var week := 1
@@ -73,6 +75,7 @@ func is_over() -> bool:
 
 func to_dict() -> Dictionary:
 	return {
+		"v": SAVE_VERSION,
 		"run_seed": run_seed, "week": week, "cash": cash, "supplies": supplies, "parts": parts,
 		"legitimacy": legitimacy, "operatives": operatives.duplicate(true), "heat": heat, "heat_gained": heat_gained,
 		"zones": zones.duplicate(true), "teodor": teodor.duplicate(true),

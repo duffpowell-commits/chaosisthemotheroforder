@@ -179,7 +179,7 @@ static func finish_resolve(s: RunState, plan: Array, mission := {}) -> void:
 	s.week += 1
 	if s.week > RunState.MAX_WEEKS:
 		s.ending = "window_closes"
-		s.report.append("Week six ends. The regime fills the yards with soldiers. The window closes.")
+		s.report.append("Week six ends. Riot police fill the yards and the cameras go up. The window closes.")
 		return
 	start_week(s)
 
@@ -497,7 +497,7 @@ static func _regime_response(s: RunState) -> void:
 		if not pools.is_empty():
 			var r: String = pools[s.rng.randi() % pools.size()]
 			s.set(r, int(s.get(r)) - 1)
-			s.report.append("A checkpoint raid cost you %s." % r)
+			s.report.append("A stop-and-search cost you %s." % r)
 	if s.heat >= 7:
 		var targets := s.ready_operatives().filter(func(i): return not s.operatives[i].is_you)
 		if not targets.is_empty():

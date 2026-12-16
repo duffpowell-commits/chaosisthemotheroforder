@@ -1,0 +1,76 @@
+{
+ "districts": [
+  {
+   "id": "rail_yards",
+   "name": "The Rail Yards",
+   "number": 7,
+   "act": 1
+  },
+  {
+   "id": "saltmarket",
+   "name": "Saltmarket",
+   "number": 4,
+   "act": 1
+  },
+  {
+   "id": "lantern_row",
+   "name": "Lantern Row",
+   "number": 9,
+   "act": 1
+  },
+  {
+   "id": "harbor_gate",
+   "name": "Harbor Gate",
+   "number": 2,
+   "act": 1
+  },
+  {
+   "id": "foundry_flats",
+   "name": "Foundry Flats",
+   "number": 11,
+   "act": 2
+  },
+  {
+   "id": "chapel_hill",
+   "name": "Chapel Hill",
+   "number": 5,
+   "act": 2
+  },
+  {
+   "id": "brightwater",
+   "name": "Brightwater Estates",
+   "number": 12,
+   "act": 2
+  },
+  {
+   "id": "exchange",
+   "name": "The Exchange",
+   "number": 1,
+   "act": 2
+  },
+  {
+   "id": "northgate",
+   "name": "Northgate",
+   "number": 3,
+   "act": 2
+  },
+  {
+   "id": "broadcast_hill",
+   "name": "Broadcast Hill",
+   "number": 8,
+   "act": 2
+  },
+  {
+   "id": "kell",
+   "name": "Kell",
+   "number": 10,
+   "act": 3
+  },
+  {
+   "id": "continuity_square",
+   "name": "Continuity Square",
+   "number": 6,
+   "act": 3
+  }
+ ]
+}

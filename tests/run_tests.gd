@@ -1263,17 +1263,17 @@ func test_brand_title_keeps_save_identity() -> void:
 	check(consts.get("TITLE", "") == "No One Owns Tomorrow", "display title")
 	var proj := ConfigFile.new()
 	proj.load("res://project.godot")
-	check(proj.get_value("application", "config/name", "") == "Chaos Is the Mother of Order",
-		"config/name unchanged (it names the save folder)")
+	# NOOT build (Dec 15): config/name carries the title, because CI stamps the Android label from it and the
+	# workflow is not ours to edit. Old saves need not load (Duff's scope pick); test_old_save_is_set_aside covers them.
+	check(proj.get_value("application", "config/name", "") == "No One Owns Tomorrow", "config/name is the title CI stamps")
 	check(not proj.get_value("application", "config/use_custom_user_dir", false), "no custom user dir")
-	check(OS.get_user_data_dir().ends_with("Chaos Is the Mother of Order"), "user:// is the old folder")
 	var pre := FileAccess.get_file_as_string("res://export_presets.cfg")
 	check(pre.contains("package/unique_name=\"com.duffpowell.chaosisthemotheroforder\""), "Android package unchanged")
 	check(pre.contains("package/name=\"No One Owns Tomorrow\""), "Android label is the new title")
 	check(pre.contains("document.title = 'No One Owns Tomorrow'"), "web tab title while loading")
 	var ci := FileAccess.get_file_as_string("res://.github/workflows/build.yml")
-	check(ci.contains("scripts/config.gd)") and ci.contains("package\\/name=\\\"$TITLE"),
-		"CI stamps the Android label from Config.TITLE")
+	check(ci.contains("config\\/name") and ci.contains("package\\/name=\\\"$TITLE"),
+		"CI stamps the Android label from project.godot config/name")
 	var ui := FileAccess.get_file_as_string("res://scripts/ui/game.gd")
 	check(ui.contains("_typed(Config.TITLE.to_upper()") and ui.contains("get_window().title = Config.TITLE"),
 		"title screen heading + window/tab title")
@@ -1324,3 +1324,72 @@ func test_dream_reads_the_ledger() -> void:
 	check((play(nodes, "dream", c, ["Sleep"])[0] as Array).any(func(x): return String(x).contains("returned")), "a confessed lie is 'returned'")
 	var awake: Array = play(nodes, "dream", base.duplicate(), ["Stay up"])[0]
 	check(not awake.any(func(x): return String(x).begins_with("ANCHOR")), "staying up skips the dream")
+
+
+# ---------- NOOT M1: missions from data ----------
+
+const Data = preload("res://scripts/sim/data.gd")
+const MissionBot = preload("res://scripts/tactics/mission_bot.gd")
+
+
+## The Signal Box built from data/missions.json is the same fight as the hard-wired one.
+func test_signal_box_from_data_matches_legacy() -> void:
+	var squad := [{"name": "You", "op": 0, "is_you": true}, {"name": "Mara", "op": 1, "is_you": false},
+		{"name": "Kesh", "op": 2, "is_you": false}]
+	for seed_value in [1, 7, 23]:
+		var old = Battle.create_mission({"guards": 4, "legitimacy": 1, "squad": squad, "seed": seed_value})
+		var new = Battle.create_mission({"guards": 4, "legitimacy": 1, "squad": squad, "seed": seed_value, "mission": "signal_box"})
+		check(new.mission_id == "signal_box" and old.mission_id == "", "the data path was taken")
+		check(old.tiles == new.tiles, "same map (seed %d)" % seed_value)
+		check(old.box == new.box and old.junction == new.junction, "same box and junction")
+		check(old.units.size() == new.units.size(), "same head count")
+		for i in range(mini(old.units.size(), new.units.size())):
+			var a = old.units[i]
+			var b = new.units[i]
+			check(a.name == b.name and a.pos == b.pos and a.side == b.side and a.wavering == b.wavering and a.route == b.route,
+				"unit %d matches" % i)
+		check(old.fox == new.fox, "same fox roll")
+		# And it plays out the same, shot for shot.
+		var pa = MissionBot.play({"guards": 4, "legitimacy": 1, "squad": squad, "seed": seed_value}, false)
+		var pb = MissionBot.play({"guards": 4, "legitimacy": 1, "squad": squad, "seed": seed_value, "mission": "signal_box"}, false)
+		check(pa.log == pb.log, "same fight log (seed %d)" % seed_value)
+
+
+## Every mission definition is a legal map: 14x14, one objective you can stand next to, spawns and guard
+## routes on floor the squad can walk to, and the south edge reachable.
+func test_mission_definitions_are_playable() -> void:
+	var defs: Array = Data.rows("missions", "missions")
+	check(defs.size() >= 12, "at least one mission per district (%d)" % defs.size())
+	var seen_ids := {}
+	for def in defs:
+		var id := str(def.get("id", ""))
+		check(id != "" and not seen_ids.has(id), "unique id " + id)
+		seen_ids[id] = true
+		var rows: Array = def.get("map", [])
+		check(rows.size() == Battle.H, id + ": 14 rows")
+		for r in rows:
+			check(str(r).length() == Battle.W, id + ": 14 columns")
+		check(not Data.district(str(def.get("district", ""))).is_empty(), id + ": its district exists")
+		var b = Battle.create_mission({"mission": id, "seed": 3, "guards": 99, "squad": [
+			{"name": "You", "op": 0, "is_you": true}, {"name": "A", "op": 1}, {"name": "B", "op": 2},
+			{"name": "C", "op": 3}, {"name": "D", "op": 4}, {"name": "E", "op": 5}]})
+		check(b.mission_id == id and Battle.in_bounds(b.box), id + ": has an objective")
+		check(b.alive_units(Battle.US).size() == 6, id + ": room for a squad of six")
+		check(b.alive_units(Battle.REGIME).size() == (def.routes as Array).size(), id + ": one guard per route at most")
+		var field: Dictionary = MissionBot._field(b, MissionBot._box_ring(b))
+		for u in b.units:
+			check(field.has(u.pos), "%s: %s at %s can walk to the objective" % [id, u.name, u.pos])
+			for w in u.route:
+				check(field.has(w), "%s: route point %s is walkable" % [id, w])
+		check(str(def.get("brief", "")).length() > 40 and str(def.get("name", "")) != "", id + ": has a name and a brief")
+		# A bot can finish it at all (not a balance check; tools/mission_table.gd does that).
+		var won := false
+		for seed_value in range(1, 13):
+			var p = MissionBot.play({"mission": id, "seed": seed_value, "legitimacy": 1, "squad": [
+				{"name": "You", "op": 0, "is_you": true}, {"name": "A", "op": 1}, {"name": "B", "op": 2},
+				{"name": "C", "op": 3}, {"name": "D", "op": 4}]}, false)
+			var r: Dictionary = p.mission_result()
+			if r.success and not r.out.is_empty():
+				won = true
+				break
+		check(won, id + ": the bot can win it")

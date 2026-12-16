@@ -138,7 +138,7 @@ func show_title() -> void:
 	var fight := _ink_button("FIGHT NOW  ▶", _fight_now, true)
 	fight.custom_minimum_size.x = 280
 	row.add_child(fight)
-	for pair in ([["CONTINUE FIGHT" if FightSave.exists() else "CONTINUE", _continue_run]] if FileAccess.file_exists(SAVE_PATH) else []) + [["NEW RUN", _new_run.bind(true)]]:
+	for pair in ([["CONTINUE FIGHT" if FightSave.exists() else "CONTINUE", _continue_run]] if _has_save() else []) + [["NEW RUN", _new_run.bind(true)]]:
 		var b := _ink_button(pair[0], pair[1], false)
 		b.custom_minimum_size.x = 270 if pair[0] == "CONTINUE FIGHT" else 220
 		b.add_theme_color_override("font_color", C_PAPER)
@@ -149,6 +149,8 @@ func show_title() -> void:
 	row.add_child(gear)
 	box.add_child(_spacer(8))
 	box.add_child(_label(Config.version_label(), 18, C_MUTED))
+	if old_save_note:
+		box.add_child(_label("A save from an older build was set aside. This build starts fresh.", 20, C_MUTED))
 
 
 ## Quick launch: the Signal Box with the core four and no run behind it (the result screen
@@ -435,12 +437,39 @@ func _play_opening() -> void:
 		show_district())
 
 
+## True when a run save from this version is on disk. A save from an older build (or a broken file) is set
+## aside as run.save.old the first time it is seen: never loaded, never a crash (scope: "old saves don't have to load").
+func _has_save() -> bool:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return false
+	var j := JSON.new()   # not JSON.parse_string: a broken file would print an engine error
+	if j.parse(FileAccess.get_file_as_string(SAVE_PATH)) == OK and j.data is Dictionary \
+			and int(j.data.get("v", 0)) == RunState.SAVE_VERSION:
+		return true
+	_set_old_save_aside()
+	return false
+
+
+func _set_old_save_aside() -> void:
+	var dir := DirAccess.open("user://")
+	if dir != null:
+		if dir.file_exists("run.save.old"):
+			dir.remove("run.save.old")
+		dir.rename("run.save", "run.save.old")
+	if FileAccess.file_exists(PLAN_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(PLAN_PATH))
+	FightSave.clear()
+	old_save_note = true
+
+
+var old_save_note := false   # the title says once that an older save was put aside
+
+
 func _continue_run() -> void:
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	var d = JSON.parse_string(f.get_as_text())
-	if d == null:
-		_new_run()
+	if not _has_save():
+		show_title()
 		return
+	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
 	s = RunState.from_dict(_fix_ints(d))
 	# Left mid-fight: straight back into the Signal Box at the saved turn (QoL step 4).
 	var fight := FightSave.load_for(s.run_seed, s.week)

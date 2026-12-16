@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 
-config/name="Chaos Is the Mother of Order"
+config/name="No One Owns Tomorrow"
 config/description="Render test: Rail Yards street, Frontline grade."
 run/main_scene="res://scenes/game.tscn"
 config/features=PackedStringArray("4.8", "Mobile")

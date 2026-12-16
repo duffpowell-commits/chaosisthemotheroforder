@@ -563,12 +563,12 @@ func _refresh() -> void:
 	var who := "Your move" if battle.side == Battle.US else "Regime move"
 	if battle.mission:
 		top_label.text = "Turn %d  ·  %s  ·  The Signal Box" % [battle.turn, who]
-		var up := "Upload %d/%d" % [battle.upload, Battle.UPLOAD_TURNS] if battle.upload < Battle.UPLOAD_TURNS else "AIRED: get out south"
+		var up := "Upload %d/%d" % [battle.upload, battle.upload_turns] if battle.upload < battle.upload_turns else "AIRED: get out south"
 		var alarm := ""
 		if battle.alarm:
-			alarm = "  ·  ALARM" + (": %d more in %d" % [Battle.REINFORCEMENTS, battle.reinforce_in] if battle.reinforce_in > 0 else "")
+			alarm = "  ·  ALARM" + (": %d more in %d" % [battle.reinforcements, battle.reinforce_in] if battle.reinforce_in > 0 else "")
 		meter_label.text = "Noise %d/%d  ·  %s%s" % [battle.noise, Battle.NOISE_MAX, up, alarm]
-		meter_label.add_theme_color_override("font_color", C_RED if battle.alarm else (C_GOOD if battle.upload >= Battle.UPLOAD_TURNS else C_FG))
+		meter_label.add_theme_color_override("font_color", C_RED if battle.alarm else (C_GOOD if battle.upload >= battle.upload_turns else C_FG))
 	else:
 		top_label.text = "Turn %d  ·  %s  ·  Guards left: %d" % [battle.turn, who, battle.alive_units(Battle.REGIME).size()]
 		meter_label.text = ""
@@ -667,7 +667,7 @@ func _refresh_units() -> void:
 func _refresh_tiles() -> void:
 	tile_fill.clear()
 	var ours: bool = battle.side == Battle.US and not busy and not battle.is_over()
-	if battle.mission and battle.upload >= Battle.UPLOAD_TURNS:
+	if battle.mission and battle.upload >= battle.upload_turns:
 		for x in range(Battle.W):
 			tile_fill[Vector2i(x, Battle.H - 1)] = C_EXIT
 	threat = {}
@@ -723,7 +723,7 @@ func _refresh_column() -> void:
 				sb.add_theme_color_override("font_color", C_ACCENT)
 			column.add_child(sb)
 		if battle.can_upload(u):
-			column.add_child(_hud_button("Upload %d/%d" % [battle.upload + 1, Battle.UPLOAD_TURNS], _on_upload))
+			column.add_child(_hud_button("Upload %d/%d" % [battle.upload + 1, battle.upload_turns], _on_upload))
 		var hurt = battle.stabilize_target(u)
 		if hurt != null:
 			column.add_child(_hud_button("Stabilize %s" % hurt.name, _on_stabilize))
@@ -932,7 +932,7 @@ func _tool_column(u) -> void:
 ## "+4 noise", or "+4 noise: ALARM, 3 riot police in 2" when it would trip it.
 func _noise_note(n: int) -> String:
 	if battle.trips_alarm(n):
-		return "+%d noise: ALARM\n%d riot police in %d" % [n, Battle.REINFORCEMENTS, Battle.REINFORCE_DELAY]
+		return "+%d noise: ALARM\n%d riot police in %d" % [n, battle.reinforcements, battle.reinforce_delay]
 	return "+%d noise (%d/%d)" % [n, mini(Battle.NOISE_MAX, battle.noise + n), Battle.NOISE_MAX]
 
 
@@ -1089,7 +1089,7 @@ func _draw_checker_path() -> void:
 	if g == null:
 		return
 	var dest := Vector2i(-1, -1)
-	for p in Battle.area3(Battle.JUNCTION_POS):
+	for p in Battle.area3(battle.junction):
 		if battle.standable(p) and (dest.x < 0 or Battle._manhattan(p, g.pos) < Battle._manhattan(dest, g.pos)):
 			dest = p
 	if dest.x < 0:
@@ -1108,10 +1108,10 @@ func _draw_map_labels() -> void:
 	if not battle.mission:
 		return
 	_draw_goal_markers()
-	if battle.lights_used or battle.tile(Battle.JUNCTION_POS) != Battle.JUNCTION:
+	if battle.lights_used or not Battle.in_bounds(battle.junction) or battle.tile(battle.junction) != Battle.JUNCTION:
 		return
 	var font := ThemeDB.fallback_font
-	var at := cam.unproject_position(to_world(Battle.JUNCTION_POS) + Vector3(0, 1.7, 0))
+	var at := cam.unproject_position(to_world(battle.junction) + Vector3(0, 1.7, 0))
 	var t := "⚡ Floodlight"
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	overlay.draw_rect(Rect2(at.x - 4, at.y - 17, w + 8, 21), Color(0.05, 0.06, 0.07, 0.6))
@@ -1121,10 +1121,10 @@ func _draw_map_labels() -> void:
 ## The mission's goal on the map (8.5 pass): where to upload, where to get out.
 func _draw_goal_markers() -> void:
 	var font := ThemeDB.fallback_font
-	var aired: bool = battle.upload >= Battle.UPLOAD_TURNS
+	var aired: bool = battle.upload >= battle.upload_turns
 	if not aired and battle.box.x >= 0:
 		var at := cam.unproject_position(to_world(battle.box) + Vector3(0, 2.4, 0))
-		_marker(font, at, "▣ UPLOAD HERE %d/%d" % [battle.upload, Battle.UPLOAD_TURNS], Color(1.0, 0.7, 0.35))
+		_marker(font, at, "▣ UPLOAD HERE %d/%d" % [battle.upload, battle.upload_turns], Color(1.0, 0.7, 0.35))
 	var mid := cam.unproject_position(to_world(Vector2i(Battle.W / 2, Battle.H - 1)) + Vector3(0, 0.05, 0.6))
 	_marker(font, mid, "▼ EXIT" + ("" if aired else " (after the upload)"), C_GOOD if aired else C_MUTED)
 	if not aired:
@@ -1175,10 +1175,10 @@ func _goal_marker_rects_now() -> Array[Rect2]:
 	if battle == null or not battle.mission:
 		return out
 	var font := ThemeDB.fallback_font
-	var aired: bool = battle.upload >= Battle.UPLOAD_TURNS
+	var aired: bool = battle.upload >= battle.upload_turns
 	if not aired and battle.box.x >= 0:
 		var at := cam.unproject_position(to_world(battle.box) + Vector3(0, 2.4, 0))
-		out.append(_marker_layout(font, at, "▣ UPLOAD HERE %d/%d" % [battle.upload, Battle.UPLOAD_TURNS])[0])
+		out.append(_marker_layout(font, at, "▣ UPLOAD HERE %d/%d" % [battle.upload, battle.upload_turns])[0])
 	var mid := cam.unproject_position(to_world(Vector2i(Battle.W / 2, Battle.H - 1)) + Vector3(0, 0.05, 0.6))
 	out.append(_marker_layout(font, mid, "▼ EXIT" + ("" if aired else " (after the upload)"))[0])
 	return out
@@ -1901,7 +1901,7 @@ func _capture_mission() -> void:
 	battle.reinforce_in = 1
 	_refresh()
 	await _shot("mission_upload")
-	battle.upload = Battle.UPLOAD_TURNS
+	battle.upload = battle.upload_turns
 	for u in battle.alive_units(Battle.US):
 		u.escaped = true
 	_refresh()
@@ -1916,7 +1916,7 @@ func _capture_tools() -> void:
 	var kesh = battle.units[2]
 	var guards: Array = battle.alive_units(Battle.REGIME)
 	# Lights out: Kesh at the junction box.
-	_place(kesh, Battle.JUNCTION_POS + Vector2i(1, 0))
+	_place(kesh, battle.junction + Vector2i(1, 0))
 	_place(mara, Vector2i(4, 10))
 	_place(you, Vector2i(6, 10))
 	_select(kesh)
@@ -2010,7 +2010,7 @@ func _place(u, p: Vector2i) -> void:
 
 ## Loaded only when autoplay runs: tools/ is excluded from the Android export, and a const
 ## preload of it broke this whole scene on the phone (Nov 25 fresh-eyes review).
-const MISSION_SIM_PATH := "res://tools/mission_sim.gd"
+const MissionBot = preload("res://scripts/tactics/mission_bot.gd")
 const MAX_AUTO_TURNS := 30
 
 
@@ -2029,7 +2029,7 @@ func _autoplay(loud: bool, out: String) -> void:
 			if battle.is_over():
 				break
 			selected = u
-			load(MISSION_SIM_PATH).act(battle, u, loud)
+			MissionBot.act(battle, u, loud)
 			await _sync_nodes()
 			n = await _auto_frame(out, n)
 		if battle.is_over():
@@ -2649,7 +2649,7 @@ func _show_brief() -> void:
 	var body := "1. Get one of yours next to the signal box (UPLOAD HERE) and Upload. Two uploads, one per turn, air the footage.\n" \
 		+ "2. Then get out: anyone on the south edge (EXIT) can Leave.\n\n" \
 		+ "Guards marked ? are on patrol and haven't seen you. Sneak and they only spot you from %d tiles. " % Battle.HIDDEN_SIGHT \
-		+ "A guard who spots you shouts, and shoots next turn. Shots make noise; at %d the alarm brings %d more." % [Battle.NOISE_MAX, Battle.REINFORCEMENTS]
+		+ "A guard who spots you shouts, and shoots next turn. Shots make noise; at %d the alarm brings %d more." % [Battle.NOISE_MAX, battle.reinforcements]
 	_show_card("THE SIGNAL BOX", body, [["Go", func(): _close_card(); cam_goal = Vector3.INF; _frame_camera()]], 700)
 
 

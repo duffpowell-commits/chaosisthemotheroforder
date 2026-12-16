@@ -1,5 +1,5 @@
 # Teodor, night foreman at the Freight Depot. docs/slice-spec.md §7.
-# Voice: short, plain, subtext. People in a police state talk around things.
+# Voice: short, plain, subtext. People who are watched talk around things.
 #
 # Context you can test: aid_runs, knows_skim, lied, confessed, path, loyalty,
 # legitimacy, heat, week. Setting `choice` tells the rules what you did:
