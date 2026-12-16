@@ -16,6 +16,7 @@ const FightSave = preload("res://scripts/fight_save.gd")
 const Sfx = preload("res://scripts/audio.gd")
 const Feel = preload("res://scripts/tactics/feel.gd")
 const PlayStats = preload("res://scripts/stats.gd")
+const Data = preload("res://scripts/sim/data.gd")
 
 const C_FG := Color("e7e3da")
 const C_MUTED := Color("9b988f")
@@ -562,8 +563,8 @@ func _refresh() -> void:
 	var over: bool = battle.is_over()
 	var who := "Your move" if battle.side == Battle.US else "Regime move"
 	if battle.mission:
-		top_label.text = "Turn %d  ·  %s  ·  The Signal Box" % [battle.turn, who]
-		var up := "Upload %d/%d" % [battle.upload, battle.upload_turns] if battle.upload < battle.upload_turns else "AIRED: get out south"
+		top_label.text = "Turn %d  ·  %s  ·  %s" % [battle.turn, who, mission_name()]
+		var up := "%s %d/%d" % [_obj("verb", "Upload"), battle.upload, battle.upload_turns] if battle.upload < battle.upload_turns else _obj("after", "AIRED: get out south")
 		var alarm := ""
 		if battle.alarm:
 			alarm = "  ·  ALARM" + (": %d more in %d" % [battle.reinforcements, battle.reinforce_in] if battle.reinforce_in > 0 else "")
@@ -723,7 +724,7 @@ func _refresh_column() -> void:
 				sb.add_theme_color_override("font_color", C_ACCENT)
 			column.add_child(sb)
 		if battle.can_upload(u):
-			column.add_child(_hud_button("Upload %d/%d" % [battle.upload + 1, battle.upload_turns], _on_upload))
+			column.add_child(_hud_button("%s %d/%d" % [_obj("verb", "Upload"), battle.upload + 1, battle.upload_turns], _on_upload))
 		var hurt = battle.stabilize_target(u)
 		if hurt != null:
 			column.add_child(_hud_button("Stabilize %s" % hurt.name, _on_stabilize))
@@ -1124,9 +1125,9 @@ func _draw_goal_markers() -> void:
 	var aired: bool = battle.upload >= battle.upload_turns
 	if not aired and battle.box.x >= 0:
 		var at := cam.unproject_position(to_world(battle.box) + Vector3(0, 2.4, 0))
-		_marker(font, at, "▣ UPLOAD HERE %d/%d" % [battle.upload, battle.upload_turns], Color(1.0, 0.7, 0.35))
+		_marker(font, at, "▣ %s %d/%d" % [_obj("marker", "UPLOAD HERE"), battle.upload, battle.upload_turns], Color(1.0, 0.7, 0.35))
 	var mid := cam.unproject_position(to_world(Vector2i(Battle.W / 2, Battle.H - 1)) + Vector3(0, 0.05, 0.6))
-	_marker(font, mid, "▼ EXIT" + ("" if aired else " (after the upload)"), C_GOOD if aired else C_MUTED)
+	_marker(font, mid, "▼ EXIT" + ("" if aired else _exit_note()), C_GOOD if aired else C_MUTED)
 	if not aired:
 		for x in range(Battle.W):
 			var poly := _tile_poly(Vector2i(x, Battle.H - 1), 0.04)
@@ -1178,9 +1179,9 @@ func _goal_marker_rects_now() -> Array[Rect2]:
 	var aired: bool = battle.upload >= battle.upload_turns
 	if not aired and battle.box.x >= 0:
 		var at := cam.unproject_position(to_world(battle.box) + Vector3(0, 2.4, 0))
-		out.append(_marker_layout(font, at, "▣ UPLOAD HERE %d/%d" % [battle.upload, battle.upload_turns])[0])
+		out.append(_marker_layout(font, at, "▣ %s %d/%d" % [_obj("marker", "UPLOAD HERE"), battle.upload, battle.upload_turns])[0])
 	var mid := cam.unproject_position(to_world(Vector2i(Battle.W / 2, Battle.H - 1)) + Vector3(0, 0.05, 0.6))
-	out.append(_marker_layout(font, mid, "▼ EXIT" + ("" if aired else " (after the upload)"))[0])
+	out.append(_marker_layout(font, mid, "▼ EXIT" + ("" if aired else _exit_note()))[0])
 	return out
 
 
@@ -1397,7 +1398,10 @@ func _show_result() -> void:
 			"out": r.out.size(), "hurt": r.hurt.size(), "dead": r.dead.size(), "kills": r.kills, "turns": battle.turn,
 			"noise": battle.noise, "alarm": battle.alarm, "surrendered": r.prisoners, "fled": r.fled})
 	var lines: Array[String] = []
-	lines.append("The footage aired." if r.aired else "The screens stayed on the regime's channel.")
+	if battle.mission_id in ["", "signal_box"]:
+		lines.append("The footage aired." if r.aired else "The screens stayed on the regime's channel.")
+	else:
+		lines.append(_obj("done", "The job is done.").trim_suffix(".") + "." if r.success else "The job wasn't done. %s stays as it was." % mission_name())
 	if not r.out.is_empty():
 		lines.append("Got out: %s." % ", ".join(r.out))
 	if not r.hurt.is_empty():
@@ -2646,11 +2650,35 @@ func _close_card() -> void:
 func _show_brief() -> void:
 	if battle == null or not battle.mission:
 		return
+	if not battle.mission_id in ["", "signal_box"]:
+		var def := mission_def()
+		var text := "%s\n\nGuards marked ? are on patrol and haven't seen you. Sneak and they only spot you from %d tiles. " % [str(def.get("brief", "")), Battle.HIDDEN_SIGHT] \
+			+ "A guard who spots you shouts, and shoots next turn. Shots make noise; at %d the alarm brings %d more." % [Battle.NOISE_MAX, battle.reinforcements]
+		_show_card(mission_name().to_upper(), text, [["Go", func(): _close_card(); cam_goal = Vector3.INF; _frame_camera()]], 700)
+		return
 	var body := "1. Get one of yours next to the signal box (UPLOAD HERE) and Upload. Two uploads, one per turn, air the footage.\n" \
 		+ "2. Then get out: anyone on the south edge (EXIT) can Leave.\n\n" \
 		+ "Guards marked ? are on patrol and haven't seen you. Sneak and they only spot you from %d tiles. " % Battle.HIDDEN_SIGHT \
 		+ "A guard who spots you shouts, and shoots next turn. Shots make noise; at %d the alarm brings %d more." % [Battle.NOISE_MAX, battle.reinforcements]
 	_show_card("THE SIGNAL BOX", body, [["Go", func(): _close_card(); cam_goal = Vector3.INF; _frame_camera()]], 700)
+
+
+## The mission's definition (data/missions.json), or {} for the hard-wired Signal Box.
+func mission_def() -> Dictionary:
+	return Data.mission(battle.mission_id) if battle != null and battle.mission_id != "" else {}
+
+
+func mission_name() -> String:
+	return str(mission_def().get("name", "The Signal Box"))
+
+
+## A word for this mission's objective ("verb", "marker", "after", "done"...), else the Signal Box's.
+func _obj(key: String, fallback: String) -> String:
+	return str(mission_def().get("objective", {}).get(key, fallback))
+
+
+func _exit_note() -> String:
+	return " (after the upload)" if battle.mission_id in ["", "signal_box"] else " (after the job)"
 
 
 ## The regime's turn, written down: who moved, who saw whom, who shot whom.

@@ -1,6 +1,7 @@
 extends RefCounted
-## Everything about one run of the Rail Yards slice, as plain data.
-## No scenes, no UI: the rules read and write this, saves serialize it.
+## Everything about one run, as plain data. No scenes, no UI: the rules read and write this, saves serialize it.
+## The first six weeks are the Rail Yards (scripts/sim/rules.gd, phase "yards"); after that the same state
+## carries the whole city (scripts/sim/campaign.gd: phases "city", "republic", "over").
 
 const MAX_WEEKS := 6
 ## Save format. Bumped to 2 for No One Owns Tomorrow (Dec 15, 2026): older saves are set aside, never loaded.
@@ -45,6 +46,33 @@ var surrenders := 0            # guards who gave up, all run (its own stat, not 
 var ending := ""               # empty until the run ends
 var report: Array[String] = []  # this week's report lines
 
+# ---------- the whole game (NOOT; scripts/sim/campaign.gd) ----------
+var phase := "yards"           # "yards", "city", "republic" (drafting the constitution), "over"
+var act := 1
+var difficulty := "standard"   # "story", "standard", "brutal"
+var ngp := 0                   # New Game Plus runs behind this one
+var perks: Array = []          # New Game Plus perks in force
+var hero := {"name": "You", "look": "duff", "loss": "", "cls": "talker"}
+var districts := {}            # id -> {support, control, heat, attention, certainty, status, aid_runs, listens, exposes, ops_done, open, diverted}
+var recruits := {}             # key recruit id -> {state, path, loyalty, knows, lied, lied_week, confessed, betrayed}
+var ledger: Array = []         # every shortcut taken: [{id, week, note}]
+var corruption := 0            # hidden; the ending reads it
+var powers := {}               # foreign power id -> {deals: [], strings, reneged}
+var promises := {}             # faction (key recruit id) -> "made", "refused", "kept", "broken"
+var articles := {}             # constitution article id -> option id
+var article_i := 0
+var stability := 50
+var bolt_holes := 1            # a safehouse the regime doesn't know: survives one raid at Heat 9
+var lay_lows := 0
+var turned := 0                # guards who came over or gave up, all run (Reyk counts them)
+var yards_outcome := ""        # how the Rail Yards weeks ended (a Rules.ENDINGS id)
+var flags := {}                # one-off story and tutorial flags
+var event := {}                # the event card waiting for an answer ({} = none)
+var events_done: Array = []
+var missions_played := 0
+var missions_won := 0
+var weeks_played := 0
+
 var rng := RandomNumberGenerator.new()
 
 
@@ -83,7 +111,35 @@ func to_dict() -> Dictionary:
 		"broadcast_aired": broadcast_aired, "kills": kills, "ending": ending,
 		"prisoners": prisoners, "surrenders": surrenders,
 		"rng_state": rng.state,
+		"phase": phase, "act": act, "difficulty": difficulty, "ngp": ngp, "perks": perks.duplicate(true),
+		"hero": hero.duplicate(true), "districts": districts.duplicate(true), "recruits": recruits.duplicate(true),
+		"ledger": ledger.duplicate(true), "corruption": corruption, "powers": powers.duplicate(true),
+		"promises": promises.duplicate(true), "articles": articles.duplicate(true), "article_i": article_i,
+		"stability": stability, "bolt_holes": bolt_holes, "lay_lows": lay_lows, "turned": turned,
+		"yards_outcome": yards_outcome, "flags": flags.duplicate(true), "event": event.duplicate(true),
+		"events_done": events_done.duplicate(true), "missions_played": missions_played,
+		"missions_won": missions_won, "weeks_played": weeks_played, "report": Array(report),
 	}
+
+
+## The run as save-file text. The RNG state is a 64-bit number, which JSON would round (it keeps 53 bits):
+## it is written as text so a loaded run rolls exactly the dice the saved one would have.
+func to_json() -> String:
+	var d := to_dict()
+	d["rng_state"] = str(rng.state)
+	return JSON.stringify(d)
+
+
+## A run from save-file text, or null if the text isn't a save of this version.
+static func from_json(text: String) -> RefCounted:
+	var j := JSON.new()
+	if j.parse(text) != OK or not (j.data is Dictionary) or int(j.data.get("v", 0)) != SAVE_VERSION:
+		return null
+	var d: Dictionary = load("res://scripts/sim/data.gd").fix_ints(j.data)
+	for key in ["run_seed", "week", "operatives", "zones", "teodor", "rng_state"]:
+		if not d.has(key):
+			return null
+	return from_dict(d)
 
 
 static func from_dict(d: Dictionary) -> RefCounted:
@@ -97,5 +153,15 @@ static func from_dict(d: Dictionary) -> RefCounted:
 	s.zones = d.zones.duplicate(true)
 	s.teodor = d.teodor.duplicate(true)
 	s.rng.seed = d.run_seed
-	s.rng.state = d.rng_state
+	s.rng.state = int(d.rng_state)   # text in a save file (see to_json), a number in a live dict
+	# The whole-game fields: anything a save lacks keeps its default (a Rail Yards-only dict still loads).
+	for key in ["phase", "act", "difficulty", "ngp", "corruption", "article_i", "stability", "bolt_holes",
+			"lay_lows", "turned", "yards_outcome", "missions_played", "missions_won", "weeks_played"]:
+		if d.has(key):
+			s.set(key, d[key])
+	for key in ["perks", "ledger", "events_done", "hero", "districts", "recruits", "powers", "promises",
+			"articles", "flags", "event"]:
+		if d.has(key):
+			s.set(key, d[key].duplicate(true))
+	s.report.assign(d.get("report", []))
 	return s

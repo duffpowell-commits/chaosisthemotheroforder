@@ -107,6 +107,7 @@ func _run() -> void:
 	expect(g.opening == null and g.where == "district", "the natural end lands on the desk")
 
 	# 6. Scripts and the Continue fallback call _new_run() bare: no opening.
+	g.new_opts = {"tutorial": false}   # scripted plans use every action from week 1
 	g._new_run()
 	await _frames(2)
 	expect(g.opening == null and g.where == "district", "_new_run() without the flag goes straight to the desk")

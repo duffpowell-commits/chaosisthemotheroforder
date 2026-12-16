@@ -46,6 +46,7 @@ func _run() -> void:
 	junk.store_string("not json {")
 	junk.close()
 	expect(not g._has_save(), "a broken save file is set aside too")
+	g.new_opts = {"tutorial": false}   # scripted plans use every action from week 1
 	g._new_run()
 	await _frames(2)
 	var op: int = g.s.ready_operatives()[0]
@@ -69,6 +70,7 @@ func _run() -> void:
 	await _frames(2)
 	expect(g.plan.has(op) and g.plan[op].action == "lay_low", "Continue restores the plan")
 	# A new run drops the old plan.
+	g.new_opts = {"tutorial": false}   # scripted plans use every action from week 1
 	g._new_run()
 	expect(not FileAccess.file_exists(g.PLAN_PATH) and g.plan.is_empty(), "new run clears the old plan")
 	# The fight pauses on back, resumes on back, and pauses on focus-out.
@@ -133,6 +135,7 @@ func _settings_checks() -> void:
 	for c in g.get_children():
 		if c is CanvasLayer and c.layer == 30:
 			c.queue_free()
+	g.new_opts = {"tutorial": false}   # scripted plans use every action from week 1
 	g._new_run()
 	await _frames(3)
 	await _shot("9_district_huge_text.png")
@@ -189,6 +192,7 @@ func _sheet_open(n: Node) -> bool:
 ## the scene's state (district and fight) without the tester typing it.
 func _bug_checks() -> void:
 	var g = current_scene
+	g.new_opts = {"tutorial": false}   # scripted plans use every action from week 1
 	g._new_run()
 	await _frames(2)
 	var sheet = g.SettingsSheet.open(g, g.show_title)
@@ -251,6 +255,7 @@ func _bug_checks() -> void:
 func _fight_save_checks() -> void:
 	var FightSave = load("res://scripts/fight_save.gd")
 	var g = current_scene
+	g.new_opts = {"tutorial": false}   # scripted plans use every action from week 1
 	g._new_run()
 	await _frames(2)
 	expect(not FightSave.exists(), "a new run has no saved fight")
@@ -306,6 +311,7 @@ func _fight_save_checks() -> void:
 	change_scene_to_file("res://scenes/game.tscn")
 	await _frames(5)
 	g = current_scene
+	g.new_opts = {"tutorial": false}   # scripted plans use every action from week 1
 	g._new_run()
 	g.s.week = 2
 	g.s.cash = 6
@@ -374,6 +380,7 @@ func _desk_tap_checks() -> void:
 	change_scene_to_file("res://scenes/game.tscn")
 	await _frames(5)
 	var g = current_scene
+	g.new_opts = {"tutorial": false}   # scripted plans use every action from week 1
 	g._new_run()
 	await _frames(3)
 	var op: int = g.s.ready_operatives()[0]

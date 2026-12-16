@@ -1,0 +1,136 @@
+{
+ "endings": [
+  {
+   "id": "unowned",
+   "title": "No One Owns Tomorrow",
+   "art": "res://assets/ui/story/end_unowned.jpg",
+   "grade": 1.0,
+   "tone": "good",
+   "text": "You served your term and they voted you out, by a margin that stung. The courts have ruled against the government eleven times and the government is still there. The cartoon of you in Thursday's paper wasn't fair. You bought a copy anyway. Mara runs a clinic. Kesh watches a door for a living and gets paid on time. Nobody has put your face on anything."
+  },
+  {
+   "id": "open_republic",
+   "title": "The Open Republic",
+   "art": "res://assets/ui/story/end_republic.jpg",
+   "grade": 0.9,
+   "tone": "good",
+   "text": "It holds. Not cleanly. There are things in the foundations you'd rather nobody dug up, and a commission that is digging. The assembly argues about bins. The port runs. People complain about the government in cafés, loudly, by name, and go home afterwards."
+  },
+  {
+   "id": "federation",
+   "title": "The Twelve",
+   "art": "res://assets/ui/story/end_federation.jpg",
+   "grade": 0.75,
+   "tone": "mixed",
+   "text": "There is no capital any more, not really. Twelve districts, twelve councils, one shared account that is always overdrawn. Saltmarket and Brightwater haven't spoken in a year. Nobody can order anybody to do anything, which was the point, and is also the problem. It works the way a family works."
+  },
+  {
+   "id": "long_emergency",
+   "title": "The Long Emergency",
+   "art": "res://assets/ui/story/end_emergency.jpg",
+   "grade": 0.45,
+   "tone": "dark",
+   "text": "The emergency powers were for ninety days. That was a while ago. Things are better than they were; everyone says so, and they say it without lowering their voices, mostly. The elections are scheduled. They have been scheduled three times. You mean it every time."
+  },
+  {
+   "id": "new_continuity",
+   "title": "The New Continuity",
+   "art": "res://assets/ui/story/end_continuity.jpg",
+   "grade": 0.2,
+   "tone": "dark",
+   "visors": true,
+   "text": "The ministry has new paint and the same third floor. Your people stand at the doors in visors now; it was a practical decision and you remember making it. Somewhere in the Rail Yards, three people are handing out soup and keeping the lights off. You've read the file. They're good."
+  },
+  {
+   "id": "garrison",
+   "title": "Occupiers' Peace",
+   "art": "res://assets/ui/story/end_garrison.jpg",
+   "grade": 0.3,
+   "tone": "dark",
+   "visors": true,
+   "text": "You hold the city. That's the word everyone uses: hold. The districts you took before they were ready have a patrol on every corner and a look on every face that you recognise, because you used to wear it. It's quiet. You know exactly what kind of quiet."
+  },
+  {
+   "id": "client_state",
+   "title": "Under Management",
+   "art": "res://assets/ui/story/end_client.jpg",
+   "grade": 0.35,
+   "tone": "dark",
+   "text": "Caldera is free, and its creditors are thrilled. The port answers to the Compact, the tower to the Colonel, the newspaper to the Committee. You sign what the advisers draft. They are very respectful about it. They always let you hold the pen."
+  },
+  {
+   "id": "counter_coup",
+   "title": "Ninety Days",
+   "art": "res://assets/ui/story/end_coup.jpg",
+   "grade": 0.1,
+   "tone": "dark",
+   "text": "You gave away everything a government needs to stand up, in the first month, to people who hadn't agreed with each other since the Square. The general didn't even need tanks. He needed a Tuesday. They call it the restoration. Your constitution is in a museum, in the room about mistakes."
+  },
+  {
+   "id": "window_closes",
+   "title": "The Window Closes",
+   "art": "res://assets/ui/story/end_window.jpg",
+   "grade": 0.0,
+   "tone": "dark",
+   "text": "It took too long. The Continuity Government passed a bill, bought a few thousand cameras and outlasted you, the way a landlord outlasts a tenant. Nobody was shot. Nothing changed. People still tell the story of the year it nearly did, quietly, to people they trust."
+  },
+  {
+   "id": "captured",
+   "title": "Captured",
+   "art": "res://assets/ui/story/end_captured.jpg",
+   "grade": 0.15,
+   "tone": "dark",
+   "text": "They came at four in the morning. The interview room has no windows. Somewhere above you the cell is still working: the posters, the aid runs, the names. Whatever you built is walking on without you now."
+  },
+  {
+   "id": "fallen",
+   "title": "One of the Names",
+   "art": "res://assets/ui/story/end_fallen.jpg",
+   "grade": 0.15,
+   "tone": "dark",
+   "text": "You didn't come back. There's a list the movement reads out at the start of every meeting, and you are on it now, between a welder and a nurse. They argue about what you would have wanted. They're mostly wrong. They keep going anyway."
+  }
+ ],
+ "credits": [
+  [
+   "NO ONE OWNS TOMORROW",
+   ""
+  ],
+  [
+   "A 3i'd Fox Studios game",
+   ""
+  ],
+  [
+   "Created and directed by",
+   "Duff Powell"
+  ],
+  [
+   "Design, story and the Ledger",
+   "Duff Powell"
+  ],
+  [
+   "Built by",
+   "the 3i'd Fox crew"
+  ],
+  [
+   "Engine",
+   "Godot Engine 4.8 (MIT licence)"
+  ],
+  [
+   "Sound",
+   "CC0 recordings: see assets/audio/SOURCES.md"
+  ],
+  [
+   "Typeface",
+   "Special Elite (Apache 2.0)"
+  ],
+  [
+   "Thanks",
+   "Everyone who played an early build and said what was wrong with it."
+  ],
+  [
+   "",
+   "The movement shows faces. The regime never does."
+  ]
+ ]
+}

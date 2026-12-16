@@ -10,6 +10,8 @@ const Dialogue = preload("res://scripts/dialogue/dialogue.gd")
 const Story = preload("res://scripts/dialogue/story.gd")
 const Battle = preload("res://scripts/tactics/battle.gd")
 
+const SUITES := ["res://tests/noot_tests.gd"]
+
 var failures := 0
 var passed := 0
 
@@ -35,24 +37,29 @@ func _init() -> void:
 	# `-- --fixture res://path.gd` runs that file's test_ methods with this same harness instead of ours
 	# (tools/test_runner_selftest.sh uses it to prove a script error fails).
 	var args := OS.get_cmdline_user_args()
-	var target: Object = self
+	var targets: Array = [self]
 	var fx := args.find("--fixture")
 	if fx >= 0 and fx + 1 < args.size():
-		target = load(args[fx + 1]).new()
-		if target.has_method("bind"):
+		targets = [load(args[fx + 1]).new()]
+	else:
+		# More suites with the same harness (NOOT, Dec 15): each is a RefCounted with bind(harness) and test_ methods.
+		for path in SUITES:
+			targets.append(load(path).new())
+	for target in targets:
+		if target != self and target.has_method("bind"):
 			target.bind(self)
-	for m in target.get_method_list():
-		if m.name.begins_with("test_"):
-			var before := failures
-			var errors_before := script_errors.count
-			target.call(m.name)
-			if script_errors.count > errors_before:
-				failures += 1
-				print("  script error: ", script_errors.last)
-			if failures == before:
-				passed += 1
-			else:
-				print("FAIL ", m.name)
+		for m in target.get_method_list():
+			if m.name.begins_with("test_"):
+				var before := failures
+				var errors_before := script_errors.count
+				target.call(m.name)
+				if script_errors.count > errors_before:
+					failures += 1
+					print("  script error: ", script_errors.last)
+				if failures == before:
+					passed += 1
+				else:
+					print("FAIL ", m.name)
 	OS.remove_logger(script_errors)
 	print("%d passed, %d failed" % [passed, failures])
 	quit(1 if failures > 0 else 0)
@@ -1384,10 +1391,10 @@ func test_mission_definitions_are_playable() -> void:
 		check(str(def.get("brief", "")).length() > 40 and str(def.get("name", "")) != "", id + ": has a name and a brief")
 		# A bot can finish it at all (not a balance check; tools/mission_table.gd does that).
 		var won := false
-		for seed_value in range(1, 13):
-			var p = MissionBot.play({"mission": id, "seed": seed_value, "legitimacy": 1, "squad": [
-				{"name": "You", "op": 0, "is_you": true}, {"name": "A", "op": 1}, {"name": "B", "op": 2},
-				{"name": "C", "op": 3}, {"name": "D", "op": 4}]}, false)
+		var crew := [{"name": "You", "op": 0, "is_you": true}, {"name": "A", "op": 1}, {"name": "B", "op": 2},
+			{"name": "C", "op": 3}, {"name": "D", "op": 4}, {"name": "E", "op": 5}].slice(0, int(def.get("ref_squad", 4)))
+		for seed_value in range(1, 25):
+			var p = MissionBot.play({"mission": id, "seed": seed_value, "legitimacy": 1, "squad": crew}, false)
 			var r: Dictionary = p.mission_result()
 			if r.success and not r.out.is_empty():
 				won = true

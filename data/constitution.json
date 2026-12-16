@@ -1,0 +1,366 @@
+{
+ "preamble": "You have the building. Seven questions are on the table. Every answer gives something away or keeps it.",
+ "articles": [
+  {
+   "id": "economy",
+   "title": "Article 1: The Port and the Plants",
+   "question": "Who owns the things that make money?",
+   "options": [
+    {
+     "id": "councils",
+     "title": "The people who work them",
+     "text": "Workers' councils run the port and the plants. Slow meetings. Nobody skims without forty witnesses.",
+     "stability": -6,
+     "corruption": -1,
+     "give": true,
+     "keeps": [
+      "teodor"
+     ],
+     "econ": "cooperative"
+    },
+    {
+     "id": "mixed",
+     "title": "Public pipes, private shops",
+     "text": "Utilities are public, the rest is private, and the unions get a chair at every table.",
+     "stability": 0,
+     "corruption": 0,
+     "keeps": [
+      "teodor"
+     ],
+     "econ": "social"
+    },
+    {
+     "id": "ministry",
+     "title": "A Reconstruction Ministry",
+     "text": "One ministry holds all of it until things settle. You appoint the minister.",
+     "stability": 6,
+     "corruption": 2,
+     "hoard": true,
+     "breaks": [
+      "teodor"
+     ],
+     "econ": "command",
+     "ledger": "emergency"
+    },
+    {
+     "id": "concession",
+     "title": "Honour the lease",
+     "text": "The terminal stays with the Meridian Compact. The rest follows their advice.",
+     "stability": 4,
+     "corruption": 1,
+     "breaks": [
+      "teodor"
+     ],
+     "econ": "market",
+     "needs": {
+      "power": "meridian",
+      "strings": 2
+     },
+     "strings": 1
+    }
+   ]
+  },
+  {
+   "id": "wealth",
+   "title": "Article 2: What They Took",
+   "question": "What happens to the fortunes the Continuity families made?",
+   "options": [
+    {
+     "id": "fund",
+     "title": "A public fund, audited in the open",
+     "text": "Everything seized goes into a fund anyone can read the books of. Including the parts that embarrass your friends.",
+     "stability": -5,
+     "corruption": -1,
+     "give": true,
+     "keeps": [
+      "brisa"
+     ]
+    },
+    {
+     "id": "tax",
+     "title": "Tax them and leave them standing",
+     "text": "They keep the houses. They pay for the hospitals.",
+     "stability": 0,
+     "corruption": 0,
+     "keeps": [
+      "brisa"
+     ]
+    },
+    {
+     "id": "quiet",
+     "title": "They keep it and fund the new order",
+     "text": "The families stay rich and become very generous. Nobody writes it down.",
+     "stability": 6,
+     "corruption": 2,
+     "hoard": true,
+     "breaks": [
+      "brisa"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "courts",
+   "title": "Article 3: The Bench",
+   "question": "Who can tell you no?",
+   "options": [
+    {
+     "id": "independent",
+     "title": "Judges you can't fire",
+     "text": "A bench that can overrule you, and will, in the first month, about something you care about.",
+     "stability": -4,
+     "corruption": -2,
+     "give": true
+    },
+    {
+     "id": "vetted",
+     "title": "A vetted bench",
+     "text": "Yours for now. Elected later. 'Later' has a date on it.",
+     "stability": 2,
+     "corruption": 1
+    },
+    {
+     "id": "tribunals",
+     "title": "Emergency tribunals",
+     "text": "Fast courts that answer to the council. The council is you.",
+     "stability": 6,
+     "corruption": 3,
+     "hoard": true,
+     "ledger": "emergency"
+    }
+   ]
+  },
+  {
+   "id": "press",
+   "title": "Article 4: The Press",
+   "question": "Who gets to say you're wrong?",
+   "options": [
+    {
+     "id": "free",
+     "title": "Anyone can print anything",
+     "text": "Including about you. Especially about you. The first cartoon is already drawn.",
+     "stability": -5,
+     "corruption": -2,
+     "give": true
+    },
+    {
+     "id": "licensed",
+     "title": "A licensing board",
+     "text": "A light touch, they say. The board is appointed.",
+     "stability": 2,
+     "corruption": 1
+    },
+    {
+     "id": "one_voice",
+     "title": "One national broadcaster",
+     "text": "Unbroken Radio becomes the national broadcaster. The only one. It did earn it.",
+     "stability": 5,
+     "corruption": 3,
+     "hoard": true,
+     "ledger": "cult"
+    }
+   ]
+  },
+  {
+   "id": "terms",
+   "title": "Article 5: The Exit",
+   "question": "When do you leave?",
+   "options": [
+    {
+     "id": "one_term",
+     "title": "One term, then out",
+     "text": "Four years. In writing. Your name is in the clause so there's no confusion.",
+     "stability": -3,
+     "corruption": -3,
+     "give": true,
+     "keeps": [
+      "juno"
+     ]
+    },
+    {
+     "id": "two_terms",
+     "title": "Two terms, with elections",
+     "text": "Elections inside a year, and at most two terms for anyone.",
+     "stability": 1,
+     "corruption": 0,
+     "keeps": [
+      "juno"
+     ]
+    },
+    {
+     "id": "until_stable",
+     "title": "Until the country is stable",
+     "text": "You stay until it's safe to go. You'll know when.",
+     "stability": 6,
+     "corruption": 4,
+     "hoard": true,
+     "breaks": [
+      "juno"
+     ],
+     "ledger": "emergency"
+    }
+   ]
+  },
+  {
+   "id": "amnesty",
+   "title": "Article 6: The Reckoning",
+   "question": "What about the people who served them? And what about yours?",
+   "options": [
+    {
+     "id": "truth",
+     "title": "A truth commission",
+     "text": "It hears everything. Including what your side did, in whose name, on which night.",
+     "stability": -6,
+     "corruption": -3,
+     "give": true,
+     "keeps": [
+      "reyk",
+      "pryce_hall"
+     ]
+    },
+    {
+     "id": "ranks",
+     "title": "Amnesty for the ranks, trials for the orders",
+     "text": "The people who signed go to court. The people who stood in line go home.",
+     "stability": 2,
+     "corruption": 0,
+     "keeps": [
+      "reyk",
+      "pryce_hall"
+     ]
+    },
+    {
+     "id": "purge",
+     "title": "Purge them",
+     "text": "No hearings. Lists. It's quicker and everyone already knows who they are.",
+     "stability": 3,
+     "corruption": 3,
+     "hoard": true,
+     "breaks": [
+      "reyk",
+      "pryce_hall"
+     ],
+     "ledger": "killing"
+    }
+   ]
+  },
+  {
+   "id": "center",
+   "title": "Article 7: The Districts",
+   "question": "Who runs the districts?",
+   "options": [
+    {
+     "id": "districts",
+     "title": "They run themselves",
+     "text": "The center asks. It doesn't tell. Twelve districts, twelve opinions about bins.",
+     "stability": -6,
+     "corruption": -2,
+     "give": true,
+     "keeps": [
+      "corvina"
+     ]
+    },
+    {
+     "id": "shared",
+     "title": "Shared powers",
+     "text": "A districts' chamber with a veto. It will use it.",
+     "stability": -1,
+     "corruption": -1,
+     "keeps": [
+      "corvina"
+     ]
+    },
+    {
+     "id": "one_chain",
+     "title": "One chain of command",
+     "text": "One government. One desk things stop at. It's faster.",
+     "stability": 6,
+     "corruption": 3,
+     "hoard": true,
+     "breaks": [
+      "corvina"
+     ]
+    }
+   ]
+  }
+ ],
+ "remnants": [
+  {
+   "id": "general",
+   "after": 2,
+   "title": "The General's Offer",
+   "text": "A retired police general asks for ten minutes. He can keep order in the districts that don't like you, he says. He has men, lists and no interest in politics. He says that twice.",
+   "options": [
+    {
+     "id": "accept",
+     "label": "Give him the districts that won't settle.",
+     "stability": 8,
+     "corruption": 3,
+     "ledger": "emergency",
+     "tag": "dirty"
+    },
+    {
+     "id": "refuse",
+     "label": "Thank him. Take his lists. Send him home.",
+     "stability": -4,
+     "corruption": 0,
+     "tag": "clean"
+    }
+   ]
+  },
+  {
+   "id": "files",
+   "after": 4,
+   "title": "The Files",
+   "text": "Kesh finds the regime's informant files in a basement in Northgate. Some of the names are theirs. Some are yours.",
+   "options": [
+    {
+     "id": "publish",
+     "label": "Publish all of it. Every name.",
+     "stability": -5,
+     "corruption": -2,
+     "tag": "clean"
+    },
+    {
+     "id": "burn",
+     "label": "Burn it. Nobody needs to know who talked.",
+     "stability": 2,
+     "corruption": 1,
+     "ledger": "secrecy",
+     "tag": "mid"
+    },
+    {
+     "id": "keep",
+     "label": "Keep it somewhere safe. Somewhere yours.",
+     "stability": 3,
+     "corruption": 3,
+     "ledger": "blackmail",
+     "tag": "dirty"
+    }
+   ]
+  },
+  {
+   "id": "poster",
+   "after": 6,
+   "title": "The Anniversary Poster",
+   "text": "The print shop on Lantern Row wants to know what goes on the anniversary poster. They've mocked one up. It's your face. It's a good likeness.",
+   "options": [
+    {
+     "id": "no_face",
+     "label": "No face. Print the date and a blank space.",
+     "stability": 0,
+     "corruption": -1,
+     "tag": "clean"
+    },
+    {
+     "id": "face",
+     "label": "Print it. People need something to look at.",
+     "stability": 3,
+     "corruption": 2,
+     "ledger": "cult",
+     "tag": "dirty"
+    }
+   ]
+  }
+ ]
+}

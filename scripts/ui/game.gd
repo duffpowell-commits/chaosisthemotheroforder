@@ -7,6 +7,9 @@ const Config = preload("res://scripts/config.gd")
 const Opening = preload("res://scripts/ui/opening.gd")
 const RunState = preload("res://scripts/sim/run_state.gd")
 const Rules = preload("res://scripts/sim/rules.gd")
+const Campaign = preload("res://scripts/sim/campaign.gd")
+const Data = preload("res://scripts/sim/data.gd")
+const Screens = preload("res://scripts/ui/screens.gd")
 const Policies = preload("res://scripts/sim/policies.gd")
 const Text = preload("res://scripts/ui/text.gd")
 const Dialogue = preload("res://scripts/dialogue/dialogue.gd")
@@ -46,7 +49,7 @@ const ACTION_ICONS := {
 	"scavenge": "action_scavenge", "listen": "action_listen", "lay_low": "action_lay_low",
 	"diversion": "action_diversion", "signal_box": "tool_radio_call", "rally": "res_legitimacy",
 	"seize": "res_heat", "see_teodor": "action_see_teodor", "strike": "action_see_teodor",
-	"confess": "action_see_teodor",
+	"confess": "action_see_teodor", "meet": "res_people", "op": "tool_radio_call", "safehouse": "action_lay_low",
 }
 const DOSSIER := "res://assets/ui/dossier/%s.png"
 const INK_SHADER := preload("res://shaders/ui_ink_stamp.gdshader")
@@ -59,7 +62,7 @@ const OP_FACES := {
 }
 const TEODOR_FACE := "res://assets/portraits/teodor_guarded_warm.png"
 const STORY_ACTIONS := ["see_teodor", "strike", "confess"]
-const RISKY_ACTIONS := ["scavenge", "diversion", "signal_box", "rally", "seize"]
+const RISKY_ACTIONS := ["scavenge", "diversion", "signal_box", "rally", "seize", "op"]
 
 var s: RunState
 var plan := {}  # operative index -> plan entry
@@ -127,9 +130,9 @@ func show_title() -> void:
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	screen.add_child(box)
 	box.add_child(_typed(Config.TITLE.to_upper(), 48, C_FG))
-	box.add_child(_label("The Rail Yards  ·  District 7, Port Varga", 22, C_MUTED))
+	box.add_child(_label("Port Varga, Caldera  ·  it starts in the Rail Yards", 22, C_MUTED))
 	box.add_child(_spacer(12))
-	box.add_child(_label("Six weeks. One district. The Continuity Government is watching.", 20, C_FG, true))
+	box.add_child(_label("Twelve districts. One government that doesn't let up. Then the hard part.", 20, C_FG, true))
 	box.add_child(_spacer(12))
 	var row := _hbox(14)
 	box.add_child(row)
@@ -138,7 +141,7 @@ func show_title() -> void:
 	var fight := _ink_button("FIGHT NOW  ▶", _fight_now, true)
 	fight.custom_minimum_size.x = 280
 	row.add_child(fight)
-	for pair in ([["CONTINUE FIGHT" if FightSave.exists() else "CONTINUE", _continue_run]] if _has_save() else []) + [["NEW RUN", _new_run.bind(true)]]:
+	for pair in ([["CONTINUE FIGHT" if FightSave.exists() else "CONTINUE", _continue_run]] if _has_save() else []) + [["NEW GAME", func(): Screens.new_game(self)]]:
 		var b := _ink_button(pair[0], pair[1], false)
 		b.custom_minimum_size.x = 270 if pair[0] == "CONTINUE FIGHT" else 220
 		b.add_theme_color_override("font_color", C_PAPER)
@@ -163,6 +166,9 @@ func _fight_now() -> void:
 
 
 func show_district() -> void:
+	if s.phase != "yards":
+		Screens.route(self)   # the city, an event card, an act card, the Republic or the ending
+		return
 	where = "district"
 	Sfx.fx("paper")
 	_clear()
@@ -230,7 +236,7 @@ func show_report() -> void:
 	var head := _hbox(16)
 	col.add_child(head)
 	head.add_child(_stamp("WEEK %d · REPORT" % (s.week - (0 if s.is_over() else 1)), C_STAMP, 30, -2.0))
-	head.add_child(_typed("FILE 07 · RAIL YARDS CELL · WHAT THEY SAY / WHAT HAPPENED", 20, C_INK_SOFT))
+	head.add_child(_typed(("FILE 07 · RAIL YARDS CELL" if in_yards() else "PORT VARGA · ACT %d" % s.act) + " · WHAT THEY SAY / WHAT HAPPENED", 20, C_INK_SOFT))
 	if s.prisoners > 0:   # White Flag: always in view, even when the week's lines scroll
 		head.add_child(_stamp("PRISONERS · %d HELD" % s.prisoners, C_INK, 24, 2.0))
 	# A busy week's report scrolls; the button forward stays on screen.
@@ -249,11 +255,11 @@ func show_report() -> void:
 	var slug := _panel(C_STAMP)
 	slug.add_child(_label("CONTINUITY NEWS 24", 22, C_PAPER))
 	tvc.add_child(slug)
-	var bulletin := Text.regime_bulletin(s)
+	var bulletin := Text.regime_bulletin(s) if in_yards() else Text.city_bulletin(s)
 	# The lead story goes on the studio screen of the woodcut TV set.
 	# The woodcut TV set, live from the studio; the bulletin reads out under it.
 	var live := CenterContainer.new()
-	live.add_child(_stamp("● LIVE · DISTRICT 7", C_STAMP, 22, -3.0))
+	live.add_child(_stamp("● LIVE · DISTRICT 7" if in_yards() else "● LIVE · PORT VARGA", C_STAMP, 22, -3.0))
 	tvc.add_child(_framed("res://assets/ui/woodcut/report_frame_cn24.png", Rect2(0.205, 0.30, 0.59, 0.45), live))
 	for line in bulletin:
 		tvc.add_child(_label(line, 20, C_INK, true))
@@ -272,8 +278,12 @@ func show_report() -> void:
 	for line in s.report:
 		rc.add_child(_typed("— " + line, 22, C_INK, true))
 	row.add_child(_on_desk(radio, "report_radio", true))
-	col.add_child(_ink_button("SEE THE ENDING  ▶" if s.is_over() else "PLAN WEEK %d  ▶" % s.week,
-		show_ending if s.is_over() else _start_planning, true))
+	var next_label := "PLAN WEEK %d  ▶" % s.week
+	if s.is_over():
+		next_label = "SEE THE ENDING  ▶"
+	elif s.phase == "republic":
+		next_label = "THE REPUBLIC  ▶"
+	col.add_child(_ink_button(next_label, show_ending if s.is_over() else _start_planning, true))
 ## A dialogue scene (docs/slice-spec.md §11.4): portrait, speaker, line, then
 ## either Continue or the choices. Calls on_done(vars) when the scene ends.
 func show_dialogue(node: String, on_done: Callable) -> void:
@@ -381,6 +391,9 @@ func _dialogue_finish_fast() -> void:
 
 
 func show_ending() -> void:
+	if not Data.row("endings", "endings", s.ending).is_empty():
+		Screens.ending(self)   # the whole game's endings (data/endings.json): art, the Ledger's lines, credits
+		return
 	where = "ending"
 	Sfx.fx("paper")
 	_clear()
@@ -409,8 +422,7 @@ func show_ending() -> void:
 
 ## with_opening: the NEW RUN buttons play "Two Cuts" first (skippable). Scripts and fallbacks call it bare.
 func _new_run(with_opening := false) -> void:
-	s = RunState.create(int(Time.get_unix_time_from_system()) % 1000000)
-	Rules.start_week(s)
+	s = Campaign.new_run(int(Time.get_unix_time_from_system()) % 1000000, new_opts)
 	plan.clear()
 	FightSave.clear()
 	_save()   # saved before the opening: leaving mid-way, Continue lands on week 1
@@ -422,6 +434,7 @@ func _new_run(with_opening := false) -> void:
 
 
 var opening: Control   # "Two Cuts" while it plays (scripts/ui/opening.gd)
+var new_opts := {}     # what NEW GAME chose: {difficulty, hero, ngp, perks} (Screens.new_game fills it)
 
 
 func _play_opening() -> void:
@@ -442,9 +455,7 @@ func _play_opening() -> void:
 func _has_save() -> bool:
 	if not FileAccess.file_exists(SAVE_PATH):
 		return false
-	var j := JSON.new()   # not JSON.parse_string: a broken file would print an engine error
-	if j.parse(FileAccess.get_file_as_string(SAVE_PATH)) == OK and j.data is Dictionary \
-			and int(j.data.get("v", 0)) == RunState.SAVE_VERSION:
+	if RunState.from_json(FileAccess.get_file_as_string(SAVE_PATH)) != null:
 		return true
 	_set_old_save_aside()
 	return false
@@ -469,8 +480,11 @@ func _continue_run() -> void:
 	if not _has_save():
 		show_title()
 		return
-	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
-	s = RunState.from_dict(_fix_ints(d))
+	s = RunState.from_json(FileAccess.get_file_as_string(SAVE_PATH))
+	if s == null:
+		_set_old_save_aside()
+		show_title()
+		return
 	# Left mid-fight: straight back into the Signal Box at the saved turn (QoL step 4).
 	var fight := FightSave.load_for(s.run_seed, s.week)
 	if not fight.is_empty() and not s.is_over():
@@ -493,33 +507,34 @@ func _start_planning() -> void:
 
 func _end_week() -> void:
 	var entries := plan.values()
-	var err := Rules.validate(s, entries)
+	var err := Campaign.validate(s, entries)
 	if err != "":
 		message.text = err
 		return
 	# Teodor's scenes play first: what you say in them decides the plan's choice.
-	_play_scenes(Story.pre_scenes(s, entries), entries, func(): _resolve(entries, true))
+	_play_scenes(Story.pre_scenes(s, entries) if in_yards() else [], entries, func(): _resolve(entries, true))
 
 
 ## with_story: the UI passes true so the night-before dream can play (scripts call it bare and go straight on).
 func _resolve(entries: Array, with_story := false) -> void:
 	var before: Dictionary = s.teodor.duplicate(true)
-	if entries.any(func(e): return e.action == "signal_box"):
-		# M5: pay and run diversions, play the mission, finish the week after.
-		Rules.begin_resolve(s, entries)
+	before["_yards"] = in_yards()   # Teodor's after-scenes belong to the Rail Yards weeks
+	if not Campaign.mission_entry(s, entries).is_empty():
+		# Pay and run diversions, play the mission, finish the week after.
+		Campaign.begin_resolve(s, entries)
 		if not s.is_over():
 			Engine.set_meta("mission", {"state": s, "entries": entries, "teodor_before": before,
-				"params": Rules.mission_params(s, entries)})
+				"params": Campaign.mission_params(s, entries)})
 			_save_plan()  # "Quit and replan the week" brings this plan back, not an older half of it
 			var go := func(_vars = {}): get_tree().change_scene_to_file("res://scenes/tactical.tscn")
-			if with_story and not _dream_seen():
+			if with_story and in_yards() and not _dream_seen():
 				_mark_dream_seen()   # once per run, whether you sleep or stay up (chapter1.dlg "dream")
 				show_dialogue("dream", go)
 			else:
 				go.call()
 			return
 	else:
-		Rules.resolve_week(s, entries)
+		Campaign.resolve_week(s, entries)
 	_after_resolve(entries, before)
 
 
@@ -542,7 +557,7 @@ func _mark_dream_seen() -> void:
 ## Back from the Signal Box with its result: finish the week it interrupted.
 func _after_mission(m: Dictionary) -> void:
 	s = m.state
-	Rules.finish_resolve(s, m.entries, m.result)
+	Campaign.finish_resolve(s, m.entries, m.result)
 	_after_resolve(m.entries, m.teodor_before)
 
 
@@ -550,10 +565,12 @@ func _after_resolve(entries: Array, before: Dictionary) -> void:
 	plan.clear()
 	_save()
 	# Rules moves to the next week unless the run ended mid-week (week six's end does move it on).
-	var done_week: int = s.week - 1 if (not s.is_over() or s.ending == "window_closes") else s.week
+	var done_week: int = maxi(1, s.week - 1) if (not s.is_over() or s.ending == "window_closes") else s.week
 	PlayStats.log_event("week_done", {"week": done_week, "heat": s.heat, "cash": s.cash,
 		"legitimacy": s.legitimacy, "ops": s.operatives.size(), "actions": entries.map(func(e): return e.action)})
-	var beats := Story.post_beats(before, s.teodor, entries).map(func(n): return {"node": n})
+	var beats: Array = []
+	if before.get("_yards", true):
+		beats = Story.post_beats(before, s.teodor, entries).map(func(n): return {"node": n})
 	_play_scenes(beats, [], show_report)
 
 
@@ -573,7 +590,7 @@ func _play_scenes(scenes: Array, entries: Array, done: Callable) -> void:
 func _save() -> void:
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify(s.to_dict()))
+		f.store_string(s.to_json())
 	_save_plan()
 
 
@@ -597,7 +614,7 @@ func _load_plan() -> void:
 		var ready: Array = s.ready_operatives()
 		for k in d.plan:
 			var e = _fix_ints(d.plan[k])
-			if e is Dictionary and Text.ACTIONS.has(e.get("action", "")) and int(k) in ready:
+			if e is Dictionary and (Text.ACTIONS.has(e.get("action", "")) or Text.CITY_ACTIONS.has(e.get("action", ""))) and int(k) in ready:
 				plan[int(k)] = e
 
 
@@ -672,8 +689,8 @@ func _pick_action(op: int) -> void:
 			continue
 		var pa: String = plan[k].action
 		planned[pa] = planned.get(pa, 0) + 1
-		cash_left -= int(Rules.ACTIONS[pa].cash)
-		sup_left -= int(Rules.ACTIONS[pa].supplies)
+		cash_left -= int(cost_of(pa).cash)
+		sup_left -= int(cost_of(pa).supplies)
 	# Header: the red week stamp, who it's for, and Cancel (no row lost at the bottom).
 	# Case-file header: the operative's photo taped on, the week stamp, a typed
 	# file line, a faded CONFIDENTIAL stamp, and CLOSE.
@@ -686,7 +703,7 @@ func _pick_action(op: int) -> void:
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(titles)
 	titles.add_child(_stamp("WEEK %d · ORDERS" % s.week, C_STAMP, 30, -2.0))
-	var for_lbl := _label("FILE 07 · RAIL YARDS CELL · FOR: " + ("YOU" if who.is_you else who.name.to_upper()), 20, C_INK_SOFT)
+	var for_lbl := _label(("FILE 07 · RAIL YARDS CELL" if in_yards() else "PORT VARGA CELL") + " · FOR: " + ("YOU" if who.is_you else who.name.to_upper()), 20, C_INK_SOFT)
 	for_lbl.add_theme_font_override("font", TYPE_FONT)
 	titles.add_child(for_lbl)
 	var conf := _stamp("CONFIDENTIAL", C_STAMP, 24, 6.0)
@@ -703,8 +720,8 @@ func _pick_action(op: int) -> void:
 	grid.add_theme_constant_override("v_separation", 11)
 	list.add_child(grid)
 	var story: Array[String] = []
-	for a in Rules.available_actions(s):
-		if a in STORY_ACTIONS:
+	for a in Campaign.available_actions(s):
+		if a in STORY_ACTIONS and in_yards():
 			story.append(a)
 		else:
 			grid.add_child(_on_desk(_action_tile(a, op, planned.get(a, 0), cash_left, sup_left), a))
@@ -716,9 +733,9 @@ func _pick_action(op: int) -> void:
 ## One action on the ledger: woodcut icon (or Teodor's face), typewriter title,
 ## a short line, effect chips, and stamps for RISK / PLANNED / can't afford.
 func _action_tile(a: String, op: int, n_planned: int, cash_left: int, sup_left: int, story := false) -> Button:
-	var info: Dictionary = Text.ACTIONS[a]
-	var card: Dictionary = Text.ACTION_CARDS.get(a, {"line": info.desc, "fx": []})
-	var cost: Dictionary = Rules.ACTIONS[a]
+	var info: Dictionary = Text.action_info(a, not in_yards())
+	var card: Dictionary = Text.action_card(a, not in_yards())
+	var cost: Dictionary = cost_of(a)
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(0, 108 if story else 100)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -763,6 +780,8 @@ func _action_tile(a: String, op: int, n_planned: int, cash_left: int, sup_left: 
 		title_row.add_child(_chip("%d cash" % cost.cash, "cost", "res_cash"))
 	if cost.supplies > 0:
 		title_row.add_child(_chip("%d supplies" % cost.supplies, "cost", "res_supplies"))
+	if int(cost.get("parts", 0)) > 0:
+		title_row.add_child(_chip("%d parts" % int(cost.parts), "cost", "res_parts"))
 	var line := _label(card.line, 20, C_INK_SOFT)
 	line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	line.clip_text = true
@@ -793,6 +812,8 @@ func _action_tile(a: String, op: int, n_planned: int, cash_left: int, sup_left: 
 		broke = "NO CASH"
 	elif int(cost.supplies) > sup_left:
 		broke = "NO SUPPLIES"
+	elif int(cost.get("parts", 0)) > s.parts:
+		broke = "NO PARTS"
 	if broke != "":
 		stamps.append([broke, C_INK])
 		b.disabled = true
@@ -1229,6 +1250,10 @@ func _round_mat() -> ShaderMaterial:
 func _after_action(op: int, a: String) -> void:
 	_close_overlay()
 	var entry := {"action": a, "op": op, "zone": "", "choice": ""}
+	if not in_yards():
+		entry["who"] = ""
+		Screens.pick_target(self, entry)   # a district, a person, then how
+		return
 	if Rules.ACTIONS[a].zone:
 		var box := _overlay_box(Text.ACTIONS[a].get("zone", "Where?"))
 		for zone in Rules.ZONES:
@@ -1258,7 +1283,7 @@ func _commit(entry: Dictionary, choice: String) -> void:
 	entry.choice = choice
 	var trial := plan.duplicate()
 	trial[entry.op] = entry
-	var err := Rules.validate(s, trial.values())
+	var err := Campaign.validate(s, trial.values())
 	if err != "":
 		show_district()
 		message.text = err
@@ -1273,8 +1298,8 @@ func _top_bar() -> Control:
 	# Case-file header: week stamp + file line, then the cell's resources as
 	# typed tags with their woodcut icons; heat on label-maker tape.
 	var row := _hbox(18)
-	row.add_child(_stamp("WEEK %d / %d" % [s.week, RunState.MAX_WEEKS], C_STAMP, 30, -2.0))
-	var file := _typed("FILE 07", 20, C_INK_SOFT)
+	row.add_child(_stamp("WEEK %d / %d" % [s.week, RunState.MAX_WEEKS] if in_yards() else "WEEK %d · ACT %d" % [s.week, s.act], C_STAMP, 30, -2.0))
+	var file := _typed("FILE 07" if in_yards() else "PORT VARGA", 20, C_INK_SOFT)
 	file.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(file)
 	var heat_kind := "good" if s.heat < 3 else "heat"
@@ -1394,13 +1419,7 @@ func _operative_row(i: int, used: int) -> Control:
 	row.add_child(name_lbl)
 	if plan.has(i):
 		var e: Dictionary = plan[i]
-		var txt: String = Text.ACTIONS[e.action].title
-		if e.get("zone", "") != "":
-			txt += " · " + Text.ZONE_NAMES[e.zone]
-		if e.get("choice", "") != "":
-			for c in Text.CHOICES.get(e.action, []):
-				if c.id == e.choice:
-					txt += " · " + c.title
+		var txt: String = entry_label(e)
 		var b := _button(txt, func(): _pick_action(i), 0)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -1419,13 +1438,41 @@ func _operative_row(i: int, used: int) -> Control:
 		x.tooltip_text = "Take this job off the plan"
 		row.add_child(x)
 	else:
-		var b := _button("Assign a job  ▶" if used < 3 else "Resting", func(): _pick_action(i), 0)
-		b.disabled = used >= 3
+		var b := _button("Assign a job  ▶" if used < Campaign.max_actions(s) else "Resting", func(): _pick_action(i), 0)
+		b.disabled = used >= Campaign.max_actions(s)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_paper_button(b, "manila")
 		row.add_child(b)
 	return row
+
+
+## The Rail Yards weeks (the two-zone planner) or the city.
+func in_yards() -> bool:
+	return s == null or s.phase == "yards"
+
+
+func cost_of(a: String) -> Dictionary:
+	return Rules.ACTIONS.get(a, Campaign.ACTIONS.get(a, {"cash": 0, "supplies": 0})) if in_yards() else Campaign.ACTIONS.get(a, {"cash": 0, "supplies": 0, "parts": 0})
+
+
+func zone_name(z: String) -> String:
+	return str(Text.ZONE_NAMES.get(z, Data.district(z).get("name", z)))
+
+
+## A planned job in a few words, for its row on the assignments list.
+func entry_label(e: Dictionary) -> String:
+	var txt: String = Text.action_info(e.action, not in_yards()).title
+	if e.action == "op" and e.get("zone", "") != "":
+		txt = str(Data.mission(Campaign.next_op(s, e.zone)).get("name", txt))
+	if e.get("zone", "") != "":
+		txt += " · " + zone_name(e.zone)
+	if e.get("who", "") != "":
+		txt += " · " + str(Data.recruit(e.who).get("name", e.who))
+	var how: String = {"honest": "the truth", "blackmail": "leverage", "lie": "a promise", "around": "small talk", "fabricate": "forged"}.get(e.get("choice", ""), "")
+	if how != "":
+		txt += " · " + how
+	return txt
 
 
 func _stat(title: String, value: String, col := C_FG) -> Control:
@@ -1577,6 +1624,8 @@ func _backdrop(path: String) -> TextureRect:
 
 ## How liberated the district feels: drives the street behind the UI.
 func _liberation() -> float:
+	if not in_yards():
+		return clampf(Campaign.taken(s) / 10.0, 0.0, 1.0)
 	var avg := (int(s.zones.dorms.sentiment) + int(s.zones.depot.sentiment)) / 2.0
 	return clampf((avg - 25.0) / 40.0, 0.0, 1.0)
 

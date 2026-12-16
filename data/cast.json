@@ -1,0 +1,385 @@
+{
+ "cast": [
+  {
+   "id": "you",
+   "name": "You",
+   "cls": "talker",
+   "home": "rail_yards",
+   "kind": "core",
+   "model": "duff",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "portrait": "res://assets/portraits/duff_neutral_warm.png",
+   "line": "You started with soup. It got out of hand."
+  },
+  {
+   "id": "mara",
+   "name": "Mara",
+   "cls": "medic",
+   "home": "rail_yards",
+   "kind": "core",
+   "model": "mara",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "portrait": "res://assets/portraits/mara_calm_warm.png",
+   "line": "Was a nurse until the clinic asked her to report who came in with tear-gas burns. Keeps the cell alive and on schedule."
+  },
+  {
+   "id": "kesh",
+   "name": "Kesh",
+   "cls": "scout",
+   "home": "lantern_row",
+   "kind": "core",
+   "model": "kesh",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "portrait": "res://assets/portraits/kesh_suspicious_warm.png",
+   "line": "Dropped out of second-year engineering to watch doors. Trusts nobody, which so far has been correct."
+  },
+  {
+   "id": "teodor",
+   "name": "Teodor",
+   "cls": "steward",
+   "home": "rail_yards",
+   "kind": "key",
+   "model": "teodor",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "portrait": "res://assets/portraits/teodor_guarded_warm.png",
+   "line": "Night foreman at the Freight Depot. His brother is in Kell for a newsletter of recipes.",
+   "faction": "The dock union",
+   "short": "Teodor",
+   "trust": {
+    "aid": 2
+   },
+   "secret": "Teodor's night shift skims cargo for the smugglers.",
+   "promise": "The port is run by the people who work it.",
+   "lie_weeks": 4
+  },
+  {
+   "id": "brisa",
+   "name": "Brisa Okonjo",
+   "cls": "scout",
+   "home": "saltmarket",
+   "kind": "key",
+   "model": "mara",
+   "tint": [
+    1.0,
+    0.82,
+    0.62
+   ],
+   "portrait": "res://assets/portraits/mara_worried_warm.png",
+   "line": "Chairs the stallholders' association and the route out the back of the market. Pays the inspectors because someone has to.",
+   "faction": "The stallholders",
+   "short": "Brisa",
+   "trust": {
+    "expose": 2
+   },
+   "secret": "Brisa kept her permits by giving the inspectors a rival's name. He lost his stall. He doesn't know it was her.",
+   "lie": "You tell her the movement has already bought every stallholder's debt. It hasn't bought anything.",
+   "promise": "Every permit debt in the city is cancelled.",
+   "lie_weeks": 4
+  },
+  {
+   "id": "juno",
+   "name": "Juno Castellan",
+   "cls": "talker",
+   "home": "lantern_row",
+   "kind": "key",
+   "model": "kesh",
+   "tint": [
+    0.86,
+    0.78,
+    1.0
+   ],
+   "portrait": "res://assets/portraits/kesh_scared_warm.png",
+   "line": "Student union president with forty thousand followers and one rule: nobody gets hurt on her feed.",
+   "faction": "The students",
+   "short": "Juno",
+   "trust": {
+    "legit": 4,
+    "max_kills": 1
+   },
+   "secret": "Juno's father is the judge who signs the detention orders. She changed her surname in first year.",
+   "lie": "You promise her nobody will ever be hurt in the movement's name. You know what's planned for Northgate.",
+   "promise": "Open elections inside a year.",
+   "lie_weeks": 4
+  },
+  {
+   "id": "reyk",
+   "name": "Tomas Reyk",
+   "cls": "shooter",
+   "home": "harbor_gate",
+   "kind": "key",
+   "model": "teodor",
+   "tint": [
+    0.72,
+    0.8,
+    0.95
+   ],
+   "portrait": "res://assets/portraits/teodor_betrayed_cold.png",
+   "line": "Riot sergeant, Precinct 2, demoted for writing down what he saw at the dormitories. Still has the notebook.",
+   "faction": "The officers who came over",
+   "short": "Reyk",
+   "trust": {
+    "turned": 1,
+    "max_kills": 2
+   },
+   "secret": "Reyk's body camera was running at the dormitory raid. He is on the footage. He never fired, and he never stopped it.",
+   "lie": "You promise him a signed amnesty for every officer who comes over. Nobody has agreed to that.",
+   "promise": "Amnesty for the ranks who come over.",
+   "lie_weeks": 4
+  },
+  {
+   "id": "corvina",
+   "name": "Mother Corvina Dahl",
+   "cls": "medic",
+   "home": "chapel_hill",
+   "kind": "key",
+   "model": "mara",
+   "tint": [
+    0.8,
+    0.8,
+    0.86
+   ],
+   "portrait": "res://assets/portraits/mara_calm_cold.png",
+   "line": "Runs St. Brannock's parish, its kitchen and, unofficially, half its hospital. Has buried more of this city than the police have.",
+   "faction": "The parish",
+   "short": "Corvina",
+   "trust": {
+    "aid": 2,
+    "no_ledger": "fabricate"
+   },
+   "secret": "The parish has been signing false death certificates to hide patients the police were looking for.",
+   "lie": "You promise her the hospital will never be used as cover for an operation. You already have one planned.",
+   "promise": "The hospital and the parish schools answer to nobody's ministry.",
+   "lie_weeks": 4
+  },
+  {
+   "id": "pryce_hall",
+   "name": "Edmund Pryce-Hall",
+   "cls": "talker",
+   "home": "brightwater",
+   "kind": "key",
+   "model": "duff",
+   "tint": [
+    0.8,
+    0.84,
+    0.92
+   ],
+   "portrait": "res://assets/portraits/duff_tired_cold.png",
+   "line": "Deputy Minister for Public Order, paperwork side. Has not slept since the dormitories and blames the coffee.",
+   "faction": "The reform bureaucrats",
+   "short": "Pryce-Hall",
+   "trust": {
+    "free": 4,
+    "legit": 5
+   },
+   "secret": "Pryce-Hall's signature is on the authorization for the dormitory raid. He says he didn't read it. He read it.",
+   "lie": "You promise him a ministry in the new government. There is no list and he isn't on it.",
+   "promise": "The civil service keeps its jobs.",
+   "lie_weeks": 4
+  },
+  {
+   "id": "ilse",
+   "name": "Ilse",
+   "cls": "shooter",
+   "home": "rail_yards",
+   "kind": "cast",
+   "model": "mara",
+   "tint": [
+    0.9,
+    0.95,
+    1.0
+   ],
+   "portrait": "",
+   "line": "Night security at the depot until she was told to stop logging which trucks skipped the scale. Kept the logs."
+  },
+  {
+   "id": "dov",
+   "name": "Dov",
+   "cls": "steward",
+   "home": "foundry_flats",
+   "kind": "cast",
+   "model": "teodor",
+   "tint": [
+    1.0,
+    0.86,
+    0.72
+   ],
+   "portrait": "",
+   "line": "Welder. Got blacklisted for organizing a lunch break. Has opinions about the word 'unskilled'."
+  },
+  {
+   "id": "renata",
+   "name": "Renata",
+   "cls": "talker",
+   "home": "exchange",
+   "kind": "cast",
+   "model": "mara",
+   "tint": [
+    1.0,
+    0.9,
+    0.8
+   ],
+   "portrait": "",
+   "line": "Junior accountant at the Exchange. Found the donor book while fixing a rounding error and never told anyone until you."
+  },
+  {
+   "id": "sami",
+   "name": "Sami",
+   "cls": "scout",
+   "home": "saltmarket",
+   "kind": "cast",
+   "model": "kesh",
+   "tint": [
+    1.0,
+    0.92,
+    0.76
+   ],
+   "portrait": "",
+   "line": "Bike courier. Knows every alley and which cameras are fake. Charges the movement half rate and complains about it."
+  },
+  {
+   "id": "oren",
+   "name": "Oren",
+   "cls": "medic",
+   "home": "chapel_hill",
+   "kind": "cast",
+   "model": "duff",
+   "tint": [
+    0.88,
+    0.92,
+    0.86
+   ],
+   "portrait": "",
+   "line": "Paramedic. Fired for treating a kid at a protest before the officer next to him. Would do it again; has, twice."
+  },
+  {
+   "id": "lida",
+   "name": "Lida",
+   "cls": "talker",
+   "home": "kell",
+   "kind": "cast",
+   "model": "mara",
+   "tint": [
+    0.84,
+    0.8,
+    0.9
+   ],
+   "portrait": "",
+   "line": "Court stenographer for twenty-two years. Typed every sentence handed down at Kell and remembers the ones that weren't."
+  },
+  {
+   "id": "pell",
+   "name": "Pell",
+   "cls": "scout",
+   "home": "broadcast_hill",
+   "kind": "cast",
+   "model": "kesh",
+   "tint": [
+    0.8,
+    0.94,
+    0.9
+   ],
+   "portrait": "",
+   "line": "Built Unbroken Radio's transmitter out of a taxi dispatch set. Refuses to explain how, mostly because it's embarrassing."
+  },
+  {
+   "id": "yusra",
+   "name": "Yusra",
+   "cls": "shooter",
+   "home": "brightwater",
+   "kind": "cast",
+   "model": "kesh",
+   "tint": [
+    0.96,
+    0.84,
+    0.84
+   ],
+   "portrait": "",
+   "line": "Range officer at the Brightwater gun club. Taught half the association to shoot. Decided they shouldn't have learned."
+  }
+ ],
+ "volunteers": [
+  "Ansel",
+  "Bex",
+  "Cato",
+  "Dara",
+  "Emre",
+  "Fenn",
+  "Gus",
+  "Hale",
+  "Ines",
+  "Jory",
+  "Kit",
+  "Lev",
+  "Mirek",
+  "Nell",
+  "Otto",
+  "Petra",
+  "Quin",
+  "Rosa",
+  "Stel",
+  "Tavi",
+  "Una",
+  "Vero",
+  "Wim",
+  "Xan",
+  "Yara",
+  "Zeno",
+  "Abel",
+  "Brin",
+  "Cleo",
+  "Dag",
+  "Elka",
+  "Faro",
+  "Greta",
+  "Hugo",
+  "Isko",
+  "Jana",
+  "Kolya",
+  "Lotte",
+  "Marek",
+  "Nika"
+ ],
+ "classes": {
+  "talker": {
+   "title": "Talker",
+   "line": "Talks guards over. Better odds, longer reach.",
+   "counters": "rookie"
+  },
+  "medic": {
+   "title": "Medic",
+   "line": "Stabilizes from two tiles and gets one person back on their feet.",
+   "counters": "attrition"
+  },
+  "scout": {
+   "title": "Scout",
+   "line": "Sneaks further and is seen later.",
+   "counters": "marksman"
+  },
+  "shooter": {
+   "title": "Shooter",
+   "line": "Hits more often. Every shot is still a shot.",
+   "counters": "officer"
+  },
+  "steward": {
+   "title": "Steward",
+   "line": "Takes one more hit and takes people down by hand from the front.",
+   "counters": "shield"
+  }
+ }
+}

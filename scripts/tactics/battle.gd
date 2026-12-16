@@ -1066,7 +1066,8 @@ func mission_result() -> Dictionary:
 	return {"aired": upload >= upload_turns, "success": upload >= upload_turns, "mission": mission_id,
 		"kills": kills, "defections": defections,
 		"subdued": subdued, "dead": dead, "hurt": hurt, "out": out,
-		"you_dead": dead.has(_you_name()), "prisoners": prisoners, "fled": fled}
+		"you_dead": dead.has(_you_name()), "prisoners": prisoners, "fled": fled,
+		"radio_used": radio_used, "turns": turn}
 
 
 ## "You" takes the plain verb: "You hit", "Mara hits".

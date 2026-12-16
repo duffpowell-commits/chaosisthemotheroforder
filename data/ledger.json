@@ -1,0 +1,116 @@
+{
+ "methods": [
+  {
+   "id": "blackmail",
+   "title": "KOMPROMAT",
+   "stamp": "stamp_blackmail",
+   "corruption": 2,
+   "tempts": "They join now, and they do what you say.",
+   "becomes": "Your security service runs on kompromat. Somebody's dock worker gets leaned on by your people, with your files."
+  },
+  {
+   "id": "lie",
+   "title": "THE LIE",
+   "stamp": "stamp_the_lie",
+   "corruption": 2,
+   "tempts": "Fast trust. No waiting for it to be earned.",
+   "becomes": "The evening news promises what it can't deliver. It's your evening news now."
+  },
+  {
+   "id": "fake_radio",
+   "title": "FAKE CALL",
+   "stamp": "stamp_fake_radio",
+   "corruption": 1,
+   "tempts": "Cheap, and it works.",
+   "becomes": "Your broadcast office fakes a report now and then. For stability."
+  },
+  {
+   "id": "killing",
+   "title": "BLOOD",
+   "stamp": "stamp_killing_guards",
+   "corruption": 2,
+   "tempts": "It clears the map.",
+   "becomes": "The old police are purged, not tried. Their kids are fifteen and already know your name."
+  },
+  {
+   "id": "secrecy",
+   "title": "NO MINUTES",
+   "stamp": "stamp_secrecy",
+   "corruption": 1,
+   "tempts": "Heat drops when nobody knows anything.",
+   "becomes": "Your cabinet meets in a back room. No minutes, no press, same as when it was three of you."
+  },
+  {
+   "id": "fabricate",
+   "title": "FORGERY",
+   "stamp": "stamp_the_lie",
+   "corruption": 2,
+   "tempts": "Faster than the truth and it never needs a second source.",
+   "becomes": "A video of your loudest rival confessing airs on a Tuesday. He never said it. People shrug; they've seen your work."
+  },
+  {
+   "id": "occupation",
+   "title": "OCCUPIER",
+   "stamp": "stamp_killing_guards",
+   "corruption": 2,
+   "tempts": "Taken this week instead of next season.",
+   "becomes": "The districts you took by force are policed by force. The uniforms are a different colour."
+  },
+  {
+   "id": "strings",
+   "title": "STRINGS",
+   "stamp": "stamp_lay_low",
+   "corruption": 1,
+   "tempts": "Money and crates, right now, from people who say they're friends.",
+   "becomes": "There is a lease on the port with thirty years to run. Nobody remembers voting on it."
+  },
+  {
+   "id": "broken_word",
+   "title": "BROKEN WORD",
+   "stamp": "stamp_the_lie",
+   "corruption": 1,
+   "tempts": "A promise costs nothing on the day you make it.",
+   "becomes": "The coalition learned what your word is worth. They price it in now."
+  },
+  {
+   "id": "knife",
+   "title": "THE KNIFE",
+   "stamp": "stamp_blackmail",
+   "corruption": 2,
+   "tempts": "An ally you no longer need is just a rival who knows where you live.",
+   "becomes": "Your ministers keep files on each other. You taught them how."
+  },
+  {
+   "id": "first_shot",
+   "title": "FIRST SHOT",
+   "stamp": "stamp_killing_guards",
+   "corruption": 2,
+   "tempts": "The line was about to break.",
+   "becomes": "Your police have a rule about crowds. It's the old rule."
+  },
+  {
+   "id": "coup",
+   "title": "COUP",
+   "stamp": "stamp_killing_guards",
+   "corruption": 3,
+   "tempts": "The Square, tonight, without asking anyone.",
+   "becomes": "Power changed hands with no witnesses who weren't armed. That's how it will change next time too."
+  },
+  {
+   "id": "emergency",
+   "title": "EMERGENCY POWERS",
+   "stamp": "stamp_secrecy",
+   "corruption": 2,
+   "tempts": "Everything is faster when nobody can say no.",
+   "becomes": "The emergency powers have a renewal date. It keeps moving."
+  },
+  {
+   "id": "cult",
+   "title": "YOUR FACE",
+   "stamp": "stamp_lay_low",
+   "corruption": 2,
+   "tempts": "People like a face. It polls well.",
+   "becomes": "Your portrait hangs in the permit office. Nobody ordered it. Nobody will take it down."
+  }
+ ]
+}

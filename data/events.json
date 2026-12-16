@@ -1,0 +1,665 @@
+{
+ "events": [
+  {
+   "id": "seat_teodor",
+   "kind": "seat",
+   "act": 2,
+   "needs": {
+    "ally": "teodor"
+   },
+   "who": "Teodor",
+   "title": "The Union Wants It in Writing",
+   "text": "Teodor puts a page on the table. One line: the port is run by the people who work it. He isn't asking loudly. The whole night shift is standing behind him not asking.",
+   "options": [
+    {
+     "id": "promise",
+     "label": "Sign it. The port is theirs.",
+     "tag": "promise",
+     "effects": {
+      "promise": [
+       "teodor",
+       "made"
+      ],
+      "support_home": [
+       "teodor",
+       8
+      ]
+     },
+     "result": "Teodor has your word. It's written down."
+    },
+    {
+     "id": "refuse",
+     "label": "Not yet. You can't promise what you don't hold.",
+     "tag": "refuse",
+     "effects": {
+      "promise": [
+       "teodor",
+       "refused"
+      ],
+      "support_home": [
+       "teodor",
+       -6
+      ]
+     },
+     "result": "Teodor nods and remembers."
+    }
+   ]
+  },
+  {
+   "id": "seat_brisa",
+   "kind": "seat",
+   "act": 2,
+   "needs": {
+    "ally": "brisa"
+   },
+   "who": "Brisa Okonjo",
+   "title": "The Stallholders' Price",
+   "text": "Brisa wants every permit debt in the city cancelled the day you win. She has the total written on her hand. It is a large hand.",
+   "options": [
+    {
+     "id": "promise",
+     "label": "Promise it. The debts die with the regime.",
+     "tag": "promise",
+     "effects": {
+      "promise": [
+       "brisa",
+       "made"
+      ],
+      "support_home": [
+       "brisa",
+       8
+      ]
+     },
+     "result": "Brisa Okonjo has your word. It's written down."
+    },
+    {
+     "id": "refuse",
+     "label": "Tell her you'll look at it. She knows what that means.",
+     "tag": "refuse",
+     "effects": {
+      "promise": [
+       "brisa",
+       "refused"
+      ],
+      "support_home": [
+       "brisa",
+       -6
+      ]
+     },
+     "result": "Brisa Okonjo nods and remembers."
+    }
+   ]
+  },
+  {
+   "id": "seat_juno",
+   "kind": "seat",
+   "act": 2,
+   "needs": {
+    "ally": "juno"
+   },
+   "who": "Juno Castellan",
+   "title": "The Students' Date",
+   "text": "Juno wants a date. Elections inside a year, announced now, on her feed, with your face next to it so you can't lose the post later.",
+   "options": [
+    {
+     "id": "promise",
+     "label": "Give her the date.",
+     "tag": "promise",
+     "effects": {
+      "promise": [
+       "juno",
+       "made"
+      ],
+      "support_home": [
+       "juno",
+       8
+      ]
+     },
+     "result": "Juno Castellan has your word. It's written down."
+    },
+    {
+     "id": "refuse",
+     "label": "No dates. Dates are how you get hanged.",
+     "tag": "refuse",
+     "effects": {
+      "promise": [
+       "juno",
+       "refused"
+      ],
+      "support_home": [
+       "juno",
+       -6
+      ]
+     },
+     "result": "Juno Castellan nods and remembers."
+    }
+   ]
+  },
+  {
+   "id": "seat_reyk",
+   "kind": "seat",
+   "act": 2,
+   "needs": {
+    "ally": "reyk"
+   },
+   "who": "Tomas Reyk",
+   "title": "The Sergeant's List",
+   "text": "Reyk has forty names. Officers who'll hand in their visors the day there's an amnesty with a signature on it. He needs the signature first.",
+   "options": [
+    {
+     "id": "promise",
+     "label": "Sign the amnesty.",
+     "tag": "promise",
+     "effects": {
+      "promise": [
+       "reyk",
+       "made"
+      ],
+      "support_home": [
+       "reyk",
+       8
+      ]
+     },
+     "result": "Tomas Reyk has your word. It's written down."
+    },
+    {
+     "id": "refuse",
+     "label": "No blank cheques for people in visors.",
+     "tag": "refuse",
+     "effects": {
+      "promise": [
+       "reyk",
+       "refused"
+      ],
+      "support_home": [
+       "reyk",
+       -6
+      ]
+     },
+     "result": "Tomas Reyk nods and remembers."
+    }
+   ]
+  },
+  {
+   "id": "seat_corvina",
+   "kind": "seat",
+   "act": 2,
+   "needs": {
+    "ally": "corvina"
+   },
+   "who": "Mother Corvina Dahl",
+   "title": "The Parish Asks Once",
+   "text": "Mother Corvina wants the hospital and the parish schools left alone by whatever ministry comes next. She says she will ask once. She says it kindly.",
+   "options": [
+    {
+     "id": "promise",
+     "label": "Give her your word.",
+     "tag": "promise",
+     "effects": {
+      "promise": [
+       "corvina",
+       "made"
+      ],
+      "support_home": [
+       "corvina",
+       8
+      ]
+     },
+     "result": "Mother Corvina Dahl has your word. It's written down."
+    },
+    {
+     "id": "refuse",
+     "label": "The new state can't have holes in it. Say so.",
+     "tag": "refuse",
+     "effects": {
+      "promise": [
+       "corvina",
+       "refused"
+      ],
+      "support_home": [
+       "corvina",
+       -6
+      ]
+     },
+     "result": "Mother Corvina Dahl nods and remembers."
+    }
+   ]
+  },
+  {
+   "id": "seat_pryce_hall",
+   "kind": "seat",
+   "act": 2,
+   "needs": {
+    "ally": "pryce_hall"
+   },
+   "who": "Edmund Pryce-Hall",
+   "title": "Continuity of Service",
+   "text": "Pryce-Hall has drafted a memo guaranteeing every civil servant their job. It is eleven pages. Page nine guarantees his.",
+   "options": [
+    {
+     "id": "promise",
+     "label": "Initial it.",
+     "tag": "promise",
+     "effects": {
+      "promise": [
+       "pryce_hall",
+       "made"
+      ],
+      "support_home": [
+       "pryce_hall",
+       8
+      ]
+     },
+     "result": "Edmund Pryce-Hall has your word. It's written down."
+    },
+    {
+     "id": "refuse",
+     "label": "Cross out page nine and hand it back.",
+     "tag": "refuse",
+     "effects": {
+      "promise": [
+       "pryce_hall",
+       "refused"
+      ],
+      "support_home": [
+       "pryce_hall",
+       -6
+      ]
+     },
+     "result": "Edmund Pryce-Hall nods and remembers."
+    }
+   ]
+  },
+  {
+   "id": "offer_meridian_crates",
+   "kind": "offer",
+   "act": 2,
+   "needs": {
+    "taken": 3
+   },
+   "power": "meridian",
+   "deal": "meridian_crates",
+   "options": [
+    {
+     "id": "accept",
+     "label": "Take the deal.",
+     "tag": "dirty",
+     "effects": {
+      "deal": [
+       "meridian",
+       "meridian_crates"
+      ]
+     }
+    },
+    {
+     "id": "decline",
+     "label": "Thank them. Decline.",
+     "tag": "clean",
+     "effects": {
+      "legitimacy": 1
+     },
+     "result": "You turned the offer down. Word got around that you could."
+    }
+   ]
+  },
+  {
+   "id": "offer_sorel_advisers",
+   "kind": "offer",
+   "act": 2,
+   "needs": {
+    "taken": 4
+   },
+   "power": "sorel",
+   "deal": "sorel_advisers",
+   "options": [
+    {
+     "id": "accept",
+     "label": "Take the deal.",
+     "tag": "dirty",
+     "effects": {
+      "deal": [
+       "sorel",
+       "sorel_advisers"
+      ]
+     }
+    },
+    {
+     "id": "decline",
+     "label": "Thank them. Decline.",
+     "tag": "clean",
+     "effects": {
+      "legitimacy": 1
+     },
+     "result": "You turned the offer down. Word got around that you could."
+    }
+   ]
+  },
+  {
+   "id": "offer_diaspora_fund",
+   "kind": "offer",
+   "act": 2,
+   "needs": {
+    "taken": 5
+   },
+   "power": "diaspora",
+   "deal": "diaspora_fund",
+   "options": [
+    {
+     "id": "accept",
+     "label": "Take the deal.",
+     "tag": "dirty",
+     "effects": {
+      "deal": [
+       "diaspora",
+       "diaspora_fund"
+      ]
+     }
+    },
+    {
+     "id": "decline",
+     "label": "Thank them. Decline.",
+     "tag": "clean",
+     "effects": {
+      "legitimacy": 1
+     },
+     "result": "You turned the offer down. Word got around that you could."
+    }
+   ]
+  },
+  {
+   "id": "offer_meridian_lease",
+   "kind": "offer",
+   "act": 2,
+   "needs": {
+    "taken": 6
+   },
+   "power": "meridian",
+   "deal": "meridian_lease",
+   "options": [
+    {
+     "id": "accept",
+     "label": "Take the deal.",
+     "tag": "dirty",
+     "effects": {
+      "deal": [
+       "meridian",
+       "meridian_lease"
+      ]
+     }
+    },
+    {
+     "id": "decline",
+     "label": "Thank them. Decline.",
+     "tag": "clean",
+     "effects": {
+      "legitimacy": 1
+     },
+     "result": "You turned the offer down. Word got around that you could."
+    }
+   ]
+  },
+  {
+   "id": "offer_sorel_base",
+   "kind": "offer",
+   "act": 2,
+   "needs": {
+    "taken": 7
+   },
+   "power": "sorel",
+   "deal": "sorel_base",
+   "options": [
+    {
+     "id": "accept",
+     "label": "Take the deal.",
+     "tag": "dirty",
+     "effects": {
+      "deal": [
+       "sorel",
+       "sorel_base"
+      ]
+     }
+    },
+    {
+     "id": "decline",
+     "label": "Thank them. Decline.",
+     "tag": "clean",
+     "effects": {
+      "legitimacy": 1
+     },
+     "result": "You turned the offer down. Word got around that you could."
+    }
+   ]
+  },
+  {
+   "id": "offer_diaspora_press",
+   "kind": "offer",
+   "act": 3,
+   "needs": {
+    "taken": 8
+   },
+   "power": "diaspora",
+   "deal": "diaspora_press",
+   "options": [
+    {
+     "id": "accept",
+     "label": "Take the deal.",
+     "tag": "dirty",
+     "effects": {
+      "deal": [
+       "diaspora",
+       "diaspora_press"
+      ]
+     }
+    },
+    {
+     "id": "decline",
+     "label": "Thank them. Decline.",
+     "tag": "clean",
+     "effects": {
+      "legitimacy": 1
+     },
+     "result": "You turned the offer down. Word got around that you could."
+    }
+   ]
+  },
+  {
+   "id": "notice_14",
+   "kind": "regime",
+   "act": 1,
+   "needs": {
+    "phase": "city",
+    "weeks_in_city": 2
+   },
+   "who": "Continuity News 24",
+   "title": "Public Order Notice 14",
+   "text": "From Monday, any gathering of more than six people needs a permit. Applications take eight weeks. The form asks for everyone's name.",
+   "options": [
+    {
+     "id": "defy",
+     "label": "Hold the meetings anyway. In the open.",
+     "tag": "clean",
+     "effects": {
+      "heat": 1,
+      "legitimacy": 1,
+      "support_all": 2
+     },
+     "result": "The meetings went ahead with seven people each. Then seventy."
+    },
+    {
+     "id": "small",
+     "label": "Go to cells of five. Nobody knows more than four names.",
+     "tag": "dirty",
+     "effects": {
+      "heat": -1,
+      "ledger": "secrecy"
+     },
+     "result": "The movement went quiet and small. It got good at it."
+    }
+   ]
+  },
+  {
+   "id": "informant",
+   "kind": "regime",
+   "act": 1,
+   "needs": {
+    "phase": "city",
+    "heat": 4
+   },
+   "who": "Kesh",
+   "title": "Somebody Is Talking",
+   "text": "Kesh has a list of three people who knew about the last run that got stopped. One of them is talking to Precinct 2. She doesn't know which.",
+   "options": [
+    {
+     "id": "ask",
+     "label": "Ask all three, to their faces.",
+     "tag": "clean",
+     "effects": {
+      "heat": 1,
+      "legitimacy": 1
+     },
+     "result": "One of them cried. It wasn't the one who was talking. He left town the same night."
+    },
+    {
+     "id": "feed",
+     "label": "Feed each of them a different lie and see which one the police act on.",
+     "tag": "dirty",
+     "effects": {
+      "heat": -2,
+      "ledger": "fabricate"
+     },
+     "result": "The police raided an empty garage in Saltmarket. You know who it was now. So does everyone you told."
+    },
+    {
+     "id": "cut",
+     "label": "Cut all three loose. No explanation.",
+     "tag": "mid",
+     "effects": {
+      "heat": -1,
+      "support_all": -2
+     },
+     "result": "Three people who'd carried crates for you since week one stopped getting calls."
+    }
+   ]
+  },
+  {
+   "id": "deepfake",
+   "kind": "regime",
+   "act": 2,
+   "needs": {
+    "taken": 5
+   },
+   "who": "Continuity News 24",
+   "title": "The Tape",
+   "text": "State TV runs a video of you taking an envelope from a man in a consulate car. It's very good. You've never owned that jacket.",
+   "options": [
+    {
+     "id": "books",
+     "label": "Open the movement's books. All of them, on the radio, tonight.",
+     "tag": "clean",
+     "effects": {
+      "legitimacy": 2,
+      "cash": -1
+     },
+     "result": "It took four hours to read the accounts out. People listened to all of it."
+    },
+    {
+     "id": "answer",
+     "label": "Answer in kind. Kesh can make a tape too.",
+     "tag": "dirty",
+     "effects": {
+      "support_all": 4,
+      "ledger": "fabricate"
+     },
+     "result": "Your tape of the minister was better than theirs of you. Nobody believes anything now, which is a kind of win."
+    },
+    {
+     "id": "ignore",
+     "label": "Say nothing. It'll pass.",
+     "tag": "mid",
+     "effects": {
+      "legitimacy": -1
+     },
+     "result": "It mostly passed. The jacket became a joke. Jokes stick."
+    }
+   ]
+  },
+  {
+   "id": "raid_warning",
+   "kind": "regime",
+   "act": 2,
+   "needs": {
+    "heat": 6
+   },
+   "who": "Mara",
+   "title": "Four in the Morning",
+   "text": "A clerk at Northgate owes Mara a favour and spends it: your address is on tomorrow's list. You have about nine hours.",
+   "options": [
+    {
+     "id": "move",
+     "label": "Move everyone tonight. Leave the lights on.",
+     "tag": "clean",
+     "effects": {
+      "heat": -2,
+      "supplies": -2
+     },
+     "result": "They kicked in the door of an empty flat with the kettle still warm."
+    },
+    {
+     "id": "stay",
+     "label": "Stay. Fill the stairwell with neighbours and cameras.",
+     "tag": "mid",
+     "effects": {
+      "heat": 1,
+      "legitimacy": 2,
+      "support_all": 2
+     },
+     "result": "Forty people in dressing gowns filmed the vans arriving. The vans left."
+    },
+    {
+     "id": "trade",
+     "label": "Give them a different address. Someone you don't need.",
+     "tag": "dirty",
+     "effects": {
+      "heat": -3,
+      "ledger": "knife"
+     },
+     "result": "They arrested a man in Foundry Flats who'd argued with you once. Your door stayed on its hinges."
+    }
+   ]
+  },
+  {
+   "id": "normalization",
+   "kind": "regime",
+   "act": 3,
+   "needs": {
+    "taken": 9
+   },
+   "who": "Continuity News 24",
+   "title": "The Normalization Bill",
+   "text": "The assembly will vote on Friday to make every emergency measure permanent and backdate it ten years. After Friday there is nothing left to restore.",
+   "options": [
+    {
+     "id": "square",
+     "label": "Call everyone to the Square on Friday.",
+     "tag": "clean",
+     "effects": {
+      "heat": 2,
+      "support_all": 4,
+      "legitimacy": 1
+     },
+     "result": "They came. The vote was moved to a room with no windows, and passed, and nobody outside went home."
+    },
+    {
+     "id": "members",
+     "label": "Visit the undecided members at home. With their files.",
+     "tag": "dirty",
+     "effects": {
+      "support_all": 2,
+      "ledger": "blackmail"
+     },
+     "result": "Six members discovered a sudden illness. The bill slipped a week. Everyone knows how."
+    }
+   ]
+  }
+ ]
+}

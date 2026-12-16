@@ -144,7 +144,7 @@
    "ref_squad": 3,
    "fox_walls": true,
    "reward": {
-    "control": 40,
+    "control": 60,
     "support": 20
    }
   },
@@ -287,11 +287,12 @@
      ]
     ]
    ],
-   "guards": 4,
+   "guards": 3,
    "extra": 0,
+   "extra_pct": 42,
    "ref_squad": 4,
    "reward": {
-    "control": 40,
+    "control": 60,
     "support": 15
    }
   },
@@ -434,11 +435,12 @@
      ]
     ]
    ],
-   "guards": 4,
+   "guards": 5,
    "extra": 0,
+   "extra_pct": 31,
    "ref_squad": 4,
    "reward": {
-    "control": 40,
+    "control": 60,
     "support": 20
    }
   },
@@ -581,11 +583,12 @@
      ]
     ]
    ],
-   "guards": 4,
+   "guards": 5,
    "extra": 0,
+   "extra_pct": 47,
    "ref_squad": 4,
    "reward": {
-    "control": 40,
+    "control": 60,
     "support": 15
    }
   },
@@ -730,9 +733,10 @@
    ],
    "guards": 5,
    "extra": 0,
+   "extra_pct": 30,
    "ref_squad": 5,
    "reward": {
-    "control": 40,
+    "control": 60,
     "support": 15
    }
   },
@@ -875,11 +879,12 @@
      ]
     ]
    ],
-   "guards": 5,
+   "guards": 6,
    "extra": 0,
+   "extra_pct": 30,
    "ref_squad": 5,
    "reward": {
-    "control": 40,
+    "control": 60,
     "support": 20
    }
   },
@@ -1022,11 +1027,12 @@
      ]
     ]
    ],
-   "guards": 5,
+   "guards": 6,
    "extra": 0,
+   "extra_pct": 12,
    "ref_squad": 5,
    "reward": {
-    "control": 40,
+    "control": 60,
     "support": 15
    }
   },
@@ -1169,11 +1175,12 @@
      ]
     ]
    ],
-   "guards": 5,
+   "guards": 6,
    "extra": 0,
+   "extra_pct": 45,
    "ref_squad": 5,
    "reward": {
-    "control": 40,
+    "control": 60,
     "support": 15
    }
   },
@@ -1318,9 +1325,10 @@
    ],
    "guards": 6,
    "extra": 0,
+   "extra_pct": 74,
    "ref_squad": 5,
    "reward": {
-    "control": 40,
+    "control": 60,
     "support": 15
    }
   },
@@ -1463,11 +1471,12 @@
      ]
     ]
    ],
-   "guards": 6,
+   "guards": 7,
    "extra": 0,
+   "extra_pct": 20,
    "ref_squad": 6,
    "reward": {
-    "control": 40,
+    "control": 60,
     "support": 20
    }
   },
@@ -1610,11 +1619,12 @@
      ]
     ]
    ],
-   "guards": 6,
+   "guards": 8,
    "extra": 0,
+   "extra_pct": 0,
    "ref_squad": 6,
    "reward": {
-    "control": 40,
+    "control": 60,
     "support": 20
    }
   },
@@ -1759,7 +1769,9 @@
    ],
    "guards": 6,
    "extra": 0,
+   "extra_pct": 50,
    "ref_squad": 6,
+   "final": true,
    "reward": {
     "control": 60,
     "support": 20
