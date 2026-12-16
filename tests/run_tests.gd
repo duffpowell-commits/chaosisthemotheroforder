@@ -1221,3 +1221,29 @@ func test_fox_cameo() -> void:
 	check(not b2.check_fox(you), "only once a fight")
 	var b3 = Battle.from_dict(b2.to_dict())
 	check(b3.fox == b2.fox and b3.fox_found, "a fight save keeps the fox")
+
+
+## Branding (Dec 1, 2026): players see No One Owns Tomorrow; the save identity stays Chaos.
+## Godot names user:// after config/name on web (/userfs/godot/app_userdata/<name>) and desktop, so
+## config/name must not change, and a custom user dir would move web saves too (/userfs/<custom>).
+func test_brand_title_keeps_save_identity() -> void:
+	# Read the constant through the map: a missing one would be a script error, which this runner counts as a pass.
+	var consts: Dictionary = load("res://scripts/config.gd").get_script_constant_map()
+	check(consts.get("TITLE", "") == "No One Owns Tomorrow", "display title")
+	var proj := ConfigFile.new()
+	proj.load("res://project.godot")
+	check(proj.get_value("application", "config/name", "") == "Chaos Is the Mother of Order",
+		"config/name unchanged (it names the save folder)")
+	check(not proj.get_value("application", "config/use_custom_user_dir", false), "no custom user dir")
+	check(OS.get_user_data_dir().ends_with("Chaos Is the Mother of Order"), "user:// is the old folder")
+	var pre := FileAccess.get_file_as_string("res://export_presets.cfg")
+	check(pre.contains("package/unique_name=\"com.duffpowell.chaosisthemotheroforder\""), "Android package unchanged")
+	check(pre.contains("package/name=\"No One Owns Tomorrow\""), "Android label is the new title")
+	check(pre.contains("document.title = 'No One Owns Tomorrow'"), "web tab title while loading")
+	var ci := FileAccess.get_file_as_string("res://.github/workflows/build.yml")
+	check(ci.contains("scripts/config.gd)") and ci.contains("package\\/name=\\\"$TITLE"),
+		"CI stamps the Android label from Config.TITLE")
+	var ui := FileAccess.get_file_as_string("res://scripts/ui/game.gd")
+	check(ui.contains("_typed(Config.TITLE.to_upper()") and ui.contains("get_window().title = Config.TITLE"),
+		"title screen heading + window/tab title")
+	check(not ui.to_lower().contains("mother of order"), "no old title on screen")

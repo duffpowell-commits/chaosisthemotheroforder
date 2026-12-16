@@ -145,7 +145,8 @@ jobs:
           REPO_NAME="${GITHUB_REPOSITORY#*/}"
           SLUG=$(echo "$REPO_NAME" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')
           case "$SLUG" in [0-9]*) SLUG="g$SLUG";; esac
-          TITLE=$(sed -n 's/^config\/name="\(.*\)"/\1/p' project.godot)
+          TITLE=$(sed -n 's/^const TITLE := "\(.*\)"/\1/p' scripts/config.gd)  # display name; config/name keeps the save folder
+          test -n "$TITLE"
           echo "${GITHUB_SHA::7} $(date -u +%Y-%m-%d) #${{ github.run_number }}" > build.txt
           echo "${{ github.run_number }}" > build_code.txt
           echo "$GITHUB_REPOSITORY" > repo.txt

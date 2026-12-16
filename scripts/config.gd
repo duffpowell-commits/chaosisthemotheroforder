@@ -5,6 +5,11 @@ extends RefCounted
 ##   res://repo.txt        "owner/name" of the GitHub repo this build came from
 ## In the editor none of these exist: build 0, repo unknown, updater off.
 
+## The title players see (Dec 1, 2026). project.godot config/name stays "Chaos Is the Mother of Order" on purpose:
+## Godot names the save folder after it on web and desktop (user:// = .../app_userdata/<config/name>), so
+## renaming it would hide every existing save. Window/tab title, title screen and Android label use this.
+const TITLE := "No One Owns Tomorrow"
+
 const FALLBACK_REPO := "duffpowell-commits/chaosisthemotheroforder"
 
 
