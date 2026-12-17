@@ -88,7 +88,7 @@ static func city(g) -> void:
 	var head: HBoxContainer = g._hbox(12)
 	pcol.add_child(head)
 	head.add_child(g._stamp("ASSIGNMENTS", g.C_INK, 24, -2.0))
-	head.add_child(g._typed("Up to %d jobs. Everyone else rests, or goes on the op." % Campaign.max_actions(s), 20, g.C_INK_SOFT, true))
+	head.add_child(g._typed("Up to %d jobs. Everyone else rests, or goes on the op (six at most)." % Campaign.max_actions(s), 20, g.C_INK_SOFT, true))
 	var note := lesson_note(g)
 	if note != null:
 		pcol.add_child(note)
@@ -190,7 +190,12 @@ static func pick_target(g, entry: Dictionary) -> void:
 			if a == "op":
 				var def: Dictionary = Data.mission(Campaign.next_op(s, id))
 				title = "%s · %s" % [str(def.get("name", "")), title]
-				desc = "About %d guards this week. Everyone not on another job goes." % Campaign.mission_guards(s, id, def)
+				desc = "About %d guards this week. %s leads it; up to %d go, whoever isn't on another job." % [
+					Campaign.mission_guards(s, id, def), str(s.operatives[int(entry.op)].name), Campaign.SQUAD_MAX]
+				if bool(def.get("final", false)):
+					# The rule, always shown (never the hidden number): Ready or occupier.
+					desc += " This is the takeover: if %s isn't Ready once the march has landed (Support %d, the march adds %d), you hold it as an occupier, and the Ledger calls that a coup." % [
+						str(Data.district(id).name), Campaign.READY_AT, int(def.get("reward", {}).get("support", 15))]
 			elif a == "rally" and int(d.control) > Campaign.RALLY_CONTROL:
 				desc += " · No operation behind it yet: it will be crushed."
 			elif a == "seize":

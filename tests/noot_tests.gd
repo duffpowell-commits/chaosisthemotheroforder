@@ -363,7 +363,9 @@ func test_acts_open_as_districts_fall() -> void:
 		s.districts[id].status = "free"
 	week(s, [])
 	check(s.act == 3 and s.districts.kell.open and s.districts.continuity_square.open, "eight taken opens Act 3: Kell and the Square")
-	# The Square: winning its operation is the takeover.
+	# The Square: winning its operation is the takeover (free once the Square is Ready; the occupation side of that
+	# rule is test_the_square_taken_before_it_is_ready_is_an_occupation).
+	s.districts.continuity_square.support = Campaign.READY_AT
 	week(s, [act("op", 1, "continuity_square")], won("the_square"))
 	check(s.phase == "republic" and s.districts.continuity_square.status == "free" and not s.is_over(), "taking the Square opens the Republic")
 	var coup := city()
@@ -1731,3 +1733,119 @@ func test_three_difficulty_levels_change_the_fights_and_the_city() -> void:
 	var e := city(5, {"difficulty": "standard"})
 	week(e, [act("op", 1, "saltmarket")], {"mission": "permit_office", "success": false, "kills": 0, "defections": 0, "dead": ["You"], "hurt": [], "out": [], "prisoners": 0})
 	check(e.is_over() and e.ending == "fallen", "standard: you don't come back")
+
+
+# ---------- Review round 1 (Codex, Dec 16, 2026, on 68d8ea6) ----------
+
+## A fight that was played is applied exactly once, whatever order the week's jobs were queued in
+## (finding 1: a seizure of the Square queued before an operation elsewhere dropped the fight's result).
+func test_a_played_fight_is_never_lost_to_the_order_of_the_jobs() -> void:
+	var lost := {"mission": "kell_gate", "success": true, "aired": true, "kills": 2, "defections": 1, "subdued": 0,
+		"dead": ["Mara"], "hurt": ["Kesh"], "out": ["Ilse"], "you_dead": false, "prisoners": 0, "fled": 0, "radio_used": true, "first_shot": false}
+	for order in ["seize_first", "op_first"]:
+		var s := city()
+		_open_all(s)
+		s.act = 3
+		var seize := act("seize", 3, "continuity_square")
+		var op := act("op", 4, "kell")
+		var plan: Array = [seize, op] if order == "seize_first" else [op, seize]
+		check(Campaign.validate(s, plan) == "", "%s: the plan is legal (%s)" % [order, Campaign.validate(s, plan)])
+		var played := s.missions_played
+		Campaign.begin_resolve(s, plan)
+		Campaign.finish_resolve(s, plan, lost)
+		check(s.missions_played == played + 1 and s.missions_won == 1, "%s: the fight counts, once (%d played)" % [order, s.missions_played - played])
+		check("kell_gate" in s.districts.kell.ops_done and int(s.districts.kell.control) < 100, "%s: Kell's operation is done" % order)
+		check(s.operatives[1].dead and int(s.operatives[2].out_weeks) > 0, "%s: Mara is dead and Kesh is hurt" % order)
+		check(s.kills >= 2 and Campaign.has_ledger(s, "killing") and Campaign.has_ledger(s, "fake_radio") and s.turned >= 1, "%s: the blood, the fake call and the defector are on record" % order)
+		check(s.phase == "republic" and Campaign.has_ledger(s, "coup") and s.districts.continuity_square.status == "occupied", "%s: and the Square was still seized" % order)
+	# You die in the fight: that is the ending, whatever else was queued, in either order.
+	for order in ["seize_first", "op_first"]:
+		var s := city()
+		_open_all(s)
+		s.act = 3
+		var seize := act("seize", 3, "continuity_square")
+		var op := act("op", 4, "kell")
+		var plan: Array = [seize, op] if order == "seize_first" else [op, seize]
+		var fatal := lost.duplicate(true)
+		fatal["dead"] = ["You"]
+		fatal["success"] = false
+		Campaign.begin_resolve(s, plan)
+		Campaign.finish_resolve(s, plan, fatal)
+		check(s.is_over() and s.ending == "fallen" and s.phase == "over", "%s: You died at Kell: the run ends there (%s, %s)" % [order, s.ending, s.phase])
+		check(s.districts.continuity_square.status == "regime", "%s: nobody seized anything afterwards" % order)
+	# The same holds when nobody hands a result in (the bot plays the fight): it is played and applied once.
+	var b := city()
+	_open_all(b)
+	b.act = 3
+	var before := b.missions_played
+	Campaign.resolve_week(b, [act("seize", 3, "continuity_square"), act("op", 4, "kell")])
+	check(b.missions_played == before + 1, "an unplayed fight queued after a seizure is still fought (%d)" % (b.missions_played - before))
+
+
+## Taking the Square before it is Ready makes you an occupier, by its operation as much as by force
+## (finding 2: winning the march always freed the district, at any support).
+func test_the_square_taken_before_it_is_ready_is_an_occupation() -> void:
+	var reward := int(Data.mission("the_square").reward.support)
+	var early := city()
+	_open_all(early)
+	early.act = 3
+	early.districts.continuity_square.support = Campaign.READY_AT - reward - 1
+	week(early, [act("op", 1, "continuity_square")], won("the_square"))
+	check(early.phase == "republic" and early.districts.continuity_square.status == "occupied", "one short of Ready: you hold the Square, it isn't free (%s)" % early.districts.continuity_square.status)
+	check(Campaign.has_ledger(early, "occupation") and Campaign.has_ledger(early, "coup"), "and the Ledger says occupier, and coup")
+	var ready := city()
+	_open_all(ready)
+	ready.act = 3
+	ready.districts.continuity_square.support = Campaign.READY_AT - reward
+	week(ready, [act("op", 1, "continuity_square")], won("the_square"))
+	check(ready.phase == "republic" and ready.districts.continuity_square.status == "free", "Ready once the march has landed: the Square is free (%s)" % ready.districts.continuity_square.status)
+	check(not Campaign.has_ledger(ready, "occupation") and not Campaign.has_ledger(ready, "coup"), "and nothing goes in the Ledger for it")
+	check(ready.stability > early.stability, "a Republic that starts from a coup stands on less (%d vs %d)" % [early.stability, ready.stability])
+	# At the data's own starting support the march alone is not enough.
+	var raw := city()
+	_open_all(raw)
+	raw.act = 3
+	check(int(raw.districts.continuity_square.support) + reward < Campaign.READY_AT, "the Square starts far from Ready: the march alone doesn't make it so")
+	check(Campaign.final_op_takes(raw, "continuity_square") == "occupied", "and the planner can say so before the week is ended")
+	raw.districts.continuity_square.support = 70
+	check(Campaign.final_op_takes(raw, "continuity_square") == "free", "once it is Ready the same question answers free")
+	# A lost march takes nothing.
+	var fail := city()
+	_open_all(fail)
+	fail.act = 3
+	week(fail, [act("op", 1, "continuity_square")], won("the_square", {"success": false, "aired": false}))
+	check(fail.phase == "city" and fail.districts.continuity_square.status == "regime", "a broken march takes nothing")
+
+
+## Whoever is assigned the operation goes on it, however long the roster (finding 3: with seven ready and the
+## seventh assigned, the first six deployed without them).
+func test_the_operative_assigned_the_operation_is_always_in_the_squad() -> void:
+	var s := city()
+	while s.operatives.size() < 10:
+		Campaign._add_cast_operative(s)
+	check(s.ready_operatives().size() >= 9, "a roster larger than a squad (%d ready)" % s.ready_operatives().size())
+	for lead in [8, 9, 6, 1]:
+		var p: Dictionary = Campaign.mission_params(s, [act("op", lead, "saltmarket")])
+		var ops: Array = (p.squad as Array).map(func(m): return int(m.op))
+		check(ops.size() == Campaign.SQUAD_MAX and lead in ops, "operative %d is assigned and deploys (squad %s)" % [lead, ops])
+		check(ops[0] == 0 and bool(p.squad[0].is_you), "You still go first when you are free")
+		check(ops.size() == ops.reduce(func(acc, o): return acc if o in acc else acc + [o], []).size(), "nobody deploys twice")
+		# The fight built from those params fields exactly that squad.
+		var b = Battle.create_mission(p)
+		var fielded: Array = b.alive_units(Battle.US).map(func(u): return int(u.op))
+		check(lead in fielded and fielded.size() == Campaign.SQUAD_MAX, "and the fight itself has them on the map (%s)" % [fielded])
+	# You busy elsewhere: the assignee leads the squad.
+	var q: Dictionary = Campaign.mission_params(s, [act("op", 9, "saltmarket"), act("lay_low", 0)])
+	check(int(q.squad[0].op) == 9 and not (q.squad as Array).any(func(m): return int(m.op) == 0), "with You on another job the assignee leads")
+	# People on other jobs stay on them.
+	var r: Dictionary = Campaign.mission_params(s, [act("op", 9, "saltmarket"), act("scavenge", 1), act("scavenge", 2)])
+	var went: Array = (r.squad as Array).map(func(m): return int(m.op))
+	check(not 1 in went and not 2 in went and 9 in went, "anyone given another job doesn't deploy (%s)" % [went])
+	# The Rail Yards weeks: the same promise for the Signal Box.
+	var y: RunState = Campaign.new_run(21, {"tutorial": false})
+	while y.operatives.size() < 9:
+		y.operatives.append({"name": "Vol %d" % y.operatives.size(), "is_you": false, "is_teodor": false, "out_weeks": 0, "dead": false})
+	y.week = 3
+	var yp: Dictionary = Campaign.mission_params(y, [{"action": "signal_box", "op": 8, "zone": "", "choice": "quiet"}])
+	var yops: Array = (yp.squad as Array).map(func(m): return int(m.op))
+	check(8 in yops and yops.size() <= Campaign.SQUAD_MAX, "the Signal Box: the assignee deploys from a long roster too (%s)" % [yops])

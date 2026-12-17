@@ -658,25 +658,14 @@ static func mission_params(s: RunState, plan: Array) -> Dictionary:
 		out["guards"] = clampi(int(lv.guards) + (Rules.signal_box_guards(s) - 4), 1, 8)
 		out["extra_pct"] = int(lv.extra_pct)
 		out["district"] = "rail_yards"
+		out["squad"] = squad_for(s, plan, "signal_box")   # the same promise in the yards: whoever is assigned goes
 	else:
 		var district := str(entry.get("zone", ""))
 		var def: Dictionary = Data.mission(next_op(s, district))
-		var busy := {}
-		var lead := -1
-		for p in plan:
-			busy[p.op] = true
-			if p.action == "op":
-				lead = p.op
-		var squad := []
-		for i in s.ready_operatives():
-			if i == lead or not busy.has(i):
-				var o: Dictionary = s.operatives[i]
-				squad.append({"name": o.name, "op": i, "is_you": o.is_you})
-		squad.sort_custom(func(a, b): return a.is_you and not b.is_you)
 		var lv := level(def, s.difficulty)
 		out = {"mission": str(def.get("id", "")), "district": district, "guards": mission_guards(s, district, def),
 			"extra_pct": int(lv.extra_pct), "wave_n": int(lv.wave_n),
-			"legitimacy": s.legitimacy, "squad": squad.slice(0, SQUAD_MAX), "seed": s.rng.randi()}
+			"legitimacy": s.legitimacy, "squad": squad_for(s, plan, "op"), "seed": s.rng.randi()}
 		if lv.has("baton"):
 			out["baton"] = int(lv.baton)
 	for m in out.squad:
@@ -685,6 +674,33 @@ static func mission_params(s: RunState, plan: Array) -> Dictionary:
 			m["look"] = str(s.hero.get("look", "duff"))
 	out["difficulty"] = s.difficulty
 	return out
+
+
+## Who goes on this week's fight: You if you are free (or leading it), then the operative assigned to it, then
+## everyone else ready who isn't on another job, in roster order, up to SQUAD_MAX. The assignee always has a
+## place (review round 1: with more than six ready, the first six deployed and the assignee could be left behind).
+static func squad_for(s: RunState, plan: Array, fight_action: String) -> Array:
+	var busy := {}
+	var lead := -1
+	for p in plan:
+		busy[p.op] = true
+		if p.action == fight_action:
+			lead = p.op
+	var you := []
+	var assigned := []
+	var rest := []
+	for i in s.ready_operatives():
+		if i != lead and busy.has(i):
+			continue
+		var o: Dictionary = s.operatives[i]
+		var m := {"name": o.name, "op": i, "is_you": o.is_you}
+		if o.is_you:
+			you.append(m)
+		elif i == lead:
+			assigned.append(m)
+		else:
+			rest.append(m)
+	return (you + assigned + rest).slice(0, SQUAD_MAX)
 
 
 static func cls_of(s: RunState, op: int) -> String:
@@ -761,13 +777,22 @@ static func finish_resolve(s: RunState, plan: Array, mission := {}) -> void:
 			if s.bolt_holes < int(was.get("bolt", s.bolt_holes)):
 				_still(s, "raid")
 		return
+	# The fight was fought before anything else this week resolved (the screen plays it right after the plan is
+	# paid for), so its result lands first and exactly once, whatever order the jobs were queued in. Review round 1:
+	# a seizure of the Square queued ahead of an operation elsewhere opened the Republic and returned before the
+	# fight was applied, so its dead, its Ledger entries, even your own death, were lost.
+	var fight := mission_entry(s, plan)
+	if not fight.is_empty():
+		if mission.is_empty():
+			mission = auto_mission(s, plan)   # nobody played it: the squad bot does, on the real rules
+		apply_mission(s, fight, mission)
+		if s.is_over() or s.phase != "city":
+			_close(s)
+			return
 	for p in plan:
-		if p.action == "diversion":
+		if p.action == "diversion" or p.action == "op":
 			continue
-		if p.action == "op" and not mission.is_empty():
-			apply_mission(s, p, mission)
-		else:
-			_do(s, p)
+		_do(s, p)
 		if s.is_over() or s.phase != "city":
 			_close(s)
 			return
@@ -1204,6 +1229,18 @@ static func _add_cast_operative(s: RunState) -> String:
 
 # ---------- a played mission comes back ----------
 
+## What winning a district's final operation this week would make of the district: "free" if it is Ready once the
+## operation's own Support has landed, else "occupied" (the scope's rule: take one before it is Ready and you are an
+## occupier). "" if the district's next operation isn't a final one.
+static func final_op_takes(s: RunState, zone: String) -> String:
+	var def: Dictionary = Data.mission(next_op(s, zone))
+	if def.is_empty() or not bool(def.get("final", false)):
+		return ""
+	var d: Dictionary = s.districts[zone]
+	var after := clampi(int(d.support) + int(def.get("reward", {}).get("support", 15)), 0, 100)
+	return "free" if after >= READY_AT else "occupied"
+
+
 static func apply_mission(s: RunState, p: Dictionary, r: Dictionary) -> void:
 	var zone: String = p.get("zone", "")
 	var d: Dictionary = s.districts[zone]
@@ -1274,8 +1311,14 @@ static func apply_mission(s: RunState, p: Dictionary, r: Dictionary) -> void:
 			o.out_weeks = 2
 			s.report.append("%s was carried out and needs two weeks." % o.name)
 	if won and not s.is_over() and bool(def.get("final", false)):
-		s.report.append("The ministry's doors are open. Nobody is guarding them.")
-		_take(s, zone, "free")
+		# The takeover. The scope's rule holds here as everywhere: take a district before it is Ready and you are
+		# an occupier (review round 1: winning the march used to free the Square at any Support).
+		if int(d.support) >= READY_AT:
+			s.report.append("The ministry's doors are open. Nobody is guarding them.")
+			_take(s, zone, "free")
+		else:
+			s.report.append("You are in the ministry. %s didn't march with you: the doors are open because yours are the only people in the building. The city has a word for that." % where)
+			_take(s, zone, "occupied")
 
 
 ## A key recruit who dies in a fight is gone for good (their faction remembers who sent them).

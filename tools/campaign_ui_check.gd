@@ -210,17 +210,31 @@ func _run() -> void:
 	g.s.heat = 1
 	for o in g.s.operatives:
 		o.out_weeks = 0
-	while g.s.ready_operatives().size() < 5:
+	while g.s.ready_operatives().size() < 8:   # more people than a squad holds
 		Campaign._add_cast_operative(g.s)
 	var district: String = Campaign.targets(g.s, "op")[0]
 	var mission_id: String = Campaign.next_op(g.s, district)
 	var week0: int = g.s.week
 	var ready: Array = g.s.ready_operatives()
-	g.plan = {ready[1]: {"action": "op", "op": ready[1], "zone": district, "choice": "", "who": ""}}
+	var lead_op: int = ready[ready.size() - 1]   # the last on the roster is the one assigned (review round 1, finding 3)
+	# The picker names who leads and how many go.
+	Screens.pick_target(g, {"action": "op", "op": lead_op, "zone": "", "choice": "", "who": ""})
+	await _frames(3)
+	var said := ""
+	for b in g.overlay.find_children("*", "Button", true, false):
+		said += str((b as Button).text) + " "
+	for l in g.overlay.find_children("*", "Label", true, false):
+		said += str((l as Label).text) + " "
+	expect(said.contains(str(g.s.operatives[lead_op].name) + " leads it") and said.contains("up to 6 go"), "the op picker says who leads and that six go at most")
+	await _shot("op_picker_lead")
+	g._close_overlay()
+	g.plan = {lead_op: {"action": "op", "op": lead_op, "zone": district, "choice": "", "who": ""}}
 	g._resolve(g.plan.values())
 	await _frames(12)
 	var t = current_scene
 	expect(t.scene_file_path.ends_with("tactical.tscn") and t.battle != null and t.battle.mission_id == mission_id, "the op opens its own mission (%s)" % mission_id)
+	var fielded: Array = t.battle.alive_units(Battle.US).map(func(u): return int(u.op))
+	expect(lead_op in fielded and fielded.size() == Campaign.SQUAD_MAX, "the operative assigned the op is on the map, from a roster of %d (%s)" % [ready.size(), fielded])
 	expect(t.mission_name() == str(Data.mission(mission_id).name), "with its own name and words")
 	await _shot("city_mission")
 	var b = t.battle

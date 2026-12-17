@@ -12,6 +12,29 @@ other builder's branch or PR until both are labeled for review.
 - Web build: `godot --headless --path . --export-release "Web" build/web/index.html` (needs the 4.8 `web_nothreads` templates).
 - The APK comes from CI on the PR (no Android SDK in a cloud session; never make a signing key).
 
+## Review round 1: Codex on 68d8ea6, changes requested (Dec 16, 2026)
+Three findings, all reproduced by a new test before anything was changed, all fixed in one commit.
+1. **A played fight could lose its result.** `Campaign.finish_resolve` walked the week's jobs in queue order and
+   returned as soon as the phase changed, so "seize the Square" queued ahead of an operation elsewhere opened the
+   Republic and dropped the fight: its dead, its Ledger entries, even your own death. Now the fight's result lands
+   first and exactly once, whatever the order (and a fight nobody played is played by the bot there, not skipped).
+   Test: `test_a_played_fight_is_never_lost_to_the_order_of_the_jobs` (both orders, casualties, Ledger, You dying).
+2. **The Square skipped the occupation rule.** Winning its march freed the district at any Support. Now the scope's
+   rule holds there too: Ready (61) once the march's own Support has landed means free; anything less means you
+   hold it as an occupier, with the occupation and coup entries and the Republic starting on less
+   (`Campaign.final_op_takes`, `apply_mission`). The op picker states the rule on the takeover's card. The careful bot
+   styles bring the Square to Ready first. Test: `test_the_square_taken_before_it_is_ready_is_an_occupation` (60 and
+   61 after the march, the data's own starting Support, a lost march).
+3. **The assigned operative could be left out.** With more than six ready, the first six on the roster deployed.
+   `Campaign.squad_for` now seats You (if free), then the assignee, then the rest, in the yards and the city; the
+   picker says who leads and that six go at most. Test:
+   `test_the_operative_assigned_the_operation_is_always_in_the_squad` (rosters of ten, the fight's actual units, You
+   busy, others busy, the Signal Box); the screen check fields the last operative on a roster of eight.
+- Checks after the fixes: 119 tests; PLAYTHROUGH PASS at all three levels (docs/noot/BALANCE.md has the new whole-game
+  numbers: the careful styles take longer now); CAMPAIGN UI PASS; the other checks PASS. The mission table was not
+  re-run: no fight rule or mission number changed.
+- Not re-verified: phone, browser, a human player (as before).
+
 ## M7. Candidate (Dec 16, 2026)
 Every check below was run on the code of the M6 commit; this commit adds only this note. The PR stays a draft: not
 merged, not released, not published, no jam entry.

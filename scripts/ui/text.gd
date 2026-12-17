@@ -209,7 +209,7 @@ const STILLS := {
 ## The Rail Yards teach one idea a week; the city and the coalition get one note each (Campaign.lesson).
 const LESSONS := {
 	"yards_1": {"title": "Week 1 · people first", "text": "A district moves when its people do. Send someone on an Aid run, someone to Listen, and go and see the foreman at the depot. One job per person, three a week."},
-	"yards_2": {"title": "Week 2 · they notice", "text": "Posters win Support and Legitimacy, and Heat. At Heat 9 they come for you; Lay low brings it down. The Signal Box op is open too: everyone not on a job goes with it."},
+	"yards_2": {"title": "Week 2 · they notice", "text": "Posters win Support and Legitimacy, and Heat. At Heat 9 they come for you; Lay low brings it down. The Signal Box op is open too: whoever you assign leads it, and up to six who are not on a job go with it."},
 	"yards_3": {"title": "Week 3 · look over there", "text": "The regime only has so many eyes. A Signal Fire pulls them into one zone and off the other. Both zones Ready, footage aired: call the rally."},
 	"city_1": {"title": "The city", "text": "Every district wants the same three things: Support (aid, posters), its operation run, then a rally. Each one also has a person who could bring it with them. Listen twice and you learn what they hide."},
 	"act_2": {"title": "The coalition", "text": "Four jobs a week now. Allies ask for promises and envoys offer deals. Each ally has things they won't stand for: do them and they grow uneasy, then leave. See someone lets you sit down with them first."},

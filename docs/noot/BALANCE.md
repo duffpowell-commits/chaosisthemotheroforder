@@ -81,9 +81,13 @@ Bold = outside that level's band.
 
 | level | seeds that end | reach the constitution | weeks a run | fights a run | endings |
 |---|---|---|---|---|---|
-| story | 20 of 20 | 20 | 57.4 | 13.2 | The Twelve 8, The New Continuity 5, Under Management 5, The Open Republic 2 |
-| standard | 20 of 20 | 19 | 61.6 | 13.1 | The Open Republic 5, The New Continuity 5, Under Management 5, The Twelve 4, The Window Closes 1 |
-| brutal | 20 of 20 | 7 | 60.5 | 13.3 | The Window Closes 7, Captured 6, Under Management 4, The New Continuity 3 |
+| story | 20 of 20 | 20 | 60.2 | 13.2 | The Twelve 8, The New Continuity 5, Under Management 5, The Open Republic 2 |
+| standard | 20 of 20 | 18 | 65.4 | 13.1 | The Twelve 6, The New Continuity 5, Under Management 5, The Open Republic 2, The Window Closes 2 |
+| brutal | 20 of 20 | 5 | 61.2 | 13.2 | The Window Closes 9, Captured 6, The New Continuity 3, Under Management 2 |
+
+Re-run after review round 1 (Dec 16): the careful styles now bring the Square to Ready before the last march, because
+winning it sooner makes you an occupier. That costs them weeks (standard was 61.6 weeks with 19 reaching the
+constitution before the fix). The mission table above is unchanged by that round: no fight rule or mission number moved.
 
 ## Lite mode (`xvfb-run -a godot --path . --rendering-driver opengl3 --script tools/lite_bench.gd`)
 

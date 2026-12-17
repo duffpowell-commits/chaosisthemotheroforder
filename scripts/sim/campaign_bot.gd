@@ -114,7 +114,9 @@ static func _city_plan(s, style: String) -> Array:
 		if hard and "seize" in acts and int(d.support) < 45 and s.week % 2 == 0:
 			wants.append({"action": "seize", "zone": focus})
 		var need := int(Data.mission(Campaign.next_op(s, focus)).get("ref_squad", 4))
-		if "op" in acts and focus in Campaign.targets(s, "op") and s.ready_operatives().size() >= need + 1 and s.heat <= 5:
+		# The takeover waits until the Square is Ready (winning it sooner makes you an occupier); the hard style doesn't.
+		var too_soon: bool = not hard and Campaign.final_op_takes(s, focus) == "occupied"
+		if "op" in acts and focus in Campaign.targets(s, "op") and s.ready_operatives().size() >= need + 1 and s.heat <= 5 and not too_soon:
 			wants.push_front({"action": "op", "zone": focus, "squad": need})
 		for id in Campaign.meetable(s):
 			var r: Dictionary = Campaign.rec(s, id)
