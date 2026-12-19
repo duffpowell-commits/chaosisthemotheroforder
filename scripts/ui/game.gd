@@ -490,6 +490,7 @@ func show_ending() -> void:
 
 ## with_opening: the NEW RUN buttons play "Two Cuts" first (skippable). Scripts and fallbacks call it bare.
 func _new_run(with_opening := false) -> void:
+	unpaid_json = ""   # a run left mid-dream is not written over a different run
 	s = Campaign.new_run(int(Time.get_unix_time_from_system()) % 1000000, new_opts)
 	plan.clear()
 	FightSave.clear()
@@ -545,6 +546,7 @@ var old_save_note := false   # the title says once that an older save was put as
 
 
 func _continue_run() -> void:
+	unpaid_json = ""   # a run left mid-dream is not written over a different run
 	if not _has_save():
 		show_title()
 		return
@@ -589,13 +591,18 @@ func _resolve(entries: Array, with_story := false) -> void:
 	before["_yards"] = in_yards()   # Teodor's after-scenes belong to the Rail Yards weeks
 	before["_recruits"] = Story.recruits_before(s)
 	if not Campaign.mission_entry(s, entries).is_empty():
-		# Pay and run diversions, play the mission, finish the week after.
+		# Pay and run diversions, play the mission, finish the week after. Until the fight opens (and saves its own
+		# checkpoint) the run save stays this unpaid week: review round 2 (Codex, Dec 18) left the app during the
+		# dream, Continued, and paid the week twice (supplies 4 -> 2 -> 0).
+		unpaid_json = s.to_json()
 		Campaign.begin_resolve(s, entries)
 		if not s.is_over():
 			Engine.set_meta("mission", {"state": s, "entries": entries, "teodor_before": before,
 				"params": Campaign.mission_params(s, entries)})
 			_save_plan()  # "Quit and replan the week" brings this plan back, not an older half of it
-			var go := func(_vars = {}): get_tree().change_scene_to_file("res://scenes/tactical.tscn")
+			var go := func(_vars = {}):
+				unpaid_json = ""
+				get_tree().change_scene_to_file("res://scenes/tactical.tscn")
 			if with_story and in_yards() and not _dream_seen():
 				_mark_dream_seen()   # once per run, whether you sleep or stay up (chapter1.dlg "dream")
 				show_dialogue("dream", go)
@@ -605,6 +612,11 @@ func _resolve(entries: Array, with_story := false) -> void:
 	else:
 		Campaign.resolve_week(s, entries)
 	_after_resolve(entries, before)
+
+
+## The run as it was before this week was paid for, while the dream plays between paying and the fight ("" otherwise).
+## _save writes this instead of the half-resolved run, so Continue replays the week from its plan, paid once.
+var unpaid_json := ""
 
 
 const STORY_SEEN := "user://story.cfg"   # one-off scenes already played, per run seed (not in the run save)
@@ -666,7 +678,7 @@ func _play_scenes(scenes: Array, entries: Array, done: Callable) -> void:
 func _save() -> void:
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(s.to_json())
+		f.store_string(unpaid_json if unpaid_json != "" else s.to_json())
 	_save_plan()
 
 

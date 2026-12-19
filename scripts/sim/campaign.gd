@@ -571,6 +571,7 @@ static func validate(s: RunState, plan: Array) -> String:
 	var cost := {"cash": 0, "supplies": 0, "parts": 0}
 	var ops := 0
 	var met := {}
+	var taking := {}   # district -> the takeover already ordered there this week
 	for p in plan:
 		if not p.action in allowed:
 			return "%s isn't available right now." % p.action
@@ -592,6 +593,14 @@ static func validate(s: RunState, plan: Array) -> String:
 			met[who] = true
 		if p.action == "op":
 			ops += 1
+		# Review round 2 (Codex, Dec 18): one takeover per district a week. Seize then Rally ended a district Free,
+		# Rally then Seize ended it Occupied, Seize twice counted its dead and its occupation twice. An operation
+		# and a rally in the same district stay legal.
+		if p.action in ["rally", "seize"]:
+			var z := str(p.get("zone", ""))
+			if taking.has(z):
+				return "%s can only change hands once a week." % _dname(z)
+			taking[z] = p.action
 		for k in cost:
 			cost[k] += int(a[k])
 	if ops > 1:
@@ -1064,6 +1073,9 @@ static func _do(s: RunState, p: Dictionary) -> void:
 		"op":
 			# No played fight was handed in: the squad bot plays it.
 			apply_mission(s, p, auto_mission(s, [p]))
+		"rally", "seize" when s.districts[zone].status != "regime":
+			# Already changed hands this week (a final operation won it, or a stray second order): it isn't taken twice.
+			s.report.append("%s had already changed hands. %s stood down." % [where, op.name])
 		"rally":
 			_rally(s, zone)
 		"seize":

@@ -99,6 +99,8 @@ static func validate(s: RunState, plan: Array) -> String:
 	var used_ops := {}
 	var cash := 0
 	var supplies := 0
+	var ops := 0
+	var takeovers := 0
 	for p in plan:
 		if not p.action in allowed:
 			return "%s isn't available right now." % p.action
@@ -111,6 +113,16 @@ static func validate(s: RunState, plan: Array) -> String:
 			return "%s needs a zone." % p.action
 		cash += ACTIONS[p.action].cash
 		supplies += ACTIONS[p.action].supplies
+		if p.action == "signal_box":
+			ops += 1
+		if p.action in ["rally", "seize"]:
+			takeovers += 1
+	# Review round 2 (Codex, Dec 18): there is one Signal Box fight a week, so one job can open it (three jobs
+	# counted its dead and prisoners three times), and the Rail Yards change hands once (rally and seize both end it).
+	if ops > 1:
+		return "One operation a week."
+	if takeovers > 1:
+		return "The Rail Yards can only be taken once."
 	if cash > s.cash:
 		return "Not enough cash."
 	if supplies > s.supplies:
@@ -164,13 +176,26 @@ static func begin_resolve(s: RunState, plan: Array) -> void:
 
 
 static func finish_resolve(s: RunState, plan: Array, mission := {}) -> void:
+	# The fight was fought before anything else this week resolved (the screen plays it right after the plan is
+	# paid for), so its result lands first and exactly once, whatever order the jobs were queued in. Review round 2
+	# (Codex, Dec 18): a seizure queued ahead of the Signal Box ended the yards and returned before the fight was
+	# applied, so a death in it was lost; and every extra Signal Box job applied the same fight again.
+	var fight := {}
 	for p in plan:
-		if p.action == "diversion":
-			continue
-		if p.action == "signal_box" and not mission.is_empty():
-			apply_mission(s, p, mission)
+		if p.action == "signal_box":
+			fight = p
+			break
+	if not fight.is_empty():
+		if mission.is_empty():
+			_do_action(s, fight)   # nobody played it (the simulator): auto-resolve
 		else:
-			_do_action(s, p)
+			apply_mission(s, fight, mission)
+		if s.is_over():
+			return
+	for p in plan:
+		if p.action == "diversion" or p.action == "signal_box":
+			continue
+		_do_action(s, p)
 		if s.is_over():
 			return
 	_regime_response(s)

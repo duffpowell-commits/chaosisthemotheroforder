@@ -1849,3 +1849,74 @@ func test_the_operative_assigned_the_operation_is_always_in_the_squad() -> void:
 	var yp: Dictionary = Campaign.mission_params(y, [{"action": "signal_box", "op": 8, "zone": "", "choice": "quiet"}])
 	var yops: Array = (yp.squad as Array).map(func(m): return int(m.op))
 	check(8 in yops and yops.size() <= Campaign.SQUAD_MAX, "the Signal Box: the assignee deploys from a long roster too (%s)" % [yops])
+
+
+# ---------- review round 2 (Codex on 4f148e6d, Dec 18): one played fight, applied once, before any takeover ----------
+
+## A Rail Yards week, week 3, with enough hands for a seizure and a Signal Box op in the same week.
+func yards_week3(seed_value := 1) -> RunState:
+	var s: RunState = Campaign.new_run(seed_value, {"tutorial": false})
+	while s.operatives.size() < 6:
+		s.operatives.append({"name": "Vol %d" % s.operatives.size(), "is_you": false, "is_teodor": false, "out_weeks": 0, "dead": false})
+	s.week = 3
+	s.event = {}
+	return s
+
+
+func test_a_yards_seizure_never_erases_the_fight_you_died_in() -> void:
+	var outcomes := []
+	for order in [["seize", "signal_box"], ["signal_box", "seize"]]:
+		var s := yards_week3(1)
+		var you_name: String = s.operatives[0].name
+		var plan := [act(order[0], 1), act(order[1], 2)]
+		check(Campaign.validate(s, plan) == "", "%s then %s is a legal Rail Yards week (%s)" % [order[0], order[1], Campaign.validate(s, plan)])
+		var died := {"aired": false, "kills": 1, "defections": 0, "dead": [you_name], "hurt": [], "prisoners": 0}
+		Campaign.resolve_week(s, plan, died)
+		outcomes.append({"you_dead": bool(s.operatives[0].dead), "ending": s.ending, "phase": s.phase, "kills": s.kills})
+		check(bool(s.operatives[0].dead) == bool(Campaign.diff(s).you_die), "%s then %s: your death in the fight stands (dead %s, ending '%s')" % [order[0], order[1], s.operatives[0].dead, s.ending])
+	check(outcomes[0] == outcomes[1], "the order the jobs were queued in doesn't change the week (%s vs %s)" % [outcomes[0], outcomes[1]])
+
+
+func test_one_signal_box_fight_counts_once() -> void:
+	var s := yards_week3(2)
+	var three := [act("signal_box", 0), act("signal_box", 1), act("signal_box", 2)]
+	check(Campaign.validate(s, three) != "", "three Signal Box jobs in one week are refused")
+	check(Campaign.validate(s, [act("signal_box", 0), act("signal_box", 1)]) != "", "two are refused too")
+	check(Campaign.validate(s, [act("signal_box", 0), act("scavenge", 1)]) == "", "one op plus other work is still fine")
+	# Defensive: even if such a plan reached the resolver, the one fight lands once.
+	var r := {"aired": true, "kills": 1, "defections": 0, "dead": [], "hurt": [], "prisoners": 1}
+	Rules.finish_resolve(s, three, r)
+	check(s.kills == 1 and s.prisoners == 1, "one fight's result applied once (kills %d, prisoners %d)" % [s.kills, s.prisoners])
+
+
+func test_one_takeover_per_district_a_week() -> void:
+	var s := city(8)
+	var zone := ""
+	for id in Campaign.targets(s, "seize"):
+		if id != "continuity_square":
+			zone = id
+			break
+	check(zone != "", "a district to fight over")
+	s.districts[zone].support = Campaign.READY_AT + 5
+	s.districts[zone].control = 0
+	check(zone in Campaign.targets(s, "rally"), "%s is ready for a rally" % zone)
+	for pair in [["seize", "rally"], ["rally", "seize"], ["seize", "seize"], ["rally", "rally"]]:
+		var plan := [act(pair[0], 0, zone), act(pair[1], 1, zone)]
+		check(Campaign.validate(s, plan) != "", "%s then %s on one district in one week is refused" % pair)
+	# Different districts, or an operation and a rally on the same one, stay legal.
+	var ops_zone := ""
+	for id in Campaign.targets(s, "op"):
+		ops_zone = id
+		break
+	check(ops_zone != "", "a district with an operation to run")
+	s.districts[ops_zone].support = Campaign.READY_AT + 5
+	s.districts[ops_zone].control = 0
+	var err := Campaign.validate(s, [act("op", 0, ops_zone), act("rally", 1, ops_zone)])
+	check(err == "", "an operation then a rally in %s is still a legal week (%s)" % [ops_zone, err])
+	# Defensive: a district that has already changed hands this week is not taken again.
+	var kills0 := s.kills
+	var occ0 := int(s.flags.get("occupied_n", 0))
+	Campaign.finish_resolve(s, [act("seize", 0, zone), act("rally", 1, zone), act("seize", 2, zone)], {})
+	check(s.districts[zone].status == "occupied", "the first takeover stands (%s)" % s.districts[zone].status)
+	check(s.kills == kills0 + 2 and int(s.flags.get("occupied_n", 0)) == occ0 + 1,
+		"one seizure's dead and one occupation counted (kills +%d, occupations +%d)" % [s.kills - kills0, int(s.flags.get("occupied_n", 0)) - occ0])
