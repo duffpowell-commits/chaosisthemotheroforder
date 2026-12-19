@@ -10,19 +10,57 @@ const Dialogue = preload("res://scripts/dialogue/dialogue.gd")
 const Story = preload("res://scripts/dialogue/story.gd")
 const Battle = preload("res://scripts/tactics/battle.gd")
 
+const SUITES := ["res://tests/noot_tests.gd"]
+
 var failures := 0
 var passed := 0
 
 
+## Counts script errors (bad property access, null calls, wrong types...). Before Dec 1, 2026 a test that hit
+## one stopped early and was counted as PASSED: a false green. Every test now also fails on a new script error.
+## push_error/push_warning are not script errors and don't count (some tests exercise those on purpose).
+class ScriptErrors extends Logger:
+	var count := 0
+	var last := ""
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String,
+			_editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_SCRIPT:
+			count += 1
+			last = "%s (%s:%d)" % [rationale if rationale != "" else code, file, line]
+
+
+var script_errors := ScriptErrors.new()
+
+
 func _init() -> void:
-	for m in get_method_list():
-		if m.name.begins_with("test_"):
-			var before := failures
-			call(m.name)
-			if failures == before:
-				passed += 1
-			else:
-				print("FAIL ", m.name)
+	OS.add_logger(script_errors)
+	# `-- --fixture res://path.gd` runs that file's test_ methods with this same harness instead of ours
+	# (tools/test_runner_selftest.sh uses it to prove a script error fails).
+	var args := OS.get_cmdline_user_args()
+	var targets: Array = [self]
+	var fx := args.find("--fixture")
+	if fx >= 0 and fx + 1 < args.size():
+		targets = [load(args[fx + 1]).new()]
+	else:
+		# More suites with the same harness (NOOT, Dec 15): each is a RefCounted with bind(harness) and test_ methods.
+		for path in SUITES:
+			targets.append(load(path).new())
+	for target in targets:
+		if target != self and target.has_method("bind"):
+			target.bind(self)
+		for m in target.get_method_list():
+			if m.name.begins_with("test_"):
+				var before := failures
+				var errors_before := script_errors.count
+				target.call(m.name)
+				if script_errors.count > errors_before:
+					failures += 1
+					print("  script error: ", script_errors.last)
+				if failures == before:
+					passed += 1
+				else:
+					print("FAIL ", m.name)
+	OS.remove_logger(script_errors)
 	print("%d passed, %d failed" % [passed, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -1221,3 +1259,158 @@ func test_fox_cameo() -> void:
 	check(not b2.check_fox(you), "only once a fight")
 	var b3 = Battle.from_dict(b2.to_dict())
 	check(b3.fox == b2.fox and b3.fox_found, "a fight save keeps the fox")
+
+
+## Branding (Dec 1, 2026): players see No One Owns Tomorrow; the save identity stays Chaos.
+## Godot names user:// after config/name on web (/userfs/godot/app_userdata/<name>) and desktop, so
+## config/name must not change, and a custom user dir would move web saves too (/userfs/<custom>).
+func test_brand_title_keeps_save_identity() -> void:
+	# Read the constant through the map: a missing one would be a script error, which this runner counts as a pass.
+	var consts: Dictionary = load("res://scripts/config.gd").get_script_constant_map()
+	check(consts.get("TITLE", "") == "No One Owns Tomorrow", "display title")
+	var proj := ConfigFile.new()
+	proj.load("res://project.godot")
+	# NOOT build (Dec 15): config/name carries the title, because CI stamps the Android label from it and the
+	# workflow is not ours to edit. Old saves need not load (Duff's scope pick); test_old_save_is_set_aside covers them.
+	check(proj.get_value("application", "config/name", "") == "No One Owns Tomorrow", "config/name is the title CI stamps")
+	check(not proj.get_value("application", "config/use_custom_user_dir", false), "no custom user dir")
+	var pre := FileAccess.get_file_as_string("res://export_presets.cfg")
+	check(pre.contains("package/unique_name=\"com.duffpowell.chaosisthemotheroforder\""), "Android package unchanged")
+	check(pre.contains("package/name=\"No One Owns Tomorrow\""), "Android label is the new title")
+	check(pre.contains("document.title = 'No One Owns Tomorrow'"), "web tab title while loading")
+	var ci := FileAccess.get_file_as_string("res://.github/workflows/build.yml")
+	check(ci.contains("config\\/name") and ci.contains("package\\/name=\\\"$TITLE"),
+		"CI stamps the Android label from project.godot config/name")
+	var ui := FileAccess.get_file_as_string("res://scripts/ui/game.gd")
+	check(ui.contains("Config.TITLE.to_upper()") and ui.contains("get_window().title = Config.TITLE"),
+		"title screen heading + window/tab title")
+	check(not ui.to_lower().contains("mother of order"), "no old title on screen")
+
+
+## Dec 1: Teodor's personal scene plays the week he joins, one per path; words only.
+func test_story_joined_scenes() -> void:
+	var s := fresh()
+	story_week(s, [act("see_teodor", 0)])
+	s.zones.depot.aid_runs = 2
+	s.heat = 0
+	check(story_week(s, [act("see_teodor", 0)], ["Tell him"]).has("joined_trust"), "trust: the recipe scene")
+	var b := fresh()
+	story_week(b, [act("see_teodor", 0)])
+	b.teodor.knows_skim = true
+	b.heat = 0
+	check(story_week(b, [act("see_teodor", 0)], ["You know about the cargo"]).has("joined_leverage"), "leverage: the second list")
+	var l := fresh()
+	story_week(l, [act("see_teodor", 0)])
+	l.heat = 0
+	check(story_week(l, [act("see_teodor", 0)], ["I can get your brother"]).has("joined_lie"), "lie: the letter")
+	check(not story_week(l, [act("lay_low", 0)]).any(func(n): return n.begins_with("joined_")), "it plays once, not every week")
+	var nodes := Story.load_nodes()
+	for n in ["joined_trust", "joined_leverage", "joined_lie", "dream", "dream_in", "dream_skip", "dream_lie",
+			"dream_confessed", "dream_leverage", "dream_trust", "dream_blank", "dream_queue"]:
+		check(nodes.has(n) and not nodes[n].any(func(o): return o.op == "set"), "%s sets nothing the rules read" % n)
+
+
+## Dec 1: the night-before dream reads the Ledger so far; the Anchor is its only regime voice; staying up skips it.
+func test_dream_reads_the_ledger() -> void:
+	var nodes := Story.load_nodes()
+	var base := {"aid_runs": 0, "knows_skim": false, "lied": false, "confessed": false, "path": "", "loyalty": "",
+		"legitimacy": 0, "heat": 0, "week": 3, "kills": 0}
+	var want := {"lie": "A promise to a man about his brother", "leverage": "kept on file", "trust": "paid in full", "": "Nothing else yet"}
+	for path in want:
+		var ctx := base.duplicate()
+		ctx.path = path
+		var lines: Array = play(nodes, "dream", ctx, ["Sleep"])[0]
+		check(lines.any(func(x): return String(x).contains(want[path])), "path '%s' gets its receipt" % path)
+		var speakers := {}
+		for x in lines:
+			speakers[String(x).get_slice("|", 0)] = true
+		check(speakers.keys().all(func(k): return k in ["", "ANCHOR", "YOU"]), "only the Anchor speaks for the regime")
+	var c := base.duplicate()
+	c.path = "lie"
+	c.confessed = true
+	check((play(nodes, "dream", c, ["Sleep"])[0] as Array).any(func(x): return String(x).contains("returned")), "a confessed lie is 'returned'")
+	var awake: Array = play(nodes, "dream", base.duplicate(), ["Stay up"])[0]
+	check(not awake.any(func(x): return String(x).begins_with("ANCHOR")), "staying up skips the dream")
+
+
+# ---------- NOOT M1: missions from data ----------
+
+const Data = preload("res://scripts/sim/data.gd")
+const MissionBot = preload("res://scripts/tactics/mission_bot.gd")
+
+
+## The Signal Box built from data/missions.json is the same fight as the hard-wired one (with the
+## definition's balance knob, a chance of one more guard, switched off for the comparison).
+func test_signal_box_from_data_matches_legacy() -> void:
+	var squad := [{"name": "You", "op": 0, "is_you": true}, {"name": "Mara", "op": 1, "is_you": false},
+		{"name": "Kesh", "op": 2, "is_you": false}]
+	for seed_value in [1, 7, 23]:
+		var old = Battle.create_mission({"guards": 4, "legitimacy": 1, "squad": squad, "seed": seed_value})
+		var new = Battle.create_mission({"guards": 4, "legitimacy": 1, "squad": squad, "seed": seed_value, "mission": "signal_box", "extra_pct": 0})
+		check(new.mission_id == "signal_box" and old.mission_id == "", "the data path was taken")
+		check(old.tiles == new.tiles, "same map (seed %d)" % seed_value)
+		check(old.box == new.box and old.junction == new.junction, "same box and junction")
+		check(old.units.size() == new.units.size(), "same head count")
+		for i in range(mini(old.units.size(), new.units.size())):
+			var a = old.units[i]
+			var b = new.units[i]
+			check(a.name == b.name and a.pos == b.pos and a.side == b.side and a.wavering == b.wavering and a.route == b.route,
+				"unit %d matches" % i)
+		check(old.fox == new.fox, "same fox roll")
+		# And it plays out the same, shot for shot.
+		var pa = MissionBot.play({"guards": 4, "legitimacy": 1, "squad": squad, "seed": seed_value}, false)
+		var pb = MissionBot.play({"guards": 4, "legitimacy": 1, "squad": squad, "seed": seed_value, "mission": "signal_box", "extra_pct": 0}, false)
+		check(pa.log == pb.log, "same fight log (seed %d)" % seed_value)
+
+
+## Every mission definition is a legal map: 14x14, one objective you can stand next to, spawns and guard
+## routes on floor the squad can walk to, and the south edge reachable.
+func test_mission_definitions_are_playable() -> void:
+	var defs: Array = Data.rows("missions", "missions")
+	check(defs.size() >= 12, "at least one mission per district (%d)" % defs.size())
+	var seen_ids := {}
+	for def in defs:
+		var id := str(def.get("id", ""))
+		check(id != "" and not seen_ids.has(id), "unique id " + id)
+		seen_ids[id] = true
+		var rows: Array = def.get("map", [])
+		check(rows.size() == Battle.H, id + ": 14 rows")
+		for r in rows:
+			check(str(r).length() == Battle.W, id + ": 14 columns")
+		check(not Data.district(str(def.get("district", ""))).is_empty(), id + ": its district exists")
+		var b = Battle.create_mission({"mission": id, "seed": 3, "guards": 99, "squad": [
+			{"name": "You", "op": 0, "is_you": true}, {"name": "A", "op": 1}, {"name": "B", "op": 2},
+			{"name": "C", "op": 3}, {"name": "D", "op": 4}, {"name": "E", "op": 5}]})
+		check(b.mission_id == id, id + ": builds from its definition")
+		match str(def.get("kind", "upload")):
+			"hold":
+				check(b.pickets.size() >= b.hold_need and b.hold_need >= 2 and b.nonviolent, id + ": a picket line with enough places")
+				for pk in b.pickets:
+					check(b.tile(pk) == Battle.FLOOR, "%s: picket place %s is open ground" % [id, pk])
+			"escort":
+				check(b.crowd_route.size() >= 4 and b.nonviolent and b.unit_at(b.crowd_route[0]) == null, id + ": a road for the march, clear at the start")
+				for wp in b.crowd_route:
+					check(b.tile(wp) == Battle.FLOOR, "%s: the march's road at %s is open ground" % [id, wp])
+			_:
+				check(Battle.in_bounds(b.box), id + ": has an objective to work")
+		check(b.alive_units(Battle.US).size() == 6, id + ": room for a squad of six")
+		check(b.alive_units(Battle.REGIME).size() == (def.routes as Array).size(), id + ": one guard per route at most")
+		var goal_tiles: Array = MissionBot._box_ring(b) if Battle.in_bounds(b.box) else (b.pickets + b.crowd_route)
+		var field: Dictionary = MissionBot._field(b, goal_tiles)
+		for u in b.units:
+			check(field.has(u.pos), "%s: %s at %s can walk to the objective" % [id, u.name, u.pos])
+			for w in u.route:
+				check(field.has(w), "%s: route point %s is walkable" % [id, w])
+		check(str(def.get("brief", "")).length() > 40 and str(def.get("name", "")) != "", id + ": has a name and a brief")
+		# A bot can finish it at all (not a balance check; tools/mission_table.gd does that).
+		var won := false
+		var crew := [{"name": "You", "op": 0, "is_you": true}, {"name": "A", "op": 1}, {"name": "B", "op": 2},
+			{"name": "C", "op": 3}, {"name": "D", "op": 4}, {"name": "E", "op": 5}].slice(0, int(def.get("ref_squad", 4)))
+		for seed_value in range(1, 25):
+			# Lightly guarded: this asks "can it be won at all", not "is it balanced" (the table does that).
+			var p = MissionBot.play({"mission": id, "seed": seed_value, "legitimacy": 1, "squad": crew, "guards": 2, "wave_n": 0}, false)
+			var r: Dictionary = p.mission_result()
+			if r.success and not r.out.is_empty():
+				won = true
+				break
+		check(won, id + ": the bot can win it")

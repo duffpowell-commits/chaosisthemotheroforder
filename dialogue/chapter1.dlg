@@ -1,0 +1,59 @@
+# Chapter 1 ("Two Cuts"), scenes outside Teodor's thread. docs/narrative/chapter1_proposal.md.
+# The Anchor is the regime's only face in chapter 1. Words only: nothing here sets anything the rules read.
+
+# The night before the Signal Box, once per run, if you sleep (game.gd _resolve). The receipt reads your Ledger so far.
+== dream
+> The night before the signal box. Mara takes first watch. You could sleep an hour.
+* Sleep. -> dream_in
+* Stay up and check the gear again. -> dream_skip
+
+== dream_skip
+> You count the batteries twice. The rain counts them with you.
+-> END
+
+== dream_in
+> A soup counter, very bright. The man behind it is wearing a perfect tie.
+ANCHOR: Name?
+YOU: You know my name.
+ANCHOR: I know your forecast. Different thing.
+> He hands you a bowl. Taped to it: a receipt.
+if path == "lie" and confessed -> dream_confessed
+if path == "lie" -> dream_lie
+if path == "leverage" -> dream_leverage
+if path == "trust" -> dream_trust
+-> dream_blank
+
+== dream_lie
+ANCHOR: Soup, one. A promise to a man about his brother, one.
+YOU: I didn't order the promise.
+ANCHOR: Nobody orders it. Everybody pays for it.
+-> dream_queue
+
+== dream_confessed
+ANCHOR: Soup, one. A promise, returned. Store credit only.
+YOU: I told him the truth.
+ANCHOR: Late. We charge for late.
+-> dream_queue
+
+== dream_leverage
+ANCHOR: Soup, one. One man's secret, kept on file.
+YOU: That's not a purchase.
+ANCHOR: It's a subscription.
+-> dream_queue
+
+== dream_trust
+ANCHOR: Soup, one. Two sacks of flour, paid in full.
+YOU: Then what's the receipt for?
+ANCHOR: Habit. We like to keep track of people who pay.
+-> dream_queue
+
+== dream_blank
+ANCHOR: Soup, one. Nothing else yet.
+ANCHOR: Give it time. Everybody runs a tab.
+-> dream_queue
+
+== dream_queue
+ANCHOR: Tomorrow: overcast, with a chance of you.
+> Behind you, the queue is everyone you know. Every one of them is wearing a visor. Every one of them is smiling like him.
+> You wake to rain on the safehouse roof. Mara is still at the window.
+-> END

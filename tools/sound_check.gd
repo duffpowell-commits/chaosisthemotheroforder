@@ -74,7 +74,7 @@ func _run() -> void:
 		you.ap = 2
 		you.flash = 1
 		if mode == "lights" or mode == "radio":  # beside the junction box / the signal box
-			var at: Vector2i = b.JUNCTION_POS if mode == "lights" else b.box
+			var at: Vector2i = b.junction if mode == "lights" else b.box
 			for d in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
 				if b.standable(at + d) and b.unit_at(at + d) == null:
 					you.pos = at + d

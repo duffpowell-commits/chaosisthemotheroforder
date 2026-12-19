@@ -1,0 +1,41 @@
+policy: quiet, turns: 8, frames: 34, stalled: false
+{ "aired": true, "success": true, "mission": "customs_shed", "first_shot": false, "kind": "hold", "kills": 0, "defections": 0, "subdued": 14, "dead": [], "hurt": ["Mara", "Kesh"], "out": ["You", "Teodor"], "you_dead": false, "prisoners": 5, "fled": 0, "radio_used": false, "turns": 8 }
+The line holds (1/6)
+Guard 1 swings at You and misses (45%)
+Rookie 2 clubs Kesh (70%)
+More police come down from the north
+You subdue Guard 1
+Rookie 2 drops his rifle and puts his hands up
+Kesh subdues Guard 4
+Teodor subdues Shield 3
+The line holds (2/6)
+More police come down from the north
+You subdue Riot 2
+Mara subdues Riot 4
+Kesh subdues Riot 1
+The line holds (3/6)
+Riot 3 clubs Kesh down and drags them off (70%)
+More police come down from the north
+You subdue Riot 6
+Mara subdues Riot 8
+The line holds (4/6)
+Riot 3 clubs Mara (45%)
+Riot 5 swings at Mara and misses (45%)
+More police come down from the north
+You subdue Riot 5
+Riot 3 drops his rifle and puts his hands up
+Mara subdues Riot 7
+Teodor subdues Riot 10
+Riot 9 drops his rifle and puts his hands up
+Riot 12 drops his rifle and puts his hands up
+The line holds (5/6)
+Riot 11 swings at Mara and misses (45%)
+More police come down from the north
+You subdue Riot 14
+Mara subdues Riot 11
+Teodor subdues Riot 16
+Riot 13 drops his rifle and puts his hands up
+The gate stayed shut. Not one truck left Harbor Gate tonight
+Riot 15 clubs Mara down and drags them off (45%)
+You get out
+Teodor gets out

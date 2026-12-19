@@ -16,6 +16,9 @@ const FightSave = preload("res://scripts/fight_save.gd")
 const Sfx = preload("res://scripts/audio.gd")
 const Feel = preload("res://scripts/tactics/feel.gd")
 const PlayStats = preload("res://scripts/stats.gd")
+const Data = preload("res://scripts/sim/data.gd")
+const Cel = preload("res://scripts/cel.gd")
+const Poster = preload("res://scripts/ui/poster.gd")
 
 const C_FG := Color("e7e3da")
 const C_MUTED := Color("9b988f")
@@ -36,14 +39,15 @@ const C_THREAT_SHOOT := Color(0.88, 0.35, 0.27, 0.08)
 const C_SMOKE := Color(0.82, 0.83, 0.85)
 const C_DARK := Color(0.0, 0.0, 0.0, 0.45)  # near-black: blue is taken by move range and the regime
 const C_TOOL := Color(0.92, 0.92, 0.88)  # tool targeting: neutral, not team or danger
-const TAG_SIZE := 19
-const GRADE_GRAIN := 0.2  # the tactical map keeps the Frontline grade, lighter
-const GRADE_CRUSH := 0.45
-const GRADE_SAT := 0.6       # colour kept on the tactical map (street grade is 0.07)
+const TAG_SIZE := 22   # was 19; Blitzo (build 75): guard labels too small on the busy board
+const GRADE_GRAIN := 0.06  # cel-shaded comic look (NOOT M2): nearly no grain, flat colour, banded light
+const GRADE_CRUSH := 0.3
+const GRADE_SAT := 0.92      # comic colour; the district's cold-to-warm tint stays as a light layer on top
+const CEL_STEPS := 7.0
 const FRAME_GUARD_RANGE := 4  # guards this close to the selected unit stay in frame
 const FRAME_ALLY_RANGE := 3   # squad mates this close to it too (was: whole squad + guards within 6)
 
-const TOP_H := 56
+const TOP_H := 64   # M6 touch pass: Goal and Pause were 56 px tall, under the 64 px HUD rule
 const BOTTOM_H := 148
 const COLUMN_W := 210
 
@@ -95,9 +99,15 @@ var result_panel: PanelContainer
 var result_label: Label
 var result_buttons: VBoxContainer
 var goal_btn: Button
+var pause_btn: Button   # Dec 1: the web has no back button, so the pause menu needs its own way in
+var _vis_cb: JavaScriptObject   # web: pause when the tab is hidden (keeps the callback alive)
 var hud_layer: CanvasLayer
 var brief_panel: PanelContainer   # 8.5 pass: what the mission wants, before turn 1 and on "Goal"
 var regime_panel: PanelContainer  # 8.5 pass: what the regime just did, one line per event
+var card_closed_ms := -100000  # when a card last closed: the taps right after it don't reach the map
+var card_closed_frame := -100
+const CARD_TAP_GUARD_MS := 450  # a second tap on Go (slow phone, double tap) mustn't move or deselect anyone
+const CARD_TAP_GUARD_FRAMES := 3  # ...also counted in frames: on a slow frame the queued taps land after 450 ms
 var tip_label: Label              # 8.5 pass: one-time tips (?, Wavering, ALARM, nerve)
 
 
@@ -111,6 +121,10 @@ func _ready() -> void:
 	_build_tactical_camera()
 	_build_grade_only()
 	_build_hud()
+	_watch_tab_visibility()
+	var keys := _PauseKeys.new()   # Esc / P open and close the pause menu (desktop browsers)
+	keys.fight = self
+	add_child(keys)
 	feel = Feel.new()
 	add_child(feel)
 	feel.setup(cam, self)
@@ -119,6 +133,9 @@ func _ready() -> void:
 	grade_mat.set_shader_parameter("grain_mul", GRADE_GRAIN)
 	grade_mat.set_shader_parameter("crush_mul", GRADE_CRUSH)
 	grade_mat.set_shader_parameter("regime_sat", GRADE_SAT)
+	grade_mat.set_shader_parameter("cel_steps", CEL_STEPS)   # the comic look: banded light (scripts/cel.gd inks the models)
+	Cel.apply(self, false)   # the street and its buildings: banded, no outlines
+	_comic_world()
 	# Key light on the cast only (light layer UNIT_LAYER): dark clothes vanished into the night
 	# yard once the pale mannequins became real models. Lights bodies, never the street.
 	var key := DirectionalLight3D.new()
@@ -140,6 +157,17 @@ func _ready() -> void:
 		Engine.set_meta("mission", {"params": {"guards": 5, "legitimacy": 1, "seed": 4, "squad": [
 			{"name": "You", "op": 0, "is_you": true}, {"name": "Mara", "op": 1, "is_you": false},
 			{"name": "Kesh", "op": 2, "is_you": false}, {"name": "Teodor", "op": 3, "is_you": false}]}})
+		# `-- --autoplay --mission <id>`: any mission from data/missions.json at its reference squad (NOOT M2).
+		var mid := _arg_after(args, "--mission", "")
+		var mdef: Dictionary = Data.mission(mid)
+		if not mdef.is_empty():
+			var names := ["You", "Mara", "Kesh", "Teodor", "Ilse", "Dov"]
+			var classes := ["talker", "medic", "scout", "steward", "shooter", "steward"]
+			var crew := []
+			for i in range(int(mdef.get("ref_squad", 4))):
+				crew.append({"name": names[i], "op": i, "is_you": i == 0, "cls": classes[i]})
+			Engine.set_meta("mission", {"params": {"mission": mid, "guards": int(mdef.get("guards", 4)), "legitimacy": 2,
+				"seed": int(_arg_after(args, "--seed", "4")), "squad": crew}})
 	if Engine.has_meta("mission"):
 		mission_meta = Engine.get_meta("mission")
 	_new_battle(seed_value)
@@ -267,6 +295,8 @@ func _new_battle(s: int) -> void:
 	tool_mode = ""
 	busy = false
 	_build_cover()
+	Cel.apply(world_root, not _low_graphics())   # cover, the objective, props
+	_district_tint()
 	result_panel.visible = false
 	_refresh()
 
@@ -371,7 +401,12 @@ func _build_junction(w: Vector3) -> void:
 
 func _spawn_unit(u) -> void:
 	var p: Vector3 = to_world(u.pos) + Vector3(0, _ground(u.pos), 0)
-	unit_nodes[u] = _meshy_person(_cast_model(u), p, 180 if u.side == Battle.US else 0, world_root)
+	var n := _meshy_person(_cast_model(u), p, 180 if u.side == Battle.US else 0, world_root)
+	unit_nodes[u] = n
+	Cel.tint(n, _cast_tint(u))
+	Cel.apply(n, not _low_graphics())
+	_kind_props(u, n)
+	n.set_meta("defected", u.defected)
 	# No fresnel rim on the Meshy cast: on bodies this small it washed them out to pale ghosts;
 	# the unit-only key light (UNIT_KEY) does the separating now.
 
@@ -381,6 +416,13 @@ func _spawn_unit(u) -> void:
 func _cast_model(u) -> String:
 	if u.side == Battle.REGIME:
 		return "guard"
+	if u.defected:
+		return "teodor" if u.name.length() % 2 == 0 else "kesh"   # helmet off: a face (the helmet rule)
+	if u.is_you and not _your_look().is_empty():
+		return str(_your_look().model)
+	var c := _cast_row(u)
+	if not c.is_empty():
+		return str(c.get("model", "kesh"))
 	match u.name:
 		"You":
 			return "duff"
@@ -391,6 +433,56 @@ func _cast_model(u) -> String:
 		"Teodor":
 			return "teodor"
 	return "kesh" if u.name.length() % 2 == 0 else "teodor"
+
+
+## The cast table's row for a squad member (by name or short name), or {}.
+func _cast_row(u) -> Dictionary:
+	for c in Data.cast():
+		if c.name == u.name or c.get("short", "") == u.name:
+			return c
+	return {}
+
+
+## Recoloured models stand in for people who have no model of their own yet (data/cast.json "tint").
+func _cast_tint(u) -> Color:
+	if u.side == Battle.REGIME:
+		return {"shield": Color(0.72, 0.78, 1.0), "marksman": Color(0.8, 0.95, 0.8), "officer": Color(1.0, 0.92, 0.7),
+			"rookie": Color(1.0, 1.0, 1.15)}.get(u.kind, Color.WHITE)
+	if u.defected:
+		return Color(0.8, 0.85, 1.0)
+	var t: Array = (_your_look() if u.is_you and not _your_look().is_empty() else _cast_row(u)).get("tint", [1, 1, 1])
+	return Color(float(t[0]), float(t[1]), float(t[2]))
+
+
+## The look the player chose for You (scripts/ui/text.gd LOOKS), from the mission's squad list; {} = the default.
+func _your_look() -> Dictionary:
+	for m in mission_meta.get("params", {}).get("squad", []):
+		if m.get("is_you", false) and m.has("look"):
+			for look in load("res://scripts/ui/text.gd").LOOKS:
+				if look.id == m.look:
+					return look
+	return {}
+
+
+func _low_graphics() -> bool:
+	var st := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Settings")
+	return st != null and st.get_value("low_graphics")
+
+
+## What marks a guard's kind on the board (code-drawn, like the pistols): a riot shield, an officer's
+## gold band, a marksman's long rifle. A rookie just looks nervous (his tag says so).
+func _kind_props(u, n: Node3D) -> void:
+	if u.side != Battle.REGIME:
+		return
+	match u.kind:
+		"shield":
+			var sh := _box(Vector3(0.62, 1.05, 0.06), Vector3(0, 0.95, 0.36), _flat(Color(0.16, 0.2, 0.3), 0.6), n)
+			sh.name = "Shield"
+			_box(Vector3(0.5, 0.16, 0.02), Vector3(0, 1.25, 0.4), _flat(Color(0.75, 0.82, 0.9), 0.4), n)
+		"officer":
+			_box(Vector3(0.44, 0.07, 0.3), Vector3(0, 1.52, 0.0), _flat(Color(0.95, 0.75, 0.2), 0.4, Color(0.95, 0.75, 0.2), 0.6), n)
+		"marksman":
+			_box(Vector3(0.05, 0.05, 0.95), Vector3(0.2, 1.3, 0.45), _flat(Color(0.05, 0.05, 0.06), 0.4), n)
 
 
 ## A cool fresnel rim on every surface of a unit (units only, not the street),
@@ -439,7 +531,8 @@ func _build_hud() -> void:
 	var tb := HBoxContainer.new()
 	tb.add_theme_constant_override("separation", 24)
 	top.add_child(tb)
-	top_label = _hud_label("", 24, C_FG)
+	top_label = _hud_label("", 26, Poster.CREAM)
+	top_label.add_theme_font_override("font", Poster.FONT)
 	top_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	tb.add_child(top_label)
@@ -447,9 +540,15 @@ func _build_hud() -> void:
 	meter_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	tb.add_child(meter_label)
 	goal_btn = _hud_button("Goal", _show_brief)
-	goal_btn.custom_minimum_size = Vector2(96, 40)
+	goal_btn.custom_minimum_size = Vector2(96, TOP_H)
 	goal_btn.add_theme_font_size_override("font_size", _fs(20))
 	tb.add_child(goal_btn)
+	pause_btn = _hud_button("Pause", func(): _set_paused(true))
+	pause_btn.name = "pause_btn"
+	pause_btn.custom_minimum_size = Vector2(150, TOP_H)   # as tall as the bar allows: ~76x28 pt on an iPhone 11
+	pause_btn.add_theme_font_size_override("font_size", _fs(20))
+	pause_btn.tooltip_text = "Pause: settings, save and quit (Esc / P)"
+	tb.add_child(pause_btn)
 
 	var bottom := PanelContainer.new()
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -469,6 +568,7 @@ func _build_hud() -> void:
 	squad_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(squad_row)
 	end_btn = _hud_button("End turn", _on_end_turn)
+	Poster.button(end_btn, true, 26)
 	end_btn.custom_minimum_size = Vector2(COLUMN_W - 20, 56)
 	row.add_child(end_btn)
 
@@ -507,7 +607,9 @@ func _build_hud() -> void:
 
 func _panel_style() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(C_PANEL, 0.88)
+	sb.bg_color = Color(Poster.BLACK, 0.92)   # poster HUD (M3): black ink, a red rule, cream lettering
+	sb.border_color = Poster.RED
+	sb.border_width_bottom = 3
 	sb.content_margin_left = 18
 	sb.content_margin_right = 18
 	sb.content_margin_top = 10
@@ -531,6 +633,21 @@ func _hud_button(t: String, cb: Callable) -> Button:
 	b.add_theme_font_size_override("font_size", _fs(24))
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # phone text size: long labels wrap, never clip
 	b.pressed.connect(cb)
+	# Poster blocks: cream on black with a hard red edge; a pressed block sits down into the page.
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("1e1a19") if st != "pressed" else Poster.RED.darkened(0.3)
+		if st == "hover" or st == "focus":
+			sb.bg_color = Color("2a2423")
+		sb.border_color = Poster.RED if st != "disabled" else Color("4a403c")
+		sb.border_width_left = 4
+		sb.border_width_bottom = 2 if st == "pressed" else 4
+		sb.set_content_margin_all(8)
+		b.add_theme_stylebox_override(st, sb)
+	b.add_theme_color_override("font_color", Poster.CREAM)
+	b.add_theme_color_override("font_hover_color", Poster.CREAM)
+	b.add_theme_color_override("font_pressed_color", Poster.CREAM)
+	b.add_theme_color_override("font_disabled_color", Color(Poster.CREAM, 0.45))
 	return b
 
 
@@ -546,13 +663,17 @@ func _refresh() -> void:
 	var over: bool = battle.is_over()
 	var who := "Your move" if battle.side == Battle.US else "Regime move"
 	if battle.mission:
-		top_label.text = "Turn %d  ·  %s  ·  The Signal Box" % [battle.turn, who]
-		var up := "Upload %d/%d" % [battle.upload, Battle.UPLOAD_TURNS] if battle.upload < Battle.UPLOAD_TURNS else "AIRED: get out south"
+		top_label.text = "Turn %d  ·  %s  ·  %s" % [battle.turn, who, mission_name()]
+		var up := "%s %d/%d" % [_obj("verb", "Upload"), battle.upload, battle.upload_turns] if battle.upload < battle.upload_turns else _obj("after", "AIRED: get out south")
+		if battle.kind == "hold" and not battle.objective_done():
+			up = "Line held %d/%d · %d of %d places manned (need %d)" % [battle.upload, battle.upload_turns, battle.picket_count(), battle.pickets.size(), battle.hold_need]
+		elif battle.kind == "escort" and not battle.objective_done():
+			up = "The march broke: get out south" if battle.crowd_broken else "March %d/%d · nerve %s" % [battle.crowd_i, battle.crowd_route.size() - 1, _pips(maxi(0, battle.crowd_morale), "♥")]
 		var alarm := ""
 		if battle.alarm:
-			alarm = "  ·  ALARM" + (": %d more in %d" % [Battle.REINFORCEMENTS, battle.reinforce_in] if battle.reinforce_in > 0 else "")
-		meter_label.text = "Noise %d/%d  ·  %s%s" % [battle.noise, Battle.NOISE_MAX, up, alarm]
-		meter_label.add_theme_color_override("font_color", C_RED if battle.alarm else (C_GOOD if battle.upload >= Battle.UPLOAD_TURNS else C_FG))
+			alarm = "  ·  ALARM" + (": %d more in %d" % [battle.reinforcements, battle.reinforce_in] if battle.reinforce_in > 0 else "")
+		meter_label.text = ("Noise %d/%d  ·  %s%s" % [battle.noise, Battle.NOISE_MAX, up, alarm]) if not battle.nonviolent else up + ("  ·  SHOTS FIRED" if battle.shots_fired else "")
+		meter_label.add_theme_color_override("font_color", C_RED if battle.alarm else (C_GOOD if battle.upload >= battle.upload_turns else C_FG))
 	else:
 		top_label.text = "Turn %d  ·  %s  ·  Guards left: %d" % [battle.turn, who, battle.alive_units(Battle.REGIME).size()]
 		meter_label.text = ""
@@ -588,7 +709,7 @@ func _refresh_squad() -> void:
 			state = "dead"
 		elif u.downed():
 			state = "stable" if u.stabilized else "bleeding %d" % u.bleed
-		var b := _hud_button("%s  %s" % [u.name, state], func(): _select(u))
+		var b := _hud_button("%s%s  %s" % [u.name, _cls_mark(u), state], func(): _select(u))
 		b.custom_minimum_size = Vector2(w, 56)
 		b.add_theme_font_size_override("font_size", 20 if ours.size() <= 4 else 17)
 		b.disabled = not u.alive() or busy
@@ -601,6 +722,9 @@ func _refresh_squad() -> void:
 
 func _refresh_units() -> void:
 	for u in battle.units:
+		if unit_nodes.has(u) and u.defected and not unit_nodes[u].get_meta("defected", false):
+			unit_nodes[u].queue_free()   # he came over: the visor goes, a face shows (the helmet rule)
+			unit_nodes.erase(u)
 		if not unit_nodes.has(u):
 			_spawn_unit(u)  # reinforcements
 		var n: Node3D = unit_nodes[u]
@@ -629,6 +753,10 @@ func _refresh_units() -> void:
 				text += " ✦"
 		else:
 			text = _hearts(u.hp)
+			if u.kind != "":
+				text = u.kind.capitalize() + " " + text
+			if u.facing != Vector2i.ZERO:
+				text += " " + FACING_GLYPH.get(u.facing, "")
 			if u.wavering:
 				text = "Wavering " + text
 			if battle.white_flag and battle.mission:
@@ -648,10 +776,23 @@ func _refresh_units() -> void:
 		_face(u)
 
 
+const FACING_GLYPH := {Vector2i.UP: "▲", Vector2i.DOWN: "▼", Vector2i.LEFT: "◀", Vector2i.RIGHT: "▶"}
+const C_PICKET := Color(1.0, 0.82, 0.3, 0.34)
+const CLS_MARK := {"talker": "T", "medic": "M", "scout": "S", "shooter": "X", "steward": "W"}
+
+
+## " (M)" after a squad member's name: their class at a glance (the brief card spells them out).
+func _cls_mark(u) -> String:
+	return " (%s)" % CLS_MARK[u.cls] if CLS_MARK.has(u.cls) else ""
+
+
 func _refresh_tiles() -> void:
 	tile_fill.clear()
 	var ours: bool = battle.side == Battle.US and not busy and not battle.is_over()
-	if battle.mission and battle.upload >= Battle.UPLOAD_TURNS:
+	if battle.mission and battle.kind == "hold" and not battle.objective_done():
+		for p in battle.pickets:
+			tile_fill[p] = C_PICKET
+	if battle.mission and (battle.objective_done() or battle.crowd_broken):
 		for x in range(Battle.W):
 			tile_fill[Vector2i(x, Battle.H - 1)] = C_EXIT
 	threat = {}
@@ -670,7 +811,7 @@ func _refresh_tiles() -> void:
 			tile_fill[p] = C_THREAT_MOVE
 	elif selected != null and ours:
 		if sneaking:
-			for p in battle.reachable(selected, 1):
+			for p in battle.sneak_reach(selected):
 				tile_fill[p] = C_SNEAK
 		else:
 			for p in battle.reachable(selected, selected.ap):
@@ -707,22 +848,34 @@ func _refresh_column() -> void:
 				sb.add_theme_color_override("font_color", C_ACCENT)
 			column.add_child(sb)
 		if battle.can_upload(u):
-			column.add_child(_hud_button("Upload %d/%d" % [battle.upload + 1, Battle.UPLOAD_TURNS], _on_upload))
+			column.add_child(_hud_button("%s %d/%d" % [_obj("verb", "Upload"), battle.upload + 1, battle.upload_turns], _on_upload))
 		var hurt = battle.stabilize_target(u)
 		if hurt != null:
 			column.add_child(_hud_button("Stabilize %s" % hurt.name, _on_stabilize))
+		var up = battle.revive_target(u)
+		if up != null:
+			column.add_child(_hud_button("Get %s up" % up.name, _on_revive))
 		if battle.can_leave(u):
 			column.add_child(_hud_button("Leave", _on_leave))
 		if battle.can_persuade(u, aimed):
-			column.add_child(_hud_button("Persuade %d%%" % battle.persuade_chance(), _on_persuade))
+			column.add_child(_hud_button("Persuade %d%%" % battle.persuade_chance(u), _on_persuade))
 		elif aimed != null and aimed.wavering and aimed.alive():
 			# Talk-down is the point of a wavering guard: show it, and what it needs (8.5 pass).
-			var pb := _hud_button("Persuade: %s within %d" % ["You" if not u.is_you else "get", Battle.PERSUADE_RANGE], _on_persuade)
+			var can_talk: bool = u.is_you or u.cls == "talker"
+			var pb := _hud_button("Persuade: get within %d" % (Battle.PERSUADE_RANGE + (1 if u.cls == "talker" else 0)) if can_talk else "Persuade: You or a talker", _on_persuade)
 			pb.disabled = true
 			column.add_child(pb)
 		if battle.can_subdue(u, aimed):
-			column.add_child(_hud_button("Subdue", _on_subdue))
-		if u.ap >= 1:
+			column.add_child(_hud_button("Subdue" if battle.subdue_cost(u, aimed) == 1 else "Subdue\n(whole turn)", _on_subdue))
+		elif aimed != null and aimed.alive() and aimed.side == Battle.REGIME and Battle._cheb(u.pos, aimed.pos) == 1:
+			# No hidden rules: say why the hand-to-hand option isn't there.
+			var why := "Subdue: needs both moves"
+			if battle.shield_blocks(u, aimed):
+				why = "Subdue: his shield.\nGet behind him"
+			var sb2 := _hud_button(why, _on_subdue)
+			sb2.disabled = true
+			column.add_child(sb2)
+		if u.ap >= 1 and not (battle.nonviolent and not battle.shots_fired):
 			column.add_child(_hud_button("Overwatch", _on_overwatch))
 	var c := 0
 	var label := "Shoot"
@@ -737,6 +890,15 @@ func _refresh_column() -> void:
 				label += " · he breaks" if pv.result != "down" else " · %d break%s" % [breaks, "" if breaks == 1 else "s"]
 			if pv.noise > 0 and not battle.alarm:
 				label += " · ALARM" if battle.trips_alarm(pv.noise) else " · +%d noise" % pv.noise
+			# Why the number is what it is (height, facing, shields, class): one short line.
+			var why_parts: Array[String] = []
+			for part in pv.get("parts", []):
+				why_parts.append("%s %s%d" % [part[0], "+" if int(part[1]) > 0 else "", int(part[1])])
+			if not why_parts.is_empty():
+				label += "\n" + " · ".join(why_parts)
+			if pv.get("first_shot", false):
+				label += "\nFIRST SHOT: ends the peace"
+				loud_warn = true
 			var ours: int = battle.alive_units(Battle.US).size()
 			var theirs: int = battle.alive_units(Battle.REGIME).size()
 			if battle.goes_loud() and ours < theirs:
@@ -756,7 +918,7 @@ func _refresh_column() -> void:
 		b.custom_minimum_size = Vector2(COLUMN_W - 10, 64)
 	if c > 0:
 		shoot.add_theme_font_size_override("font_size", 18)
-		shoot.custom_minimum_size = Vector2(COLUMN_W - 10, 96 if loud_warn else 70)
+		shoot.custom_minimum_size = Vector2(COLUMN_W - 10, 70 + 24 * (label.count("\n") - 1) if label.count("\n") > 1 else (96 if loud_warn else 70))
 		if loud_warn:
 			shoot.add_theme_color_override("font_color", C_RED)
 
@@ -916,7 +1078,7 @@ func _tool_column(u) -> void:
 ## "+4 noise", or "+4 noise: ALARM, 3 riot police in 2" when it would trip it.
 func _noise_note(n: int) -> String:
 	if battle.trips_alarm(n):
-		return "+%d noise: ALARM\n%d riot police in %d" % [n, Battle.REINFORCEMENTS, Battle.REINFORCE_DELAY]
+		return "+%d noise: ALARM\n%d riot police in %d" % [n, battle.reinforcements, battle.reinforce_delay]
 	return "+%d noise (%d/%d)" % [n, mini(Battle.NOISE_MAX, battle.noise + n), Battle.NOISE_MAX]
 
 
@@ -1052,6 +1214,7 @@ static func _place_tag(r: Rect2, placed: Array[Rect2], dir: int) -> Rect2:
 
 func _process(delta: float) -> void:
 	super(delta)
+	_keep_coach_clear()
 	if overlay:
 		overlay.queue_redraw()  # rings and tags follow units while they tween
 		top_overlay.queue_redraw()
@@ -1072,7 +1235,7 @@ func _draw_checker_path() -> void:
 	if g == null:
 		return
 	var dest := Vector2i(-1, -1)
-	for p in Battle.area3(Battle.JUNCTION_POS):
+	for p in Battle.area3(battle.junction):
 		if battle.standable(p) and (dest.x < 0 or Battle._manhattan(p, g.pos) < Battle._manhattan(dest, g.pos)):
 			dest = p
 	if dest.x < 0:
@@ -1091,10 +1254,10 @@ func _draw_map_labels() -> void:
 	if not battle.mission:
 		return
 	_draw_goal_markers()
-	if battle.lights_used or battle.tile(Battle.JUNCTION_POS) != Battle.JUNCTION:
+	if battle.lights_used or not Battle.in_bounds(battle.junction) or battle.tile(battle.junction) != Battle.JUNCTION:
 		return
 	var font := ThemeDB.fallback_font
-	var at := cam.unproject_position(to_world(Battle.JUNCTION_POS) + Vector3(0, 1.7, 0))
+	var at := cam.unproject_position(to_world(battle.junction) + Vector3(0, 1.7, 0))
 	var t := "⚡ Floodlight"
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	overlay.draw_rect(Rect2(at.x - 4, at.y - 17, w + 8, 21), Color(0.05, 0.06, 0.07, 0.6))
@@ -1104,12 +1267,15 @@ func _draw_map_labels() -> void:
 ## The mission's goal on the map (8.5 pass): where to upload, where to get out.
 func _draw_goal_markers() -> void:
 	var font := ThemeDB.fallback_font
-	var aired: bool = battle.upload >= Battle.UPLOAD_TURNS
+	var aired: bool = battle.objective_done() or battle.crowd_broken
+	for m in _kind_markers():
+		_marker(font, m[0], m[1], m[2])
+	_draw_march()
 	if not aired and battle.box.x >= 0:
 		var at := cam.unproject_position(to_world(battle.box) + Vector3(0, 2.4, 0))
-		_marker(font, at, "▣ UPLOAD HERE %d/%d" % [battle.upload, Battle.UPLOAD_TURNS], Color(1.0, 0.7, 0.35))
+		_marker(font, at, "▣ %s %d/%d" % [_obj("marker", "UPLOAD HERE"), battle.upload, battle.upload_turns], Color(1.0, 0.7, 0.35))
 	var mid := cam.unproject_position(to_world(Vector2i(Battle.W / 2, Battle.H - 1)) + Vector3(0, 0.05, 0.6))
-	_marker(font, mid, "▼ EXIT" + ("" if aired else " (after the upload)"), C_GOOD if aired else C_MUTED)
+	_marker(font, mid, "▼ EXIT" + ("" if aired else _exit_note()), C_GOOD if aired else C_MUTED)
 	if not aired:
 		for x in range(Battle.W):
 			var poly := _tile_poly(Vector2i(x, Battle.H - 1), 0.04)
@@ -1119,7 +1285,15 @@ func _draw_goal_markers() -> void:
 
 
 func _marker(font: Font, at: Vector2, t: String, col: Color) -> void:
-	# Off the play area (the camera follows the squad): pin it to the nearest edge with an arrow.
+	var m := _marker_layout(font, at, t)
+	var r: Rect2 = m[0]
+	overlay.draw_rect(r, Color(0.05, 0.06, 0.07, 0.72))
+	overlay.draw_string(font, Vector2(r.position.x + 5, r.position.y + 18), m[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
+
+
+## Where a map marker's box lands: [Rect2, text]. Off the play area (the camera follows the squad) it's
+## pinned to the nearest edge with an arrow. Tags and the coach pill keep clear of these boxes.
+func _marker_layout(font: Font, at: Vector2, t: String) -> Array:
 	var vp := get_viewport().get_visible_rect().size
 	if at.y < TOP_H + 26:
 		t = "▲ " + t.trim_prefix("▣ ")
@@ -1128,9 +1302,86 @@ func _marker(font: Font, at: Vector2, t: String, col: Color) -> void:
 	at.y = clampf(at.y, TOP_H + 26, vp.y - BOTTOM_H - 8)
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 	at.x = clampf(at.x, w / 2 + 8, vp.x - COLUMN_W - w / 2 - 12)
-	var x := at.x - w / 2
-	overlay.draw_rect(Rect2(x - 5, at.y - 18, w + 10, 23), Color(0.05, 0.06, 0.07, 0.72))
-	overlay.draw_string(font, Vector2(x, at.y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
+	return [Rect2(at.x - w / 2 - 5, at.y - 18, w + 10, 23), t]
+
+
+## The goal markers' boxes this frame (UPLOAD HERE, EXIT), for layout. Empty outside the mission.
+var _marker_cache: Array[Rect2] = []
+var _marker_cache_frame := -1
+
+
+func goal_marker_rects() -> Array[Rect2]:
+	# Tags and the coach pill both ask every frame: project the markers once per frame.
+	var f := Engine.get_process_frames()
+	if f != _marker_cache_frame:
+		_marker_cache = _goal_marker_rects_now()
+		_marker_cache_frame = f
+	return _marker_cache
+
+
+func _goal_marker_rects_now() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if battle == null or not battle.mission:
+		return out
+	var font := ThemeDB.fallback_font
+	var aired: bool = battle.objective_done() or battle.crowd_broken
+	for m in _kind_markers():
+		out.append(_marker_layout(font, m[0], m[1])[0])
+	if not aired and battle.box.x >= 0:
+		var at := cam.unproject_position(to_world(battle.box) + Vector3(0, 2.4, 0))
+		out.append(_marker_layout(font, at, "▣ %s %d/%d" % [_obj("marker", "UPLOAD HERE"), battle.upload, battle.upload_turns])[0])
+	var mid := cam.unproject_position(to_world(Vector2i(Battle.W / 2, Battle.H - 1)) + Vector3(0, 0.05, 0.6))
+	out.append(_marker_layout(font, mid, "▼ EXIT" + ("" if aired else _exit_note()))[0])
+	return out
+
+
+## Markers for a strike's line and a march's head: [screen position, text, colour] rows.
+func _kind_markers() -> Array:
+	var out := []
+	if battle == null or not battle.mission or battle.objective_done():
+		return out
+	if battle.kind == "hold" and not battle.pickets.is_empty():
+		var mid: Vector2i = battle.pickets[battle.pickets.size() / 2]
+		var at := cam.unproject_position(to_world(mid) + Vector3(-0.5, 2.2, 0))
+		out.append([at, "✊ %s %d/%d" % [_obj("marker", "HOLD THE LINE"), battle.upload, battle.upload_turns], Color(1.0, 0.82, 0.3)])
+	elif battle.kind == "escort" and battle.crowd_pos().x >= 0:
+		var at := cam.unproject_position(to_world(battle.crowd_pos()) + Vector3(0, 2.6, 0))
+		var why: String = battle.crowd_blocked()
+		out.append([at, "⚑ %s %d/%d" % [_obj("marker", "THE MARCH"), battle.crowd_i, battle.crowd_route.size() - 1] + ("" if why == "" else " · STOPPED"), Color(1.0, 0.82, 0.3) if why == "" else C_RED])
+	return out
+
+
+## The march itself: its road as a dotted line, and the crowd as a knot of heads under a banner.
+## Drawn in 2D over the board like the rings, so it reads on any phone and costs nothing.
+func _draw_march() -> void:
+	if battle.kind != "escort" or battle.crowd_route.is_empty():
+		return
+	var pts := PackedVector2Array()
+	for wp in battle.crowd_route:
+		pts.append(cam.unproject_position(to_world(wp) + Vector3(0, 0.05, 0)))
+	for i in range(pts.size() - 1):
+		overlay.draw_dashed_line(pts[i], pts[i + 1], Color(1.0, 0.82, 0.3, 0.55 if i >= battle.crowd_i else 0.2), 3.0, 10.0)
+	var here: Vector2i = battle.crowd_pos()
+	if here.x < 0:
+		return
+	var c := to_world(here)
+	var heads := [Vector3(-0.3, 0, -0.25), Vector3(0.05, 0, -0.3), Vector3(0.32, 0, -0.18), Vector3(-0.22, 0, 0.08),
+		Vector3(0.12, 0, 0.05), Vector3(0.3, 0, 0.22), Vector3(-0.05, 0, 0.3), Vector3(-0.34, 0, 0.3)]
+	for i in range(heads.size()):
+		var foot := cam.unproject_position(c + heads[i])
+		var head := cam.unproject_position(c + heads[i] + Vector3(0, 1.6, 0))
+		var tone := Color(0.93, 0.33, 0.24) if i % 3 == 0 else (Color(0.86, 0.8, 0.7) if i % 3 == 1 else Color(0.55, 0.42, 0.34))
+		overlay.draw_line(foot, head, Color(0.05, 0.05, 0.06), 9.0)
+		overlay.draw_line(foot, head, tone, 6.0)
+		overlay.draw_circle(head, 6.5, Color(0.05, 0.05, 0.06))
+		overlay.draw_circle(head, 5.0, Color(0.9, 0.78, 0.66))
+	var why: String = battle.crowd_blocked()
+	if why != "":
+		var font := ThemeDB.fallback_font
+		var at := cam.unproject_position(c + Vector3(0, 0, 0.9))
+		var w := font.get_string_size(why, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+		overlay.draw_rect(Rect2(at.x - w / 2 - 5, at.y - 16, w + 10, 22), Color(0.05, 0.06, 0.07, 0.8))
+		overlay.draw_string(font, Vector2(at.x - w / 2, at.y), why, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, C_RED)
 
 
 ## Cover on the move range (8.5 pass, veteran: "no cover markers"): a bar on each tile edge that
@@ -1186,6 +1437,13 @@ func _draw_rings() -> void:
 		var far := pts.slice(12, 25)
 		overlay.draw_polyline(far, Color(col, 0.55), 2.5, true)
 		overlay.draw_polyline(near, col, 4.5 if u == selected else 3.5, true)
+		if u.facing != Vector2i.ZERO:
+			# Facing at a glance: a wedge on the ring pointing where he looks (his back is the other side).
+			var f := Vector3(u.facing.x, 0, u.facing.y)
+			var side := Vector3(-f.z, 0, f.x)
+			var wedge := PackedVector2Array([cam.unproject_position(c + f * 0.72), cam.unproject_position(c + f * 0.42 + side * 0.2),
+				cam.unproject_position(c + f * 0.42 - side * 0.2)])
+			overlay.draw_colored_polygon(wedge, col)
 		if hit.has(u):
 			# Tool preview: a white outer ring on every guard the tool would affect.
 			var outer := PackedVector2Array()
@@ -1212,7 +1470,11 @@ func _draw_threat_odds() -> void:
 ## Name/HP tags at a fixed screen size. Bunched units used to stack their tags
 ## into one unreadable blob: now nearer units keep their spot and the rest get
 ## pushed up, with a thin leader line back to the unit.
+var drawn_tags: Array[Rect2] = []   # last frame's tag boxes (tests read them)
+
+
 func _draw_tags() -> void:
+	drawn_tags.clear()
 	var font := ThemeDB.fallback_font
 	var entries := []
 	for u in unit_tags:
@@ -1228,7 +1490,12 @@ func _draw_tags() -> void:
 		if (a[0] == selected) != (b[0] == selected):
 			return a[0] == selected
 		return a[1].y > b[1].y)
-	var placed: Array[Rect2] = []
+	# The goal markers sit where they sit; tags slide clear of them like they do of each other
+	# (Blitzo, build 76: "EXIT (after the upload)" was covered by Mara's tag).
+	var markers := goal_marker_rects()
+	var placed: Array[Rect2] = markers.duplicate()
+	if coach != null and is_instance_valid(coach) and coach.visible:
+		placed.append(coach.get_global_rect())   # the pill draws over tags; keep them out from under it
 	var h := TAG_SIZE + 4.0
 	for e in entries:
 		var u = e[0]
@@ -1246,9 +1513,15 @@ func _draw_tags() -> void:
 				if r.position.y < TOP_H + 2.0:
 					r = _place_tag(Rect2(anchor.x - w / 2, maxf(anchor.y - h, TOP_H + 2.0), w, h), placed, 1)
 		var vw := get_viewport().get_visible_rect().size.x
-		r.position.x = clampf(r.position.x, 4.0, vw - COLUMN_W - r.size.x - 6.0)  # never clipped by the edge or the column
-		r.position.y = minf(r.position.y, get_viewport().get_visible_rect().size.y - BOTTOM_H - r.size.y - 4.0)  # nor hidden under the bottom bar
+		var vh := get_viewport().get_visible_rect().size.y
+		r = _clamp_tag(r, vw, vh)
+		# The clamps can push a tag back onto a neighbour or a marker: slide again, away from the nearer bar.
+		for k in range(3):
+			if not _hits(r, placed):
+				break
+			r = _clamp_tag(_place_tag(r, placed, 1 if r.position.y < (TOP_H + vh - BOTTOM_H) / 2.0 else -1), vw, vh)
 		placed.append(r)
+		drawn_tags.append(r)
 		var ring: Color = C_RING_US if u.side == Battle.US else (C_RING_WAVER if u.wavering else C_RING_REGIME)
 		if r.end.y < anchor.y - 4.0 or r.position.y > anchor.y:
 			var feet := cam.unproject_position(_feet(u))
@@ -1259,6 +1532,13 @@ func _draw_tags() -> void:
 		var base := Vector2(r.position.x + 5, r.end.y - 5)
 		top_overlay.draw_string_outline(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, 5, Color.BLACK)
 		top_overlay.draw_string(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, unit_tags[u][1])
+
+
+## Never clipped by the screen edge or the button column, nor hidden under the top or bottom bar.
+static func _clamp_tag(r: Rect2, vw: float, vh: float) -> Rect2:
+	r.position.x = clampf(r.position.x, 4.0, vw - COLUMN_W - r.size.x - 6.0)
+	r.position.y = clampf(r.position.y, TOP_H + 2.0, vh - BOTTOM_H - r.size.y - 4.0)
+	return r
 
 
 static func _hits(r: Rect2, placed: Array[Rect2]) -> bool:
@@ -1324,7 +1604,10 @@ func _show_result() -> void:
 			"out": r.out.size(), "hurt": r.hurt.size(), "dead": r.dead.size(), "kills": r.kills, "turns": battle.turn,
 			"noise": battle.noise, "alarm": battle.alarm, "surrendered": r.prisoners, "fled": r.fled})
 	var lines: Array[String] = []
-	lines.append("The footage aired." if r.aired else "The screens stayed on the regime's channel.")
+	if battle.mission_id in ["", "signal_box"]:
+		lines.append("The footage aired." if r.aired else "The screens stayed on the regime's channel.")
+	else:
+		lines.append(_obj("done", "The job is done.").trim_suffix(".") + "." if r.success else "The job wasn't done. %s stays as it was." % mission_name())
 	if not r.out.is_empty():
 		lines.append("Got out: %s." % ", ".join(r.out))
 	if not r.hurt.is_empty():
@@ -1392,6 +1675,45 @@ func _back() -> void:
 	if SettingsSheet.close_open(self):
 		return
 	_set_paused(pause_layer == null)
+
+
+## Esc / P toggle the pause menu like Android's back button. It runs while the tree is paused (the fight itself
+## doesn't), so the same key also closes the menu; it reads keys in _input so a focused button can't swallow P
+## (Blitzo, build 75: P did nothing and a second Esc didn't close the menu).
+class _PauseKeys extends Node:
+	var fight: Node
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+
+	func _input(event: InputEvent) -> void:
+		var k := event as InputEventKey
+		if k == null or not k.pressed or k.echo:
+			return
+		if k.keycode == KEY_ESCAPE or k.physical_keycode == KEY_ESCAPE or k.keycode == KEY_P or k.physical_keycode == KEY_P:
+			get_viewport().set_input_as_handled()
+			fight._back()
+
+
+## Web (Dec 1): a hidden tab (app switch, lock screen, another tab) saves and pauses, like focus-out on Android.
+## Godot's web build doesn't send focus-out for these, so listen to the page's visibilitychange.
+func _watch_tab_visibility() -> void:
+	if not OS.has_feature("web"):
+		return
+	_vis_cb = JavaScriptBridge.create_callback(_on_tab_visibility)
+	JavaScriptBridge.get_interface("document").addEventListener("visibilitychange", _vis_cb)
+
+
+func _on_tab_visibility(_args: Array) -> void:
+	if JavaScriptBridge.eval("document.hidden", true):
+		_save_fight()
+		_set_paused.call_deferred(true)
+
+
+func _exit_tree() -> void:
+	if _vis_cb != null:
+		JavaScriptBridge.get_interface("document").removeEventListener("visibilitychange", _vis_cb)
+		_vis_cb = null
 
 
 ## Mid-fight save (scripts/fight_save.gd). Only fights a run launched; never under autoplay.
@@ -1483,6 +1805,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if (brief_panel != null and brief_panel.visible) or (regime_panel != null and regime_panel.visible):
 		_close_card()   # a tap on the map closes the card; it doesn't also move someone
 		return
+	if Time.get_ticks_msec() - card_closed_ms < CARD_TAP_GUARD_MS or Engine.get_process_frames() - card_closed_frame <= CARD_TAP_GUARD_FRAMES:
+		return  # the rest of a double tap on Go lands here: don't move or deselect anyone (iPhone web, Nov 30)
 	_coach_done_soft()
 	var o := cam.project_ray_origin(at)
 	var d := cam.project_ray_normal(at)
@@ -1517,7 +1841,7 @@ func tap_tile(p: Vector2i) -> void:
 		return
 	if selected == null:
 		return
-	if sneaking and battle.reachable(selected, 1).has(p):
+	if sneaking and battle.sneak_reach(selected).has(p):
 		_move_selected(p, true)
 	elif not sneaking and battle.reachable(selected, selected.ap).has(p):
 		_move_selected(p, false)
@@ -1597,6 +1921,13 @@ func _on_upload() -> void:
 
 func _on_stabilize() -> void:
 	battle.stabilize(selected)
+	_refresh()
+
+
+func _on_revive() -> void:
+	var up = battle.revive_target(selected)
+	if battle.revive(selected) and up != null:
+		_pop(up, "BACK UP", C_GOOD)
 	_refresh()
 
 
@@ -1787,7 +2118,7 @@ func _capture_mission() -> void:
 	battle.reinforce_in = 1
 	_refresh()
 	await _shot("mission_upload")
-	battle.upload = Battle.UPLOAD_TURNS
+	battle.upload = battle.upload_turns
 	for u in battle.alive_units(Battle.US):
 		u.escaped = true
 	_refresh()
@@ -1802,7 +2133,7 @@ func _capture_tools() -> void:
 	var kesh = battle.units[2]
 	var guards: Array = battle.alive_units(Battle.REGIME)
 	# Lights out: Kesh at the junction box.
-	_place(kesh, Battle.JUNCTION_POS + Vector2i(1, 0))
+	_place(kesh, battle.junction + Vector2i(1, 0))
 	_place(mara, Vector2i(4, 10))
 	_place(you, Vector2i(6, 10))
 	_select(kesh)
@@ -1896,7 +2227,7 @@ func _place(u, p: Vector2i) -> void:
 
 ## Loaded only when autoplay runs: tools/ is excluded from the Android export, and a const
 ## preload of it broke this whole scene on the phone (Nov 25 fresh-eyes review).
-const MISSION_SIM_PATH := "res://tools/mission_sim.gd"
+const MissionBot = preload("res://scripts/tactics/mission_bot.gd")
 const MAX_AUTO_TURNS := 30
 
 
@@ -1915,7 +2246,7 @@ func _autoplay(loud: bool, out: String) -> void:
 			if battle.is_over():
 				break
 			selected = u
-			load(MISSION_SIM_PATH).act(battle, u, loud)
+			MissionBot.act(battle, u, loud)
 			await _sync_nodes()
 			n = await _auto_frame(out, n)
 		if battle.is_over():
@@ -2409,10 +2740,33 @@ func _build_coach(ui: CanvasLayer) -> void:
 	coach.position.y -= BOTTOM_H + 64
 	coach.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	coach.add_theme_constant_override("outline_size", 10)
+	# A solid pill, not see-through text (Blitzo, build 75: it read as semi-transparent over the board).
+	var pill := StyleBoxFlat.new()
+	pill.bg_color = Color(0.05, 0.06, 0.08, 0.92)
+	pill.set_corner_radius_all(10)
+	pill.content_margin_left = 22
+	pill.content_margin_right = 22
+	pill.content_margin_top = 6
+	pill.content_margin_bottom = 8
+	coach.add_theme_stylebox_override("normal", pill)
 	ui.add_child(coach)
 	var tw := create_tween().set_loops()
-	tw.tween_property(coach, "modulate:a", 0.45, 0.7)
+	tw.tween_property(coach, "modulate:a", 0.85, 0.7)
 	tw.tween_property(coach, "modulate:a", 1.0, 0.7)
+
+
+## The coach pill sits above the bottom bar; if a goal marker would sit under it, lift the pill above the marker.
+func _keep_coach_clear() -> void:
+	if coach == null or not is_instance_valid(coach) or not coach.visible or battle == null:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var home_y := vp.y - BOTTOM_H - 64 - coach.size.y
+	var r := Rect2(coach.global_position.x, home_y, coach.size.x, coach.size.y)
+	for m in goal_marker_rects():
+		if r.grow(4).intersects(m):
+			home_y = minf(home_y, m.position.y - coach.size.y - 8)
+			r.position.y = home_y
+	coach.global_position.y = maxf(home_y, TOP_H + 8.0)   # never onto the top bar (Blitzo, build 78)
 
 
 ## The first move teaches it: the hint goes, for good.
@@ -2459,18 +2813,48 @@ func _show_card(title: String, body: String, buttons: Array, wide := 640) -> Pan
 	row.add_theme_constant_override("separation", 12)
 	row.alignment = BoxContainer.ALIGNMENT_END
 	v.add_child(row)
+	# Each card acts once, however the tap arrives (click, touch, or both for one tap).
+	var fired := [false]
+	var once := func(cb: Callable) -> void:
+		if fired[0]:
+			return
+		fired[0] = true
+		cb.call()
 	for bt in buttons:
-		var btn := _hud_button(bt[0], bt[1])
+		var act: Callable = once.bind(bt[1])
+		var btn := _hud_button(bt[0], act)
 		btn.custom_minimum_size = Vector2(200, 64)
+		btn.gui_input.connect(_card_touch.bind(btn, act))
 		row.add_child(btn)
+	# One-button cards (brief, regime turn): a tap anywhere on the card does what the button does.
+	if buttons.size() == 1:
+		p.gui_input.connect(_card_touch.bind(p, once.bind(buttons[0][1]), true))
 	brief_panel = p
 	return p
+
+
+## Touch path for card taps (iPhone Safari, Nov 30, 2026: build 62's brief "Go" did nothing).
+## Godot turns only one finger at a time into a mouse click. With a thumb resting on the glass
+## (holding the phone sideways) that finger owns the click, so a second finger's tap reaches the
+## Button only as a screen touch and Button.pressed never fires. Act on the touch release itself.
+## `whole`: the card body, which acts on any tap that lands and lifts on it (touch or mouse).
+func _card_touch(ev: InputEvent, ctl: Control, act: Callable, whole := false) -> void:
+	var up := false
+	if ev is InputEventScreenTouch and not ev.pressed and not ev.canceled:
+		up = whole or Rect2(Vector2.ZERO, ctl.size).grow(8).has_point(ev.position)
+	elif whole and ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		up = true
+	if up:
+		ctl.accept_event()
+		act.call()
 
 
 func _close_card() -> void:
 	for p in [brief_panel, regime_panel]:
 		if p != null and is_instance_valid(p):
 			p.queue_free()
+			card_closed_ms = Time.get_ticks_msec()
+			card_closed_frame = Engine.get_process_frames()
 	brief_panel = null
 	regime_panel = null
 
@@ -2479,11 +2863,74 @@ func _close_card() -> void:
 func _show_brief() -> void:
 	if battle == null or not battle.mission:
 		return
+	if not battle.mission_id in ["", "signal_box"]:
+		var def := mission_def()
+		var text := str(def.get("brief", "")) + "\n\n"
+		if battle.nonviolent:
+			text += "Police here use batons: a hit takes a heart, and at none you are dragged off (arrested, not dead). Stand next to one of yours and they hit less often. Taking a policeman down takes your whole turn. Fire one shot and the rifles come out."
+		else:
+			text += "Guards marked ? are on patrol and haven't seen you. Sneak and they only spot you from %d tiles; none of them sees behind his back (the wedge on his ring shows where he looks). " % Battle.HIDDEN_SIGHT \
+				+ "A guard who spots you shouts, and shoots next turn. Shots make noise; at %d the alarm brings %d more." % [Battle.NOISE_MAX, battle.reinforcements]
+		var kinds := {}
+		for g in battle.alive_units(Battle.REGIME):
+			if g.kind != "":
+				kinds[g.kind] = true
+		var notes := {"shield": "Shields: only from behind, or by a steward.", "marksman": "Marksmen hit harder and see further: smoke them.",
+			"officer": "Officers never break and steady the men near them.", "rookie": "Rookies are one word from quitting: talk to them."}
+		for k in ["shield", "marksman", "officer", "rookie"]:
+			if kinds.has(k):
+				text += "\n" + notes[k]
+		_show_card(mission_name().to_upper(), text, [["Go", func(): _close_card(); cam_goal = Vector3.INF; _frame_camera()]], 700)
+		return
 	var body := "1. Get one of yours next to the signal box (UPLOAD HERE) and Upload. Two uploads, one per turn, air the footage.\n" \
 		+ "2. Then get out: anyone on the south edge (EXIT) can Leave.\n\n" \
 		+ "Guards marked ? are on patrol and haven't seen you. Sneak and they only spot you from %d tiles. " % Battle.HIDDEN_SIGHT \
-		+ "A guard who spots you shouts, and shoots next turn. Shots make noise; at %d the alarm brings %d more." % [Battle.NOISE_MAX, Battle.REINFORCEMENTS]
+		+ "A guard who spots you shouts, and shoots next turn. Shots make noise; at %d the alarm brings %d more." % [Battle.NOISE_MAX, battle.reinforcements]
 	_show_card("THE SIGNAL BOX", body, [["Go", func(): _close_card(); cam_goal = Vector3.INF; _frame_camera()]], 700)
+
+
+## The comic look's lighting: flat ground under the grid, brighter even light so the toon bands read,
+## and the district's own tint (data/city.json) as a light layer over all of it.
+func _comic_world() -> void:
+	if road_mat:
+		road_mat.albedo_texture = null
+		road_mat.normal_enabled = false
+		road_mat.albedo_color = Color(0.34, 0.36, 0.41)
+		road_mat.roughness = 1.0
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.66, 0.7, 0.82)
+	env.ambient_light_energy = 0.85
+	env.fog_density = 0.006
+	if moon:
+		moon.light_energy = 1.5
+		moon.light_color = Color(0.9, 0.93, 1.0)
+
+
+## Tints the light with the mission's district (a different part of town reads as one at a glance).
+func _district_tint() -> void:
+	var t: Array = Data.district(str(mission_def().get("district", "rail_yards"))).get("tint", [0.62, 0.7, 0.78])
+	var c := Color(float(t[0]), float(t[1]), float(t[2]))
+	env.ambient_light_color = Color(0.66, 0.7, 0.82).lerp(c, 0.55)
+	if moon:
+		moon.light_color = Color(0.9, 0.93, 1.0).lerp(c.lightened(0.3), 0.5)
+
+
+## The mission's definition (data/missions.json), or {} for the hard-wired Signal Box.
+func mission_def() -> Dictionary:
+	return Data.mission(battle.mission_id) if battle != null and battle.mission_id != "" else {}
+
+
+func mission_name() -> String:
+	return str(mission_def().get("name", "The Signal Box"))
+
+
+## A word for this mission's objective ("verb", "marker", "after", "done"...), else the Signal Box's.
+func _obj(key: String, fallback: String) -> String:
+	return str(mission_def().get("objective", {}).get(key, fallback))
+
+
+func _exit_note() -> String:
+	return " (after the upload)" if battle.mission_id in ["", "signal_box"] else " (after the job)"
 
 
 ## The regime's turn, written down: who moved, who saw whom, who shot whom.

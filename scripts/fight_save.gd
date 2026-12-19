@@ -7,7 +7,7 @@ extends RefCounted
 ## week's plan entries, Teodor before the week, the mission params and the whole Battle.
 
 const PATH := "user://fight.save"
-const VERSION := 1
+const VERSION := 2
 
 
 static func save(meta: Dictionary, battle) -> void:

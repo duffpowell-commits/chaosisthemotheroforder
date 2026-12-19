@@ -1,0 +1,579 @@
+{
+ "preamble": "You have the building. Seven questions are on the table. Every answer gives something away or keeps it.",
+ "articles": [
+  {
+   "id": "economy",
+   "title": "Article 1: The Port and the Plants",
+   "question": "Who owns the things that make money?",
+   "options": [
+    {
+     "id": "councils",
+     "title": "The people who work them",
+     "text": "Workers' councils run the port and the plants. Slow meetings. Nobody skims without forty witnesses.",
+     "stability": -6,
+     "corruption": -1,
+     "give": true,
+     "keeps": [
+      "teodor"
+     ],
+     "econ": "cooperative",
+     "after": "The first port council ran nine hours and agreed on a tea rota. The second agreed on wages. Nobody skimmed; forty people were watching."
+    },
+    {
+     "id": "mixed",
+     "title": "Public pipes, private shops",
+     "text": "Utilities are public, the rest is private, and the unions get a chair at every table.",
+     "stability": 0,
+     "corruption": 0,
+     "keeps": [
+      "teodor"
+     ],
+     "econ": "social",
+     "after": "The water board is public, the bakeries aren't, and the union has a chair at both tables. Nobody is delighted. That's usually the sign."
+    },
+    {
+     "id": "ministry",
+     "title": "A Reconstruction Ministry",
+     "text": "One ministry holds all of it until things settle. You appoint the minister.",
+     "stability": 6,
+     "corruption": 2,
+     "hoard": true,
+     "breaks": [
+      "teodor"
+     ],
+     "econ": "command",
+     "ledger": "emergency",
+     "after": "The Reconstruction Ministry has one phone and it's yours. It rings all day. You've started to like the sound."
+    },
+    {
+     "id": "concession",
+     "title": "Honour the lease",
+     "text": "The terminal stays with the Meridian Compact. The rest follows their advice.",
+     "stability": 4,
+     "corruption": 1,
+     "breaks": [
+      "teodor"
+     ],
+     "econ": "market",
+     "needs": {
+      "power": "meridian",
+      "strings": 2
+     },
+     "strings": 1,
+     "after": "The Compact sent a fruit basket and a twelve-volume operating manual. The fruit was excellent."
+    }
+   ]
+  },
+  {
+   "id": "wealth",
+   "title": "Article 2: What They Took",
+   "question": "What happens to the fortunes the Continuity families made?",
+   "options": [
+    {
+     "id": "fund",
+     "title": "A public fund, audited in the open",
+     "text": "Everything seized goes into a fund anyone can read the books of. Including the parts that embarrass your friends.",
+     "stability": -5,
+     "corruption": -1,
+     "give": true,
+     "keeps": [
+      "brisa"
+     ],
+     "after": "The fund's books are pinned to the library wall. A donor of yours is on page nine. People read page nine first."
+    },
+    {
+     "id": "tax",
+     "title": "Tax them and leave them standing",
+     "text": "They keep the houses. They pay for the hospitals.",
+     "stability": 0,
+     "corruption": 0,
+     "keeps": [
+      "brisa"
+     ],
+     "after": "They kept the houses and paid for four hospitals. They complain about it at dinner parties you aren't invited to."
+    },
+    {
+     "id": "quiet",
+     "title": "They keep it and fund the new order",
+     "text": "The families stay rich and become very generous. Nobody writes it down.",
+     "stability": 6,
+     "corruption": 2,
+     "hoard": true,
+     "breaks": [
+      "brisa"
+     ],
+     "after": "Three families became very generous overnight. A new clinic has a brass plaque. Nobody wrote anything else down."
+    }
+   ]
+  },
+  {
+   "id": "courts",
+   "title": "Article 3: The Bench",
+   "question": "Who can tell you no?",
+   "options": [
+    {
+     "id": "independent",
+     "title": "Judges you can't fire",
+     "text": "A bench that can overrule you, and will, in the first month, about something you care about.",
+     "stability": -4,
+     "corruption": -2,
+     "give": true,
+     "after": "The bench overruled you in the third week, about a road. You obeyed. It was the most important thing you did all month and nobody clapped."
+    },
+    {
+     "id": "vetted",
+     "title": "A vetted bench",
+     "text": "Yours for now. Elected later. 'Later' has a date on it.",
+     "stability": 2,
+     "corruption": 1,
+     "after": "A vetted bench, yours for now. 'Later' is the fourteenth of next March. People have written it on walls so you won't forget."
+    },
+    {
+     "id": "tribunals",
+     "title": "Emergency tribunals",
+     "text": "Fast courts that answer to the council. The council is you.",
+     "stability": 6,
+     "corruption": 3,
+     "hoard": true,
+     "ledger": "emergency",
+     "after": "The tribunals cleared four hundred cases in a month. Nobody has asked how many of the four hundred did it."
+    }
+   ]
+  },
+  {
+   "id": "press",
+   "title": "Article 4: The Press",
+   "question": "Who gets to say you're wrong?",
+   "options": [
+    {
+     "id": "free",
+     "title": "Anyone can print anything",
+     "text": "Including about you. Especially about you. The first cartoon is already drawn.",
+     "stability": -5,
+     "corruption": -2,
+     "give": true,
+     "after": "The first cartoon ran on a Tuesday. It was you, as a pigeon, on a statue of yourself. It was quite good."
+    },
+    {
+     "id": "licensed",
+     "title": "A licensing board",
+     "text": "A light touch, they say. The board is appointed.",
+     "stability": 2,
+     "corruption": 1,
+     "after": "The licensing board met once and licensed everybody. It's the second meeting people are waiting for."
+    },
+    {
+     "id": "one_voice",
+     "title": "One national broadcaster",
+     "text": "Unbroken Radio becomes the national broadcaster. The only one. It did earn it.",
+     "stability": 5,
+     "corruption": 3,
+     "hoard": true,
+     "ledger": "cult",
+     "after": "Unbroken Radio is the national broadcaster. It's very good. Its engineer resigned in the first week and won't say why on air, which is the point."
+    }
+   ]
+  },
+  {
+   "id": "terms",
+   "title": "Article 5: The Exit",
+   "question": "When do you leave?",
+   "options": [
+    {
+     "id": "one_term",
+     "title": "One term, then out",
+     "text": "Four years. In writing. Your name is in the clause so there's no confusion.",
+     "stability": -3,
+     "corruption": -3,
+     "give": true,
+     "keeps": [
+      "juno"
+     ],
+     "after": "Four years. Your name is in the clause. Kesh has started a calendar on the office wall and crosses the days off where you can see."
+    },
+    {
+     "id": "two_terms",
+     "title": "Two terms, with elections",
+     "text": "Elections inside a year, and at most two terms for anyone.",
+     "stability": 1,
+     "corruption": 0,
+     "keeps": [
+      "juno"
+     ],
+     "after": "Elections inside a year. You'll have to ask people for something again, out loud, with a chance they'll say no."
+    },
+    {
+     "id": "until_stable",
+     "title": "Until the country is stable",
+     "text": "You stay until it's safe to go. You'll know when.",
+     "stability": 6,
+     "corruption": 4,
+     "hoard": true,
+     "breaks": [
+      "juno"
+     ],
+     "ledger": "emergency",
+     "after": "You'll stay until it's safe to go. There's a committee to decide when that is. You chair it."
+    }
+   ]
+  },
+  {
+   "id": "amnesty",
+   "title": "Article 6: The Reckoning",
+   "question": "What about the people who served them? And what about yours?",
+   "options": [
+    {
+     "id": "truth",
+     "title": "A truth commission",
+     "text": "It hears everything. Including what your side did, in whose name, on which night.",
+     "stability": -6,
+     "corruption": -3,
+     "give": true,
+     "keeps": [
+      "reyk",
+      "pryce_hall"
+     ],
+     "after": "The commission sat for eleven weeks. On the ninth it heard about a night of yours. You testified, under your own name, with the windows open."
+    },
+    {
+     "id": "ranks",
+     "title": "Amnesty for the ranks, trials for the orders",
+     "text": "The people who signed go to court. The people who stood in line go home.",
+     "stability": 2,
+     "corruption": 0,
+     "keeps": [
+      "reyk",
+      "pryce_hall"
+     ],
+     "after": "The ones who signed went to court. The ones who stood in line went home and didn't sleep, which is its own sentence."
+    },
+    {
+     "id": "purge",
+     "title": "Purge them",
+     "text": "No hearings. Lists. It's quicker and everyone already knows who they are.",
+     "stability": 3,
+     "corruption": 3,
+     "hoard": true,
+     "breaks": [
+      "reyk",
+      "pryce_hall"
+     ],
+     "ledger": "killing",
+     "after": "No hearings. Lists. It took nine days and everyone agrees it was efficient. Some of the names were right."
+    }
+   ]
+  },
+  {
+   "id": "center",
+   "title": "Article 7: The Districts",
+   "question": "Who runs the districts?",
+   "options": [
+    {
+     "id": "districts",
+     "title": "They run themselves",
+     "text": "The center asks. It doesn't tell. Twelve districts, twelve opinions about bins.",
+     "stability": -6,
+     "corruption": -2,
+     "give": true,
+     "keeps": [
+      "corvina"
+     ],
+     "after": "Twelve districts, twelve councils, twelve opinions about bins. The center asks. Saltmarket hasn't answered a letter since spring."
+    },
+    {
+     "id": "shared",
+     "title": "Shared powers",
+     "text": "A districts' chamber with a veto. It will use it.",
+     "stability": -1,
+     "corruption": -1,
+     "keeps": [
+      "corvina"
+     ],
+     "after": "The districts' chamber used its veto in the first session, on a matter of principle nobody can now recall. It felt wonderful, they said."
+    },
+    {
+     "id": "one_chain",
+     "title": "One chain of command",
+     "text": "One government. One desk things stop at. It's faster.",
+     "stability": 6,
+     "corruption": 3,
+     "hoard": true,
+     "breaks": [
+      "corvina"
+     ],
+     "after": "One government, one desk. Things stop at it. More things than you expected, and earlier in the morning."
+    }
+   ]
+  }
+ ],
+ "remnants": [
+  {
+   "id": "lease_due",
+   "after": 1,
+   "needs": {
+    "strings": [
+     "meridian",
+     1
+    ]
+   },
+   "who": "Trade Attaché Lindqvist",
+   "title": "The Attaché's Pen",
+   "text": "Trade Attaché Lindqvist has brought the port paperwork for the new government to countersign. Also a fountain pen and a blotter, in case. He mentions, warmly, that the Compact was your friend when that was a risk.",
+   "options": [
+    {
+     "id": "sign",
+     "label": "Countersign it.",
+     "tag": "dirty",
+     "stability": 4,
+     "corruption": 1,
+     "result": "You signed. He blotted it himself. He's very good with a blotter.",
+     "effects": {
+      "strings": [
+       "meridian",
+       1
+      ]
+     }
+    },
+    {
+     "id": "assembly",
+     "label": "Put it to the assembly. All of it, read aloud.",
+     "tag": "clean",
+     "stability": -3,
+     "corruption": -1,
+     "result": "The assembly argued for six days and cut the lease to ten years. Lindqvist called it 'a learning experience'. He didn't say for whom.",
+     "effects": {
+      "strings": [
+       "meridian",
+       -1
+      ]
+     }
+    },
+    {
+     "id": "tear",
+     "label": "Give him the pen back.",
+     "tag": "renege",
+     "stability": 0,
+     "corruption": 0,
+     "result": "He put the pen away slowly, like a man holstering something.",
+     "effects": {
+      "renege": "meridian"
+     }
+    }
+   ]
+  },
+  {
+   "id": "general",
+   "after": 2,
+   "title": "The General's Offer",
+   "text": "A retired police general asks for ten minutes. He can keep order in the districts that don't like you, he says. He has men, lists and no interest in politics. He says that twice.",
+   "options": [
+    {
+     "id": "accept",
+     "label": "Give him the districts that won't settle.",
+     "stability": 8,
+     "corruption": 3,
+     "ledger": "emergency",
+     "tag": "dirty",
+     "result": "The general has the districts that wouldn't settle. They've settled. Nobody there will tell you how."
+    },
+    {
+     "id": "refuse",
+     "label": "Thank him. Take his lists. Send him home.",
+     "stability": -4,
+     "corruption": 0,
+     "tag": "clean",
+     "result": "He left his lists. They're very good lists. That's the frightening part."
+    }
+   ]
+  },
+  {
+   "id": "the_doors",
+   "after": 3,
+   "who": "Your head of security",
+   "title": "The Doors",
+   "text": "Your head of security has had four death threats this week. Two of her people have had their home addresses painted on a wall. She would like the ministry's guards in helmets, visors down. For their protection. She says it's what any government would do.",
+   "options": [
+    {
+     "id": "faces",
+     "label": "No. Faces. That was the whole point.",
+     "tag": "clean",
+     "stability": -2,
+     "corruption": -1,
+     "result": "She nodded. She has put in for a transfer."
+    },
+    {
+     "id": "visors",
+     "label": "Visors. For their protection.",
+     "tag": "dirty",
+     "stability": 3,
+     "corruption": 2,
+     "result": "The helmets arrived the same week. They were already in a warehouse. They only needed repainting.",
+     "effects": {
+      "mark": "visors"
+     }
+    }
+   ]
+  },
+  {
+   "id": "colonel_stays",
+   "after": 3,
+   "needs": {
+    "strings": [
+     "sorel",
+     1
+    ]
+   },
+   "who": "Colonel Varrin (ret.)",
+   "title": "The Colonel Stays for Dinner",
+   "text": "Colonel Varrin has not gone home. His advisers have an office now, down the hall from yours, and their own canteen. He raises a glass to regional stability and asks, lightly, which of your ministers he should speak to about the border.",
+   "options": [
+    {
+     "id": "welcome",
+     "label": "All of them. He's a friend.",
+     "tag": "dirty",
+     "stability": 5,
+     "corruption": 2,
+     "result": "He speaks to all of them. It saves you the meetings.",
+     "effects": {
+      "strings": [
+       "sorel",
+       1
+      ]
+     }
+    },
+    {
+     "id": "thank",
+     "label": "Thank him, and give his advisers a leaving date.",
+     "tag": "clean",
+     "stability": -2,
+     "corruption": 0,
+     "result": "He laughed. Then he saw that you meant it.",
+     "effects": {
+      "strings": [
+       "sorel",
+       -1
+      ]
+     }
+    },
+    {
+     "id": "out",
+     "label": "They leave tonight.",
+     "tag": "renege",
+     "stability": 0,
+     "corruption": 0,
+     "result": "The advisers left by the north road in the rain. The Colonel sent a postcard of the border. Just the border.",
+     "effects": {
+      "renege": "sorel"
+     }
+    }
+   ]
+  },
+  {
+   "id": "files",
+   "after": 4,
+   "title": "The Files",
+   "text": "Kesh finds the regime's informant files in a basement in Northgate. Some of the names are theirs. Some are yours.",
+   "options": [
+    {
+     "id": "publish",
+     "label": "Publish all of it. Every name.",
+     "stability": -5,
+     "corruption": -2,
+     "tag": "clean",
+     "result": "Every name, yours included. Two of your people resigned before lunch. One stayed and said why. The city read all of it and, somehow, kept going."
+    },
+    {
+     "id": "burn",
+     "label": "Burn it. Nobody needs to know who talked.",
+     "stability": 2,
+     "corruption": 1,
+     "ledger": "secrecy",
+     "tag": "mid",
+     "result": "It burned for most of a night. Kesh stood there until it was ash, then stirred the ash."
+    },
+    {
+     "id": "keep",
+     "label": "Keep it somewhere safe. Somewhere yours.",
+     "stability": 3,
+     "corruption": 3,
+     "ledger": "blackmail",
+     "tag": "dirty",
+     "result": "The files are in a room with one key. You've only been in twice. Twice is how it starts."
+    }
+   ]
+  },
+  {
+   "id": "three_chairs",
+   "after": 5,
+   "needs": {
+    "strings": [
+     "diaspora",
+     1
+    ]
+   },
+   "who": "Madame Oyelaran-Voss",
+   "title": "Three Chairs",
+   "text": "The Committee has come home. Madame Oyelaran-Voss would like the three council seats she was promised, and has brought three people to sit in them. None of them has lived here since before the port had cranes. They have views on the cranes.",
+   "options": [
+    {
+     "id": "seat",
+     "label": "Seat them. A promise is a promise.",
+     "tag": "dirty",
+     "stability": 2,
+     "corruption": 1,
+     "result": "They took their seats. They've been explaining the country to itself ever since."
+    },
+    {
+     "id": "elect",
+     "label": "They can stand for election like everyone else.",
+     "tag": "clean",
+     "stability": -3,
+     "corruption": -1,
+     "result": "Two of the three lost. The third turns out to be rather good.",
+     "effects": {
+      "strings": [
+       "diaspora",
+       -1
+      ]
+     }
+    },
+    {
+     "id": "no",
+     "label": "No seats. The Committee can have a street named after it.",
+     "tag": "renege",
+     "stability": 0,
+     "corruption": 0,
+     "result": "Madame Oyelaran-Voss took it gracefully. Her newspaper did not.",
+     "effects": {
+      "renege": "diaspora"
+     }
+    }
+   ]
+  },
+  {
+   "id": "poster",
+   "after": 6,
+   "title": "The Anniversary Poster",
+   "text": "The print shop on Lantern Row wants to know what goes on the anniversary poster. They've mocked one up. It's your face. It's a good likeness.",
+   "options": [
+    {
+     "id": "no_face",
+     "label": "No face. Print the date and a blank space.",
+     "stability": 0,
+     "corruption": -1,
+     "tag": "clean",
+     "result": "The poster is a date and a blank space. Children draw themselves in the space. Some draw you. That's allowed."
+    },
+    {
+     "id": "face",
+     "label": "Print it. People need something to look at.",
+     "stability": 3,
+     "corruption": 2,
+     "ledger": "cult",
+     "tag": "dirty",
+     "result": "It's a good likeness. It's on the permit office wall by Friday. Nobody ordered that."
+    }
+   ]
+  }
+ ]
+}

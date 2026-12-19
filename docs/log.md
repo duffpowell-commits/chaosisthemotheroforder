@@ -3,6 +3,17 @@
 Design decisions and idea intake, newest first. Build progress lives in `tasks/todo.md`
 and the CLAUDE.md handoff; this is the why behind them.
 
+## 2026-11-30: iPhone web, the brief's Go (build 62)
+- **Report:** iPhone 11 Safari, landscape, build 62. The game loads; tapping Go on the Signal Box brief doesn't close it.
+- **Emulated (Playwright WebKit + Chromium, iPhone 11 landscape 800x364, touch):** one tap on Go closes the brief in both;
+  so do portrait -> landscape, turning while the brief is up, and blur/focus. **Not reproduced.** Found instead: a fast
+  triple tap closes the brief, then the extra taps walk You off (both engines). Renders `docs/renders/web/touch/`.
+- **Built (PR #41, interface only):** cards act on the touch release, not only Godot's emulated click; once per card;
+  a one-button card closes on a tap on its text (Go is ~88x28 pt there); map taps are ignored for 450 ms / 3 frames
+  after a card closes. Check `tools/card_touch_check.gd` (CI); browser script `tools/web_card_check.js`.
+- **Open:** acceptance on Duff's real iPhone. If Go still sticks there, suspects are WebGL context loss (frozen
+  last frame) or Safari cancelling the touch; neither shows in emulation.
+
 ## 2026-11-26: the fox on the wall (studio mascot cameo)
 - **Duff:** "For chaos, we'll make the mascot graffiti on the wall." First Forge take (red ring for a third eye) he sent
   back; he kept the redo with a real red third eye (dark mask, no earrings; earrings too small to read in-game anyway).

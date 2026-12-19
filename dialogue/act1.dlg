@@ -1,0 +1,353 @@
+# Act 1's people: Brisa Okonjo (Saltmarket), Juno Castellan (Lantern Row), Tomas Reyk (Harbor Gate).
+# DRAFT: every line here is a first pass for Duff and the writing lane (docs/NARRATIVE_VOICE.md).
+# Voice: short, plain, subtext; people who are watched talk around things; humor punctures pretension.
+#
+# Each of them works like Teodor: <id>_meet the first time, then <id>_talk, whose menu sets `choice`
+# ("honest", "blackmail", "lie" or "") for the rules. After the week: <id>_joined_trust / _leverage / _lie,
+# and later <id>_found_out, <id>_betrayal, <id>_confess_stayed, <id>_confess_left.
+# Context: trust_ok (they'd say yes to the truth today), knows (you have their secret), loss (your own:
+# "claim", "house", "savings", "taken", "job" or ""), legitimacy, heat, kills, week.
+
+# ---------------------------------------------------------------- Brisa Okonjo
+
+== brisa_meet
+> Saltmarket, an hour before the shutters go up. Four hundred stalls and one woman with a clipboard.
+BRISA: You're standing in a fire lane.
+YOU: I was told to ask for the chair of the stallholders' association.
+BRISA: You were told wrong. The chair's on holiday. I'm the one who does the work.
+> She counts crates without looking at them.
+BRISA: Inspectors come at nine. They take a fish, a phone charger and whatever's in the tin. Then they write the ticket anyway.
+YOU: And you let them.
+BRISA: I schedule them. There's a difference. Ask anyone who's been raided at random.
+if loss == "house" -> brisa_meet_house
+BRISA: Come back when you want to buy something.
+-> END
+
+== brisa_meet_house
+> She looks at your hands, then your shoes.
+BRISA: You lost a house. I can always tell. People who've lost a house stand like they're still paying for the floor.
+BRISA: Come back when you want to buy something.
+-> END
+
+== brisa_talk
+> The back of the market, where the route out starts. Brisa is eating lunch standing up.
+BRISA: You again. I've got six minutes.
+if knows -> brisa_talk_knows
+-> brisa_menu
+
+== brisa_talk_knows
+> You've been in the cafés by the east gate. People there remember a man called Adeyemi and the stall he used to have.
+BRISA: You've been asking about me. Stallholders talk. Mostly about each other.
+-> brisa_menu
+
+== brisa_menu
+* Tell her what you're really doing. -> brisa_honest
+* [if knows] Say the name Adeyemi. -> brisa_blackmail
+* Tell her the movement has already bought every stallholder's debt. -> brisa_lie
+* Buy a fish. Say nothing. -> brisa_around
+
+== brisa_honest
+set choice = "honest"
+YOU: We want the inspectors gone. Not bought off. Gone. And the debts with them.
+if trust_ok -> brisa_honest_yes
+BRISA: Everyone wants them gone. Nobody will say their names out loud.
+BRISA: Put it on a wall. Their names, what they take, which days. Twice, so I know the first time wasn't a dare.
+> She goes back to her lunch. You have been given homework.
+-> END
+
+== brisa_honest_yes
+> She has one of your posters folded in her apron. It has the inspectors' names on it. All four.
+BRISA: I counted. Two walls, two nights. Nobody's burned my stall down yet.
+BRISA: Fine. The route out the back is yours. So is everyone who uses it. Wipe your feet.
+-> END
+
+== brisa_blackmail
+set choice = "blackmail"
+YOU: Adeyemi had the stall by the east gate. Then the inspectors had his name. Then he didn't have a stall.
+> She puts the fork down. She doesn't put it down hard.
+BRISA: I had four hundred permits to keep. They wanted one name. I did the sum.
+YOU: He doesn't know it was you.
+BRISA: No. And now he doesn't know it was you either.
+> She writes something on the clipboard and tears the page off.
+BRISA: The route's yours. Don't mistake this for me liking you.
+-> END
+
+== brisa_lie
+set choice = "lie"
+YOU: It's handled. We've bought the debt. Every permit, every ticket. The day we win, it's paper.
+> For the first time she stops counting.
+BRISA: All of it? There's eleven years of it.
+YOU: All of it.
+BRISA: I'm going to tell people that. You understand I'm going to tell four hundred people that.
+-> END
+
+== brisa_around
+set choice = ""
+> You buy a fish. It is a good fish. She overcharges you by exactly the inspector's cut.
+-> END
+
+== brisa_joined_trust
+> A crate arrives at the safehouse. Inside: a ledger of every bribe paid in Saltmarket since she took the job.
+BRISA: Dates, amounts, which hand it went into. I kept it for the day somebody asked.
+BRISA: Eleven years, and you're the first one who asked in public.
+-> END
+
+== brisa_joined_leverage
+> She runs the route for you now. It's never late. Nothing is ever missing.
+BRISA: I keep a second ledger. It has one name in it. Yours.
+> She says it the way she'd read out a price.
+-> END
+
+== brisa_joined_lie
+> Saltmarket has a party. Somebody strings lights between the stalls. Four hundred people toast a debt that still exists.
+BRISA: I told them it was done. My mother cried. She's owed them since before I could count.
+> She squeezes your arm. You let her.
+-> END
+
+== brisa_found_out
+> The inspectors came on Tuesday, like always, with the tickets, like always. The debt was right there in the book.
+BRISA: Four hundred people. I stood on a crate and I told them.
+BRISA: You'd have done better to rob us. People forgive a robbery.
+> The route out the back of the market is closed to you. So is the front.
+-> END
+
+== brisa_betrayal
+> The police knew which door, which floor and which hour. Only the route knew that.
+> There's a page from a clipboard pinned to the frame. One line, in her handwriting.
+BRISA: I did the sum.
+-> END
+
+== brisa_confess_stayed
+YOU: There's no bought debt. There never was. I said it because I needed the route.
+> She is quiet for long enough that you count the stalls.
+BRISA: Then we'd better actually win, hadn't we. Because I'm not standing on that crate twice.
+-> END
+
+== brisa_confess_left
+YOU: There's no bought debt. There never was.
+BRISA: My mother cried.
+> That's all she says. By the evening the route has a different chair, and she has never heard of you.
+-> END
+
+# ---------------------------------------------------------------- Juno Castellan
+
+== juno_meet
+> Lantern Row, the steps of the student union. Juno is filming herself and stops when she sees you. Then starts again.
+JUNO: Say hi. No, don't. I'll blur you.
+YOU: I'm looking for the union president.
+JUNO: You found her, she's very busy, the dean has dissolved us by email again. That's four times. I'm framing them.
+> She lowers the phone.
+JUNO: I know who you are. The soup people. My feed loves you. Forty thousand hearts for a ladle.
+JUNO: Here's my rule, so we're clear. Nobody gets hurt on my feed. Not ours, not theirs. The day somebody does, I'm out, and I take the hearts with me.
+if loss == "taken" -> juno_meet_taken
+-> END
+
+== juno_meet_taken
+> She looks at you a second longer than the bit needs.
+JUNO: They took someone of yours. You've got the face. Everybody on the Row has a cousin with that face now.
+-> END
+
+== juno_talk
+> The union office. A kettle, a printer, eleven people asleep on beanbags. Juno is the only one awake.
+JUNO: Okay. Pitch me. Thirty seconds, like it's a story.
+if knows -> juno_talk_knows
+-> juno_menu
+
+== juno_talk_knows
+> On the wall there's a photo of her at graduation, cropped. Somebody stood next to her. You know whose robe that is now.
+-> juno_menu
+
+== juno_menu
+* Tell her what you're really doing. -> juno_honest
+* [if knows] Ask how her father is. The judge. -> juno_blackmail
+* Promise her nobody will ever be hurt in the movement's name. -> juno_lie
+* Talk about the dean's emails. -> juno_around
+
+== juno_honest
+set choice = "honest"
+YOU: We're taking the city back a district at a time. Mostly it's food and posters. Sometimes it isn't.
+if trust_ok -> juno_honest_yes
+JUNO: "Sometimes it isn't." See, that's the part.
+JUNO: Come back when I can check your hands. Clean record, people speaking for you. Not a body count.
+> She puts her headphones back on. The audience is over.
+-> END
+
+== juno_honest_yes
+> She scrolls. She's been keeping score: every op, every week, who came home.
+JUNO: I looked for the catch. I had two interns on it.
+JUNO: You're boring. That's the nicest thing I say about anyone. I'm in. Get me a march.
+-> END
+
+== juno_blackmail
+set choice = "blackmail"
+YOU: Judge Castellan-Reyes signs forty detention orders a week. He has your eyes.
+> She doesn't move. Behind her a beanbag snores.
+JUNO: I changed my name in first year. I haven't had dinner there in three.
+YOU: Forty thousand people follow a girl whose father fills Kell.
+JUNO: You're going to make me say yes like this. On the union's carpet.
+> She says yes. She says it to the floor.
+-> END
+
+== juno_lie
+set choice = "lie"
+YOU: Nobody gets hurt. Ever. Not in our name. That's the whole design.
+JUNO: Ever is a long word.
+YOU: Ever.
+> She films the handshake. It will have ninety thousand hearts by morning.
+-> END
+
+== juno_around
+set choice = ""
+> You read the dean's emails together. The fourth one has a typo in "dissolved". It's the best hour either of you has had all week.
+-> END
+
+== juno_joined_trust
+> The union votes at two in the morning. It isn't close.
+JUNO: I told them you're boring. Standing ovation.
+> She hands you a lanyard. It says STEWARD. You are oddly proud of it.
+-> END
+
+== juno_joined_leverage
+> Her feed posts about you every day. On time. Good lighting.
+> She doesn't look at the camera anymore when she says your name.
+-> END
+
+== juno_joined_lie
+> The handshake clip goes everywhere. Kids put it on their walls.
+JUNO: "Nobody gets hurt." They're printing it on shirts. I get a cut. I'm giving it to the bail fund.
+-> END
+
+== juno_found_out
+> Somebody sends her a photo from the op. It isn't a graphic photo. It doesn't need to be.
+JUNO: You said ever.
+> She posts one more video. It's eleven seconds long and she doesn't blur you.
+-> END
+
+== juno_betrayal
+> The stream went live from inside the safehouse stairwell, four minutes before the police did.
+> She tagged the location. Forty thousand people watched the door come in.
+-> END
+
+== juno_confess_stayed
+YOU: I can't promise nobody gets hurt. I never could. I said it to get the handshake.
+> She thinks about it for a full minute, which for her is a year.
+JUNO: Okay. Then I'm not your mascot. I'm your conscience, and I get a veto, and I'm going to be so annoying.
+-> END
+
+== juno_confess_left
+YOU: I can't promise nobody gets hurt. I never could.
+JUNO: Then you lied to forty thousand people with my face.
+> She deletes the handshake. It takes one tap. She makes sure you see her do it.
+-> END
+
+# ---------------------------------------------------------------- Tomas Reyk
+
+== reyk_meet
+> Harbor Gate, a café with a view of Precinct 2. The man in the corner sits like the chair might be evidence.
+REYK: You're late. I've been watching you be late for ten minutes.
+YOU: Sergeant Reyk.
+REYK: Was. They gave me a desk. The desk faces a wall. I think it's the wall's punishment.
+> He turns a notebook over on the table. It stays closed.
+REYK: I wrote down what I saw at the dormitories. Times. Unit numbers. That's the whole crime.
+YOU: You could give it to me.
+REYK: I could give it to a man I met four minutes ago, yes.
+if loss == "taken" -> reyk_meet_taken
+-> END
+
+== reyk_meet_taken
+> His eyes go to your hands, then to the door, an old habit.
+REYK: Four in the morning. No charge sheet. I've done that knock. I know what it sounds like from the corridor.
+REYK: I don't know what it sounds like from inside. I'd like you to not tell me today.
+-> END
+
+== reyk_talk
+> Same café. He's ordered for you. It's what you had last time. Of course it is.
+REYK: Go on. I can see you practising it.
+if knows -> reyk_talk_knows
+-> reyk_menu
+
+== reyk_talk_knows
+> You've seen the body-camera footage now. Camera 14. The man wearing it never raises his weapon. He never lowers anyone else's either.
+-> reyk_menu
+
+== reyk_menu
+* Tell him what you're really doing. -> reyk_honest
+* [if knows] Tell him you've watched camera 14. -> reyk_blackmail
+* Promise him a signed amnesty for every officer who comes over. -> reyk_lie
+* Drink the coffee. -> reyk_around
+
+== reyk_honest
+set choice = "honest"
+YOU: I need people in that building to put the visor down and walk out. I need someone they'll follow.
+if trust_ok -> reyk_honest_yes
+REYK: And what happens to the first one who does? Show me. Not a speech. A man, alive, who took his helmet off for you.
+REYK: And keep the count low. I'll know. We all will. We count our own.
+-> END
+
+== reyk_honest_yes
+> He has a name written on a napkin. An officer who gave up to your people and went home to his kids.
+REYK: I rang him. He answered. I asked if you'd hurt him and he laughed at me.
+REYK: All right. I know forty more who are one bad shift from done. I'll go first, so they can see it's survivable.
+-> END
+
+== reyk_blackmail
+set choice = "blackmail"
+YOU: Camera 14. You're on it for nine minutes. You never fire. You never say stop.
+> He doesn't touch the notebook.
+REYK: I wrote that down too. Page six. "Did nothing." It's in my handwriting.
+YOU: The city hasn't read page six.
+REYK: No.
+> He stands, squares the chair to the table, and reports for duty. To you.
+-> END
+
+== reyk_lie
+set choice = "lie"
+YOU: There's an amnesty. Signed. Every officer who comes over walks. It's done.
+REYK: Signed by who?
+YOU: By the people who'll be signing things.
+> He wants to believe it more than he has wanted anything in a year. You watch him decide to.
+-> END
+
+== reyk_around
+set choice = ""
+> You drink the coffee. He tells you which of the cars outside are unmarked. All of them, it turns out.
+-> END
+
+== reyk_joined_trust
+> He walks out of Precinct 2 at shift change, in uniform, visor in his hand, past both cameras.
+REYK: I wanted them to see my face while I did it.
+> Three more follow before the week is out.
+-> END
+
+== reyk_joined_leverage
+> He is the best you have. He never misses a briefing.
+> He keeps the notebook on him. Page six is the only one he's dog-eared.
+-> END
+
+== reyk_joined_lie
+> He brings eleven officers the first night. They put their visors in a pile like coats at a party.
+REYK: I told them it's signed. They asked to see it. I said you'd show them.
+-> END
+
+== reyk_found_out
+> One of the eleven went to find the paper. There is no paper.
+REYK: I vouched for it. In my own name. That's all I had left, and I spent it on you.
+> He leaves the notebook on the table. Every page is torn out except six.
+-> END
+
+== reyk_betrayal
+> He knew the knock. He taught it. Four in the morning, three vans, the stairwell first.
+> They say he stood in the corridor the whole time and didn't come in.
+-> END
+
+== reyk_confess_stayed
+YOU: There's no amnesty. Nobody's signed anything. I said it because I needed you to move.
+> He looks at the wall for a while. It's a habit by now.
+REYK: Then I'll tell them myself. Some will go back. The ones who stay will be staying for the right reason.
+-> END
+
+== reyk_confess_left
+YOU: There's no amnesty. Nobody's signed anything.
+REYK: Eleven men took their helmets off on my word.
+> He puts his back on before he goes. He does it slowly, so you can watch.
+-> END

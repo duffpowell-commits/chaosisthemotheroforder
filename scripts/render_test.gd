@@ -137,7 +137,8 @@ func _build_environment() -> void:
 	var probe := ReflectionProbe.new()
 	probe.size = Vector3(30, 20, 60)
 	probe.position = Vector3(0, 6, -14)
-	probe.update_mode = ReflectionProbe.UPDATE_ALWAYS
+	# Drawn once (M6): the world it reflects never moves, and "always" redrew the whole street six times a frame.
+	probe.update_mode = ReflectionProbe.UPDATE_ONCE
 	add_child(probe)
 
 

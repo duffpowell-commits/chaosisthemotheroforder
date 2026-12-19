@@ -1,0 +1,332 @@
+{
+ "city": "Port Varga",
+ "country": "Caldera",
+ "districts": [
+  {
+   "id": "rail_yards",
+   "name": "The Rail Yards",
+   "number": 7,
+   "act": 1,
+   "support": 25,
+   "control": 100,
+   "pos": [
+    0.62,
+    0.7
+   ],
+   "theme": "yard",
+   "key": "teodor",
+   "ops": [
+    "signal_box"
+   ],
+   "blurb": "Dormitories on one side, the freight depot on the other. Everything Port Varga eats comes through here on somebody's back.",
+   "state_tv": "Calm continues in District 7.",
+   "free_line": "The cranes work for the people who work them.",
+   "cold_line": "The yards are quiet the way a held breath is quiet.",
+   "tint": [
+    0.62,
+    0.7,
+    0.78
+   ]
+  },
+  {
+   "id": "saltmarket",
+   "name": "Saltmarket",
+   "number": 4,
+   "act": 1,
+   "support": 28,
+   "control": 100,
+   "pos": [
+    0.44,
+    0.58
+   ],
+   "theme": "market",
+   "key": "brisa",
+   "ops": [
+    "permit_office"
+   ],
+   "blurb": "Four hundred stalls under one tin roof. The permit inspectors eat free and still write tickets.",
+   "state_tv": "Trading standards remain high in District 4.",
+   "free_line": "Nobody in Saltmarket has shown a permit in a month. Prices went down.",
+   "cold_line": "The stalls open late and close early. Everyone counts the inspectors.",
+   "tint": [
+    0.86,
+    0.62,
+    0.4
+   ]
+  },
+  {
+   "id": "lantern_row",
+   "name": "Lantern Row",
+   "number": 9,
+   "act": 1,
+   "support": 30,
+   "control": 100,
+   "pos": [
+    0.3,
+    0.42
+   ],
+   "theme": "campus",
+   "key": "juno",
+   "ops": [
+    "lantern_march"
+   ],
+   "blurb": "The university quarter. Cheap rooms, loud bars, and a student union the dean keeps trying to dissolve by email.",
+   "state_tv": "Classes continue as normal in District 9.",
+   "free_line": "The lecture halls stay open all night. Nobody is taking attendance.",
+   "cold_line": "The bars close at ten now. The dean calls it a wellness policy.",
+   "tint": [
+    0.55,
+    0.52,
+    0.78
+   ]
+  },
+  {
+   "id": "harbor_gate",
+   "name": "Harbor Gate",
+   "number": 2,
+   "act": 1,
+   "support": 22,
+   "control": 100,
+   "pos": [
+    0.8,
+    0.52
+   ],
+   "theme": "port",
+   "key": "reyk",
+   "ops": [
+    "customs_shed"
+   ],
+   "blurb": "Customs, the ferry terminal and Precinct 2. The cops here know every smuggler by first name and bill accordingly.",
+   "state_tv": "Port traffic is flowing in District 2.",
+   "free_line": "The ferry runs on time and nobody asks what's in your bag.",
+   "cold_line": "Precinct 2 has new cameras. They point at the dock, not the street.",
+   "tint": [
+    0.45,
+    0.66,
+    0.72
+   ]
+  },
+  {
+   "id": "foundry_flats",
+   "name": "Foundry Flats",
+   "number": 11,
+   "act": 2,
+   "support": 24,
+   "control": 100,
+   "pos": [
+    0.7,
+    0.86
+   ],
+   "theme": "foundry",
+   "key": "",
+   "ops": [
+    "foundry_gate"
+   ],
+   "blurb": "Three plants, two shifts, one clinic. The time clock reports who talks to whom.",
+   "state_tv": "Output is up in District 11.",
+   "free_line": "The foundry runs three shifts and the shifts run the foundry.",
+   "cold_line": "The plant added a second time clock. It only watches the break room.",
+   "tint": [
+    0.8,
+    0.5,
+    0.36
+   ]
+  },
+  {
+   "id": "chapel_hill",
+   "name": "Chapel Hill",
+   "number": 5,
+   "act": 2,
+   "support": 26,
+   "control": 100,
+   "pos": [
+    0.22,
+    0.66
+   ],
+   "theme": "hospital",
+   "key": "corvina",
+   "ops": [
+    "sanctuary"
+   ],
+   "blurb": "St. Brannock's parish and the hospital it built. The soup line starts at the chapel door and ends at the emergency room.",
+   "state_tv": "Health services are fully staffed in District 5.",
+   "free_line": "St. Brannock's treats whoever walks in. The forms can wait.",
+   "cold_line": "The hospital checks ID at the door now. The chapel doesn't.",
+   "tint": [
+    0.74,
+    0.74,
+    0.6
+   ]
+  },
+  {
+   "id": "brightwater",
+   "name": "Brightwater Estates",
+   "number": 12,
+   "act": 2,
+   "support": 12,
+   "control": 100,
+   "pos": [
+    0.14,
+    0.24
+   ],
+   "theme": "suburb",
+   "key": "pryce_hall",
+   "ops": [
+    "garden_party"
+   ],
+   "blurb": "Gated streets, a residents' association and more private cameras than the police own. The people who sign things live here.",
+   "state_tv": "Residents of District 12 report feeling safe.",
+   "free_line": "The gates are open. The association still meets, mostly to complain about that.",
+   "cold_line": "Brightwater hired more guards. The guards hired a lawyer.",
+   "tint": [
+    0.56,
+    0.74,
+    0.58
+   ]
+  },
+  {
+   "id": "exchange",
+   "name": "The Exchange",
+   "number": 1,
+   "act": 2,
+   "support": 14,
+   "control": 100,
+   "pos": [
+    0.52,
+    0.3
+   ],
+   "theme": "finance",
+   "key": "",
+   "ops": [
+    "ledger_room"
+   ],
+   "blurb": "The Harbor Exchange and the consulates around it. Money that has never seen the harbor.",
+   "state_tv": "The Harbor Exchange closed at a record high.",
+   "free_line": "The Exchange lists who owns what. In public. The index survived.",
+   "cold_line": "The Exchange closed at a record high. It always does.",
+   "tint": [
+    0.7,
+    0.7,
+    0.76
+   ]
+  },
+  {
+   "id": "northgate",
+   "name": "Northgate",
+   "number": 3,
+   "act": 2,
+   "support": 8,
+   "control": 100,
+   "pos": [
+    0.84,
+    0.22
+   ],
+   "theme": "precinct",
+   "key": "",
+   "ops": [
+    "motor_pool"
+   ],
+   "blurb": "Police headquarters, the academy and the motor pool. Every riot van in the city sleeps here.",
+   "state_tv": "Recruitment is strong in District 3.",
+   "free_line": "Half the academy handed in their visors. The other half are thinking.",
+   "cold_line": "Northgate ordered more vans. The old ones weren't full yet.",
+   "tint": [
+    0.42,
+    0.52,
+    0.7
+   ]
+  },
+  {
+   "id": "broadcast_hill",
+   "name": "Broadcast Hill",
+   "number": 8,
+   "act": 2,
+   "support": 20,
+   "control": 100,
+   "pos": [
+    0.4,
+    0.12
+   ],
+   "theme": "studio",
+   "key": "",
+   "ops": [
+    "dead_air"
+   ],
+   "blurb": "The Continuity News 24 tower and the people who live in its shadow and can't afford the cable.",
+   "state_tv": "Viewers trust Continuity News 24.",
+   "free_line": "The tower carries two channels now. People check both.",
+   "cold_line": "The tower's red light never goes off. People stopped looking up.",
+   "tint": [
+    0.72,
+    0.46,
+    0.46
+   ]
+  },
+  {
+   "id": "kell",
+   "name": "Kell",
+   "number": 10,
+   "act": 3,
+   "support": 30,
+   "control": 100,
+   "pos": [
+    0.9,
+    0.38
+   ],
+   "theme": "prison",
+   "key": "",
+   "ops": [
+    "kell_gate"
+   ],
+   "blurb": "The courts and the prison behind them. The remand wing has people who were never charged with anything.",
+   "state_tv": "The justice system is working in District 10.",
+   "free_line": "Kell's gate stands open. The courts across the road have started reading files.",
+   "cold_line": "Visiting hours at Kell were cut to none. Paperwork.",
+   "tint": [
+    0.6,
+    0.6,
+    0.62
+   ]
+  },
+  {
+   "id": "continuity_square",
+   "name": "Continuity Square",
+   "number": 6,
+   "act": 3,
+   "support": 15,
+   "control": 100,
+   "pos": [
+    0.54,
+    0.46
+   ],
+   "theme": "square",
+   "key": "",
+   "ops": [
+    "the_square"
+   ],
+   "blurb": "The ministry, the assembly hall and a square built for parades. The Continuity Government lives on the third floor.",
+   "state_tv": "The government is functioning normally.",
+   "free_line": "The square is full every night. Nobody is marching anywhere. They just come.",
+   "cold_line": "The square has new barriers. They call it landscaping.",
+   "tint": [
+    0.78,
+    0.72,
+    0.56
+   ]
+  }
+ ],
+ "acts": {
+  "1": {
+   "title": "The Cell",
+   "line": "You decide everything. That's the problem with being three people."
+  },
+  "2": {
+   "title": "The Coalition",
+   "line": "Everyone who joins wants something. Mostly a seat."
+  },
+  "3": {
+   "title": "The Republic",
+   "line": "You won. Now write down what that means."
+  }
+ }
+}
