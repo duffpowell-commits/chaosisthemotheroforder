@@ -30,9 +30,23 @@ func expect(cond: bool, msg: String) -> void:
 
 
 func _run() -> void:
+	# An old build's save (no version field) is set aside, never loaded, never a crash (NOOT scope, Dec 15).
+	var old := FileAccess.open("user://run.save", FileAccess.WRITE)
+	old.store_string(JSON.stringify({"run_seed": 5, "week": 2, "cash": 4, "zones": {}, "teodor": {}}))
+	old.close()
 	change_scene_to_file("res://scenes/game.tscn")
 	await _frames(5)
 	var g = current_scene
+	expect(not g._has_save() and not FileAccess.file_exists("user://run.save")
+		and FileAccess.file_exists("user://run.save.old") and g.on_title, "an old save is set aside, the title still opens")
+	g._continue_run()   # a stray Continue on nothing lands on the title
+	await _frames(2)
+	expect(g.on_title, "Continue with no usable save stays on the title")
+	var junk := FileAccess.open("user://run.save", FileAccess.WRITE)
+	junk.store_string("not json {")
+	junk.close()
+	expect(not g._has_save(), "a broken save file is set aside too")
+	g.new_opts = {"tutorial": false}   # scripted plans use every action from week 1
 	g._new_run()
 	await _frames(2)
 	var op: int = g.s.ready_operatives()[0]
@@ -56,6 +70,7 @@ func _run() -> void:
 	await _frames(2)
 	expect(g.plan.has(op) and g.plan[op].action == "lay_low", "Continue restores the plan")
 	# A new run drops the old plan.
+	g.new_opts = {"tutorial": false}   # scripted plans use every action from week 1
 	g._new_run()
 	expect(not FileAccess.file_exists(g.PLAN_PATH) and g.plan.is_empty(), "new run clears the old plan")
 	# The fight pauses on back, resumes on back, and pauses on focus-out.
@@ -84,6 +99,7 @@ func _run() -> void:
 	expect(bug_done, "bug report checks ran to the end")
 	await _fight_save_checks()
 	expect(fight_done, "mid-fight save checks ran to the end")
+	await _desk_tap_checks()
 	print("QOL PASS" if ok else "QOL FAIL")
 	quit(0 if ok else 1)
 
@@ -119,6 +135,7 @@ func _settings_checks() -> void:
 	for c in g.get_children():
 		if c is CanvasLayer and c.layer == 30:
 			c.queue_free()
+	g.new_opts = {"tutorial": false}   # scripted plans use every action from week 1
 	g._new_run()
 	await _frames(3)
 	await _shot("9_district_huge_text.png")
@@ -175,6 +192,7 @@ func _sheet_open(n: Node) -> bool:
 ## the scene's state (district and fight) without the tester typing it.
 func _bug_checks() -> void:
 	var g = current_scene
+	g.new_opts = {"tutorial": false}   # scripted plans use every action from week 1
 	g._new_run()
 	await _frames(2)
 	var sheet = g.SettingsSheet.open(g, g.show_title)
@@ -237,6 +255,7 @@ func _bug_checks() -> void:
 func _fight_save_checks() -> void:
 	var FightSave = load("res://scripts/fight_save.gd")
 	var g = current_scene
+	g.new_opts = {"tutorial": false}   # scripted plans use every action from week 1
 	g._new_run()
 	await _frames(2)
 	expect(not FightSave.exists(), "a new run has no saved fight")
@@ -292,6 +311,7 @@ func _fight_save_checks() -> void:
 	change_scene_to_file("res://scenes/game.tscn")
 	await _frames(5)
 	g = current_scene
+	g.new_opts = {"tutorial": false}   # scripted plans use every action from week 1
 	g._new_run()
 	g.s.week = 2
 	g.s.cash = 6
@@ -340,3 +360,56 @@ func _has_button(n: Node, text: String) -> bool:
 		if b.text == text:
 			return true
 	return false
+
+
+func _click(at: Vector2) -> void:
+	for down in [true, false]:
+		var mb := InputEventMouseButton.new()
+		mb.button_index = MOUSE_BUTTON_LEFT
+		mb.pressed = down
+		mb.position = root.get_final_transform() * at
+		mb.global_position = mb.position
+		Input.parse_input_event(mb)
+		Input.flush_buffered_events()
+		await process_frame
+
+
+## Dec 1 (Blitzo, build 75): "Recruit where?" stayed open after a tap beside Cancel; the unmet Teodor card looked
+## tappable and did nothing.
+func _desk_tap_checks() -> void:
+	change_scene_to_file("res://scenes/game.tscn")
+	await _frames(5)
+	var g = current_scene
+	g.new_opts = {"tutorial": false}   # scripted plans use every action from week 1
+	g._new_run()
+	await _frames(3)
+	var op: int = g.s.ready_operatives()[0]
+	g._after_action(op, "recruit")
+	await _frames(4)
+	var sheet: Control = g.overlay.find_children("*", "ScrollContainer", true, false)[0]
+	expect(sheet.get_global_rect().size.y < 400, "the zone sheet is only as tall as its choices (%d px)" % sheet.get_global_rect().size.y)
+	await _click(Vector2(40, 650))
+	await _frames(3)
+	expect(g.overlay == null and g.plan.is_empty(), "a tap beside the zone sheet cancels it (nothing planned)")
+	g._after_action(op, "recruit")
+	await _frames(4)
+	var cancel: Button = g.overlay.find_children("*", "Button", true, false).filter(func(b): return b.text == "Cancel")[0]
+	await _click(cancel.get_global_rect().get_center())
+	await _frames(3)
+	expect(g.overlay == null, "Cancel closes the zone sheet")
+	g.show_district()
+	await _frames(3)
+	expect(g.teodor_tag != null and g.teodor_tag.is_visible_in_tree(), "the desk shows Teodor's tag")
+	await _click(g.teodor_tag.get_global_rect().get_center())
+	await _frames(3)
+	expect(g.teodor_hint != "", "tapping Teodor's tag before you've met him says how to meet him")
+	# A planned job comes off the plan with its labelled Clear button (Blitzo, build 76).
+	g.plan[op] = {"action": "recruit", "op": op, "zone": "dorms", "choice": ""}
+	g.show_district()
+	await _frames(3)
+	var clears: Array = g.find_children("clear_job", "Button", true, false)
+	expect(clears.size() == 1 and clears[0].text.contains("Clear"), "a planned job shows a labelled Clear button")
+	if clears.size() == 1:
+		await _click(clears[0].get_global_rect().get_center())
+		await _frames(3)
+	expect(g.plan.is_empty(), "tapping Clear takes the job off the plan")

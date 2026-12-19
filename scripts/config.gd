@@ -5,6 +5,12 @@ extends RefCounted
 ##   res://repo.txt        "owner/name" of the GitHub repo this build came from
 ## In the editor none of these exist: build 0, repo unknown, updater off.
 
+## The title players see. Since the NOOT build (Dec 15, 2026) project.godot config/name carries the same title:
+## CI stamps the Android label from config/name, and Duff's scope pick was that old saves need not load
+## (web and desktop saves live under the old folder name and are simply left behind; on Android an old
+## run.save is set aside by game.gd). Package id, signing, repo and web address are unchanged.
+const TITLE := "No One Owns Tomorrow"
+
 const FALLBACK_REPO := "duffpowell-commits/chaosisthemotheroforder"
 
 

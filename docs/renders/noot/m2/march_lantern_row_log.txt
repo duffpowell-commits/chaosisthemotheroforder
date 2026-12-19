@@ -1,0 +1,51 @@
+policy: quiet, turns: 13, frames: 48, stalled: false
+{ "aired": true, "success": true, "mission": "lantern_march", "first_shot": false, "kind": "escort", "kills": 0, "defections": 0, "subdued": 11, "dead": [], "hurt": ["You", "Mara", "Kesh"], "out": ["Teodor"], "you_dead": false, "prisoners": 3, "fled": 0, "radio_used": false, "turns": 13 }
+The march moves up (1/5)
+More police come down from the north
+You subdue Guard 1
+Mara subdues Guard 4
+Rookie 2 drops his rifle and puts his hands up
+The march moves up (2/5)
+Guard 3 swings at You and misses (45%)
+More police come down from the north
+You subdue Guard 3
+Teodor subdues Riot 1
+The march moves up (3/5)
+Riot 2 pushes into the march with nobody in his way (2 more and it breaks)
+More police come down from the north
+The march stops: Riot 3 is in the road
+Riot 2 swings at You and misses (45%)
+Riot 3 swings at Teodor and misses (45%)
+Riot 4 pushes into the march with nobody in his way (1 more and it breaks)
+More police come down from the north
+You subdue Riot 2
+Teodor subdues Riot 3
+The march stops: Riot 4 is in the road
+Riot 4 swings at Mara and misses (45%)
+Riot 5 clubs Kesh (45%)
+More police come down from the north
+Mara subdues Riot 4
+Riot 5 drops his rifle and puts his hands up
+The march stops: Riot 6 is in the road
+Riot 6 swings at Kesh and misses (45%)
+Riot 7 clubs Kesh down and drags them off (45%)
+Riot 8 clubs You (70%)
+More police come down from the north
+You subdue Riot 6
+The march stops: Riot 7 is in the road
+Riot 7 clubs Mara (45%)
+Riot 8 swings at You and misses (45%)
+Riot 9 clubs You down and drags them off (45%)
+Mara subdues Riot 7
+The march stops: Riot 10 is in the road
+Riot 8 clubs Mara down and drags them off (70%)
+Riot 9 swings at Teodor and misses (70%)
+Riot 10 clubs Teodor (70%)
+Teodor subdues Riot 9
+Riot 8 drops his rifle and puts his hands up
+The march stops: Riot 10 is in the road
+Riot 10 swings at Teodor and misses (70%)
+Teodor subdues Riot 10
+The march moves up (4/5)
+The march reaches the clock tower. Four thousand people read the names out loud
+Teodor gets out

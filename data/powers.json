@@ -1,0 +1,108 @@
+{
+ "powers": [
+  {
+   "id": "meridian",
+   "name": "The Meridian Compact",
+   "who": "A trade bloc across the strait. Polite. Has a clause for everything.",
+   "envoy": "Trade Attaché Lindqvist",
+   "deals": [
+    {
+     "id": "meridian_crates",
+     "title": "Relief crates",
+     "text": "Forty pallets of food and medicine through Harbor Gate, no questions. In return: first refusal on the port contract, 'when things settle.'",
+     "gives": {
+      "supplies": 8,
+      "cash": 2
+     },
+     "strings": 1
+    },
+    {
+     "id": "meridian_lease",
+     "title": "The port lease",
+     "text": "A standing credit line for the movement. In return: a thirty-year lease on the container terminal, signed now, dated later.",
+     "gives": {
+      "cash": 10,
+      "supplies": 4
+     },
+     "strings": 2
+    }
+   ],
+   "calls": "The Compact's lawyers arrive with the lease. They are very happy for you.",
+   "epilogue": {
+    "held": "The container terminal flies the Compact's flag on weekdays. The lease has twenty-nine years to run and a clause about renewal.",
+    "reneged": "You tore up the Compact's paper. Their ships use another port now, and their lawyers use yours, every month, in a court across the strait.",
+    "paid": "The Compact was paid in full. They sent a card. It's the most expensive card anyone in Caldera has ever received."
+   }
+  },
+  {
+   "id": "sorel",
+   "name": "The Sorel Republic",
+   "who": "The neighbour to the north. A security state that would like a friendlier security state next door.",
+   "envoy": "Colonel Varrin (ret.)",
+   "deals": [
+    {
+     "id": "sorel_advisers",
+     "title": "Advisers",
+     "text": "Six 'logistics advisers' and their equipment. In return: you hand over three Sorel dissidents living in Lantern Row.",
+     "gives": {
+      "parts": 4,
+      "cash": 3
+     },
+     "strings": 1,
+     "effect": "fewer_guards"
+    },
+    {
+     "id": "sorel_base",
+     "title": "The listening post",
+     "text": "Sorel's signals people will tell you where every riot van is, every night. In return: a listening post on Broadcast Hill, permanent.",
+     "gives": {
+      "parts": 6,
+      "cash": 4
+     },
+     "strings": 2,
+     "effect": "intel"
+    }
+   ],
+   "calls": "The Colonel would like the keys to Broadcast Hill. He brought his own padlock.",
+   "epilogue": {
+    "held": "Sorel's advisers never left. They have an office, a canteen and a very good idea of who you call at night.",
+    "reneged": "The Colonel went home without what he came for. The northern border has been slow ever since, by coincidence, every day.",
+    "paid": "Sorel got what it asked for and asked for nothing else. Nobody believes that will last, least of all the Colonel."
+   }
+  },
+  {
+   "id": "diaspora",
+   "name": "The Caldera Abroad Committee",
+   "who": "Exiles with money, a newspaper and thirty years of opinions about how you should be doing this.",
+   "envoy": "Madame Oyelaran-Voss",
+   "deals": [
+    {
+     "id": "diaspora_fund",
+     "title": "The fund",
+     "text": "Cash, every month, and their newspaper calls you the legitimate voice of Caldera. In return: three seats for returning exiles on whatever council comes next.",
+     "gives": {
+      "cash": 8,
+      "legitimacy": 2
+     },
+     "strings": 1
+    },
+    {
+     "id": "diaspora_press",
+     "title": "The newspaper",
+     "text": "They buy Unbroken Radio a real transmitter and a real newsroom. In return: they own both.",
+     "gives": {
+      "cash": 6,
+      "legitimacy": 3
+     },
+     "strings": 2
+    }
+   ],
+   "calls": "The Committee's nominees have landed. They have brought furniture.",
+   "epilogue": {
+    "held": "Three exiles sit on the council. They've been home a year and have opinions about the thirty before that.",
+    "reneged": "The Committee's newspaper used to call you the legitimate voice of Caldera. It has found other things to call you.",
+    "paid": "The Committee came home, took their seats and were voted out of two of them. They call it ingratitude. It's called an election."
+   }
+  }
+ ]
+}

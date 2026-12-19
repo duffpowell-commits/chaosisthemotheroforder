@@ -1,0 +1,132 @@
+# Act 3, The Republic: the last two districts, Kell opening, the Square falling, and the first session of
+# whatever comes next.
+# DRAFT: every line here is a first pass for Duff and the writing lane (docs/NARRATIVE_VOICE.md).
+# Context adds: lost_n (key recruits who left, were given up, or fell), balcony (you chose to stand on it),
+# immunity (you took the Minister's deal), visors, occupied, free, loss.
+
+# ---------------------------------------------------------------- the last two (after the Act 3 card)
+
+== the_last_two
+> The print shop again. The tablecloth has ink on it now. Somebody has pinned a map of the city to the wall and coloured ten districts in with a child's crayon.
+KESH: Two left. A prison and a square. That's a whole country, when you think about it.
+MARA: Kell first. Nobody takes the Square with Kell still full. I won't walk past that wall to a victory party.
+if ally_teodor -> last_two_teodor
+-> last_two_2
+
+== last_two_teodor
+TEODOR: My brother's on the east wing. Third tier. I'm telling you so that you know, not so that you do anything different.
+> He has never asked you for anything twice. He has now asked once.
+-> last_two_2
+
+== last_two_2
+if ally_pryce_hall -> last_two_pryce
+-> last_two_3
+
+== last_two_pryce
+PRYCE-HALL: For the Square, I'd note the Ministry has four exits and the minister has only ever used one. He believes the others are fire doors. They are. He's never been in a fire.
+-> last_two_3
+
+== last_two_3
+if occupied > 2 -> last_two_held
+-> last_two_end
+
+== last_two_held
+KESH: One thing. We hold some of these districts the way they held them. Patrols. Lists. I checked the paint on the vans. It's ours. That's the only difference I could find.
+> Nobody answers. The crayon map doesn't have a colour for that.
+-> last_two_end
+
+== last_two_end
+MARA: When the Square goes, it's over.
+KESH: When the Square goes, it starts.
+> They're both right. They've been both right since the Rail Yards, and it has never once helped.
+-> END
+
+# ---------------------------------------------------------------- Kell opens
+
+== kell_open
+> Kell, a little after dawn. The gate was built to open inward. Nobody thought about why until this morning.
+> They come out blinking. Carrier bags. Shoes without laces. A man holding a chess set made of bread.
+MARA: There's a list. I've got volunteers reading names at the gate so nobody walks out to nobody.
+if ally_teodor -> kell_teodor
+-> kell_2
+
+== kell_teodor
+> Teodor is at the front. He has been there since four. He is holding two teas and one of them has gone cold.
+> A thin man with a carrier bag stops in front of him. Six years. Recipes.
+TEODOR: You've lost weight.
+> It's the only thing he says. The brother takes the cold tea, on purpose.
+-> kell_2
+
+== kell_2
+if loss == "taken" -> kell_taken
+-> kell_3
+
+== kell_taken
+> You stand at the gate until the last one is out. You listen to every name.
+> The one you came for isn't read. A clerk finds you a file number, a date, a signature. It's something. It isn't nothing. It isn't the thing.
+-> kell_3
+
+== kell_3
+KESH: Four hundred and six out. The registry says four hundred and thirty were in.
+MARA: Then we keep the list.
+> She folds it and puts it inside her coat. It stays there. Everything the movement does after this, it does with that list in a coat.
+-> END
+
+# ---------------------------------------------------------------- the Square falls
+
+== square_falls
+> Continuity Square. The ministry's doors are open. Nobody is guarding them, which is somehow more frightening than if somebody were.
+> The crowd fills the square to the fountain, then past it. Years of not saying things is very loud when it stops.
+if immunity -> square_immunity
+-> square_2
+
+== square_immunity
+> On the airport road, a line of very good cars, in no hurry. You agreed to that. From up here you can see the tail lights.
+-> square_2
+
+== square_2
+if balcony -> square_balcony
+> The balcony is empty. People keep looking up at it, out of habit, and then at each other instead.
+KESH: Somebody's going to have to go up there eventually. To fix the flagpole, if nothing else.
+-> square_3
+
+== square_balcony
+> You're on the balcony. You don't remember climbing the stairs. The square says a name, and it's yours, and it sounds like a thing that already belongs to them.
+KESH: Wave, then. They're waiting.
+> You wave. It is the easiest thing you have done since this started, and you make a note of that.
+-> square_3
+
+== square_3
+> Inside: the third floor. Filing cabinets to the ceiling. Every drawer labelled in the same tidy hand.
+MARA: It's all here. Everything they did. Everything they knew. Everything they knew about us.
+> She puts her hand flat on a cabinet, the way you'd check an oven.
+MARA: We could burn it. We could read it. We could use it.
+> The cabinets have outlived every minister who ever leaned on them. They are in no hurry to learn which kind you are.
+-> END
+
+# ---------------------------------------------------------------- the first session
+
+== republic_table
+> The cabinet room. The table seats twenty. Somebody has taken the old portraits down, and the wallpaper underneath is a different colour, in rectangles.
+if lost_n > 0 -> republic_chairs
+-> republic_2
+
+== republic_chairs
+> Some of the chairs are empty. Nobody moves them closer together. Nobody mentions them. Everyone has counted.
+-> republic_2
+
+== republic_2
+MARA: Seven articles. Who owns the port. What happens to the money. Who can tell us no. Who can say we're wrong. When we leave. What we do about them, and about us. Who runs the districts.
+KESH: Every one of those is a thing they kept. That's how you tell it's a real list.
+if visors -> republic_visors
+-> republic_3
+
+== republic_visors
+> At the door, two of your people in helmets, visors down. It was a practical decision. You can't tell which two.
+-> republic_3
+
+== republic_3
+> There's a pen on the table. A cheap one. Somebody stole it from the minister's desk and brought it down specially.
+MARA: You can give it away or you can keep it. Every answer. There isn't a third kind.
+> You pick up the pen. It doesn't work at first. You have to shake it.
+-> END

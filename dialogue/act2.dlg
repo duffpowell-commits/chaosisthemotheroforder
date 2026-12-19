@@ -1,0 +1,380 @@
+# Act 2, The Coalition: Mother Corvina Dahl (Chapel Hill), Edmund Pryce-Hall (Brightwater Estates),
+# the first coalition meeting, and what the coalition says when it is strained past bearing.
+# DRAFT: every line here is a first pass for Duff and the writing lane (docs/NARRATIVE_VOICE.md).
+# Voice: short, plain, subtext; people who are watched talk around things; humor punctures pretension.
+#
+# Corvina and Pryce-Hall work like Teodor and the Act 1 three: <id>_meet, then <id>_talk (its menu sets
+# `choice` to "honest", "blackmail", "lie" or ""), then <id>_joined_trust / _leverage / _lie, and later
+# <id>_found_out, <id>_betrayal, <id>_confess_stayed, <id>_confess_left.
+# New in Act 2, for all six key recruits: <id>_sitdown (you go and see an ally who is uneasy) and
+# <id>_walked (they leave the coalition over what you did).
+# Context adds: strain (0 solid .. 4 gone), ally_<id> (they're in the coalition), free and occupied
+# (districts), act.
+
+# ---------------------------------------------------------------- the first coalition meeting
+
+== coalition_table
+> A back room over a print shop. Eleven chairs. Somebody has brought a tablecloth, which is how you know it's a government now.
+MARA: Three districts. A month ago we couldn't fill a van.
+KESH: A month ago nobody in this room wanted anything from us.
+if ally_teodor -> coalition_teodor
+-> coalition_2
+
+== coalition_teodor
+TEODOR: The dock wants it written down who runs the port after. Before, not after. We've done after.
+-> coalition_2
+
+== coalition_2
+if ally_brisa -> coalition_brisa
+-> coalition_3
+
+== coalition_brisa
+BRISA: The market wants the permit debt gone. I've got it itemised. It's alphabetical.
+-> coalition_3
+
+== coalition_3
+if ally_juno -> coalition_juno
+-> coalition_4
+
+== coalition_juno
+JUNO: The students want an election date. An actual date. I'll put it on the feed the minute you say it, so say it carefully.
+-> coalition_4
+
+== coalition_4
+if ally_reyk -> coalition_reyk
+-> coalition_end
+
+== coalition_reyk
+REYK: The ones who came over with me want to know they won't be standing in a dock for it. That's all. It's not a small all.
+-> coalition_end
+
+== coalition_end
+> Everybody looks at you. A month ago you'd have looked at the door.
+MARA: Four jobs a week now. More hands, more opinions.
+KESH: And three foreign gentlemen have left cards. All three cards are very thick.
+> You pick up the first agenda you have ever been handed. Item one is the agenda.
+-> END
+
+# ---------------------------------------------------------------- Mother Corvina Dahl
+
+== corvina_meet
+> St. Brannock's kitchen, under the church. Two hundred bowls, one ladle, a queue that goes up the stairs and round the font.
+CORVINA: You'll want an apron. Nobody talks to me in this room without one.
+> She hands you a ladle the way a sergeant hands out a rifle.
+CORVINA: I know who you are. Half this queue has your posters folded in their coats. The other half would sell you for the soup.
+YOU: Which half are you?
+CORVINA: I'm the one holding the soup.
+if loss == "claim" -> corvina_meet_claim
+CORVINA: Serve. If you're still here when the pot's empty, we'll see what you came to ask.
+-> END
+
+== corvina_meet_claim
+> She watches you fill a bowl for a man with a hospital band still on his wrist.
+CORVINA: You've stood in that queue upstairs. The one with the forms. I can tell by how you look at the wristbands.
+CORVINA: Serve. If you're still here when the pot's empty, we'll see what you came to ask.
+-> END
+
+== corvina_talk
+> The vestry. A desk, a kettle, a filing cabinet with a crucifix on it like a paperweight.
+CORVINA: Sit. You've got as long as the kettle takes.
+if knows -> corvina_talk_knows
+-> corvina_menu
+
+== corvina_talk_knows
+> You've been listening on Chapel Hill. People there are careful about which funerals they say they went to.
+CORVINA: You've been asking about my dead. They're very well, thank you.
+-> corvina_menu
+
+== corvina_menu
+* Tell her what you're really doing. -> corvina_honest
+* [if knows] Ask about the death certificates. -> corvina_blackmail
+* Promise her the hospital stays out of it. -> corvina_lie
+* Drink the tea. Ask about the roof fund. -> corvina_around
+
+== corvina_honest
+set choice = "honest"
+YOU: We're going to take this city away from them. Chapel Hill too. I'd rather do it with the parish than around it.
+if trust_ok -> corvina_honest_yes
+CORVINA: Everyone who's ever sat in that chair was going to take the city. One of them was a bishop.
+CORVINA: Feed my hill. Twice, so I know it wasn't for a photograph. And come back with clean paper: I won't stand beside anyone who forges things. I do enough of that for the both of us.
+> The kettle clicks off. You have been dismissed by an appliance.
+-> END
+
+== corvina_honest_yes
+> There are two of your aid crates in the corner of the vestry, already empty, already stacked.
+CORVINA: Twice. I counted. Nobody took a photograph; I checked that too.
+CORVINA: All right. The parish will stand with you. The kitchen, the bells, the people who answer when the bells go.
+CORVINA: And when you've won, the hospital and the schools answer to nobody's ministry. Not theirs. Not yours. Say it back to me.
+-> END
+
+== corvina_blackmail
+set choice = "blackmail"
+YOU: Forty-one death certificates out of this parish in two years, for people the police were looking for. Some of them were seen at their own wakes.
+> She doesn't move. The kettle boils and she lets it.
+CORVINA: Forty-three. You missed the twins.
+YOU: If the Ministry got the list, it's the hospital's licence. It's you in Kell.
+CORVINA: Yes. I'd worked that out before I signed the first one. I didn't expect it to come from this side of the table.
+> She pours two cups. Her hand is steadier than yours.
+CORVINA: You'll have the parish. You won't have me. Learn the difference; you'll be governing soon.
+-> END
+
+== corvina_lie
+set choice = "lie"
+YOU: The hospital stays out of it. No operations from the wards, no radios in the linen store. You have my word.
+> She looks at you for a long moment. She has heard a great many confessions and can usually tell which kind this is.
+CORVINA: Your word.
+YOU: My word.
+CORVINA: Then I'll tell the ward sisters they can stop sleeping in their shoes.
+> There is already a plan for the hospital. It has a date on it.
+-> END
+
+== corvina_around
+set choice = ""
+> You talk about the roof. The roof fund has existed since before either of you was born and has never once fixed the roof.
+CORVINA: Come back when you want to talk about something that's possible.
+-> END
+
+== corvina_joined_trust
+> Sunday. The bells of St. Brannock's ring at the wrong hour, and keep ringing, and four streets of people come out to see why.
+CORVINA: I told them why. From the pulpit, so nobody can say they heard it second-hand.
+CORVINA: I've buried a lot of this city. I'd like to christen something for a change.
+-> END
+
+== corvina_joined_leverage
+> The parish does what you ask. The kitchen feeds your people; the bells ring when you need a crowd.
+CORVINA: I've added you to the prayers. Don't be flattered. It's the list for people I'm having difficulty with.
+-> END
+
+== corvina_joined_lie
+> The ward sisters have stopped sleeping in their shoes. One of them sends the safehouse a cake.
+CORVINA: First full night's sleep on the fourth floor since the spring. I told them it was you.
+> The cake is very good. You eat it standing over the plan for the hospital.
+-> END
+
+== corvina_found_out
+> Your people went in through the fourth floor on a Tuesday night. It worked. Nobody on the ward was hurt.
+CORVINA: Nobody was hurt. I keep being told that, as if it were the thing you promised.
+CORVINA: I vouched for you to women who sleep in their shoes. I'll go and tell them myself. It's my job to say hard things by a bedside.
+> The bells of St. Brannock's don't ring for you after that. You hadn't noticed how much of the city kept time by them.
+-> END
+
+== corvina_betrayal
+> The police knew the flat, the floor and the hour. They also knew to bring a doctor, which is not like them.
+> On the table, a prayer card. On the back, in a priest's small tidy hand:
+CORVINA: Forty-four.
+-> END
+
+== corvina_confess_stayed
+YOU: I promised you the hospital stays out of it. There's a plan with the fourth floor in it. There was when I promised.
+> She is quiet for the length of a decade of the rosary. You can see her counting it.
+CORVINA: Then we'll do it my way. My ward sisters, my timing, my say on who's moved first.
+CORVINA: And you'll come to me before the next lie, not after. I do confessions on Saturdays.
+-> END
+
+== corvina_confess_left
+YOU: I promised you the hospital stays out of it. There's a plan with the fourth floor in it.
+> She folds her hands. It is somehow worse than shouting.
+CORVINA: Thank you for telling me. I mean that. It's the one decent thing in it.
+CORVINA: Now take your crates out of my vestry.
+-> END
+
+== corvina_sitdown
+> The kitchen again. She hands you the apron without being asked. You are apparently a regular.
+CORVINA: I'm not going to shout. I don't. I'm going to tell you what I've heard about what's being done in my name, and you're going to keep ladling.
+> It takes the whole pot. She leaves nothing out, including two things you'd hoped hadn't reached the hill.
+CORVINA: There. I feel better. You look worse. That's about right.
+-> END
+
+== corvina_walked
+> The bells of St. Brannock's ring at noon on a weekday. People come out to listen. She says it from the steps, so nobody hears it second-hand.
+CORVINA: The parish feeds anyone who's hungry. That hasn't changed. But we don't stand with this any more, and I won't pretend from a pulpit that we do.
+> The kitchen stays open. Your people queue with everyone else.
+-> END
+
+# ---------------------------------------------------------------- Edmund Pryce-Hall
+
+== pryce_hall_meet
+> Brightwater Estates. A garden party for the Friends of the Public Order Benevolent Fund. There is a string quartet. There is a man by the hedge who has clearly been by the hedge for some time.
+PRYCE-HALL: You're not on the guest list. I know because I wrote it. Sparkling water?
+YOU: You're the Deputy Minister.
+PRYCE-HALL: Paperwork side. People hear "Public Order" and imagine a truncheon. I've never held one. I hold a pen. It's done a great deal more damage.
+> He says it lightly, the way you'd mention a bad knee.
+if loss == "taken" -> pryce_hall_meet_taken
+PRYCE-HALL: I haven't slept since the dormitories. I tell my wife it's the coffee. Enjoy the party. Try the little fish things.
+-> END
+
+== pryce_hall_meet_taken
+> He looks at you properly for the first time.
+PRYCE-HALL: Someone of yours was taken. Don't tell me the name. If I recognise it, I'll have to know which form it was.
+PRYCE-HALL: I haven't slept since the dormitories. I tell my wife it's the coffee. Enjoy the party. Try the little fish things.
+-> END
+
+== pryce_hall_talk
+> A car park under the Ministry annexe, level four, the corner the camera doesn't cover. He picked it. He knows which corner because he signed for the cameras.
+PRYCE-HALL: I've got eleven minutes before somebody wonders why I'm in a car park. I don't drive.
+if knows -> pryce_hall_talk_knows
+-> pryce_hall_menu
+
+== pryce_hall_talk_knows
+> You've been listening in Brightwater. A gardener there has a cousin in the Ministry's registry, and the registry never throws anything away.
+PRYCE-HALL: You've been in the registry. I can always tell. People come out of it looking at me differently.
+-> pryce_hall_menu
+
+== pryce_hall_menu
+* Tell him what you're really doing. -> pryce_hall_honest
+* [if knows] Tell him you've read page three. -> pryce_hall_blackmail
+* Promise him a ministry. -> pryce_hall_lie
+* Ask him how the cameras were procured. -> pryce_hall_around
+
+== pryce_hall_honest
+set choice = "honest"
+YOU: The Continuity Government is going to fall. When it does, somebody has to know where the files are, how the pensions get paid and which pipes go where. We'd rather that somebody came willingly.
+if trust_ok -> pryce_hall_honest_yes
+PRYCE-HALL: That's very nearly a job offer. I've had worse, from better-dressed people.
+PRYCE-HALL: But I'm a civil servant. I don't back movements; I back going concerns. Hold four districts without burning one down, and be the sort of thing a decent person could be seen joining. Then find me.
+> He checks his watch. Nine minutes. He leaves by the stairs.
+-> END
+
+== pryce_hall_honest_yes
+> He has a folder under his arm. It is labelled TRANSITION in his own handwriting, and it is not new.
+PRYCE-HALL: Four districts, and nobody's hanging from a lamp-post. I did check. I had a clerk check, too; I don't trust my own hopes.
+PRYCE-HALL: Here. Payroll, pensions, the water board, the names of the people who actually run each of them. Not the ministers. The people.
+PRYCE-HALL: The civil service keeps its jobs. That's my price, and it's cheap, because otherwise you'll be governing with a megaphone.
+-> END
+
+== pryce_hall_blackmail
+set choice = "blackmail"
+YOU: The authorization for the dormitory raid. Page three, bottom right. E. Pryce-Hall.
+> He takes his glasses off and cleans them. They were already clean.
+PRYCE-HALL: I've told people I didn't read it.
+YOU: Did you?
+PRYCE-HALL: I read everything. It's my entire personality.
+> He puts the glasses back on. He looks like a man reading his own obituary and checking it for errors.
+PRYCE-HALL: Very well. You'll have the registry, the payroll and me. I'd ask you not to use the word "ally". I have some standards left; I keep them in a drawer.
+-> END
+
+== pryce_hall_lie
+set choice = "lie"
+YOU: There's a list for the new government. You're on it. A ministry: yours, your people, your letterhead.
+> Something happens to his face that is probably hope. It doesn't suit him; he's out of practice.
+PRYCE-HALL: Which ministry?
+YOU: Whichever you like.
+PRYCE-HALL: Nobody says "whichever you like" about a ministry. But I find I'd like to believe you, and it's been a long time since I'd have liked to believe anybody.
+> There is no list. If there were, he would have been asked to type it.
+-> END
+
+== pryce_hall_around
+set choice = ""
+> He explains the camera tender. It takes all eleven minutes and involves a brother-in-law. Neither of you is any better for it.
+-> END
+
+== pryce_hall_joined_trust
+> A van arrives at the safehouse. Forty archive boxes, labelled, cross-referenced, with a covering memo.
+PRYCE-HALL: The memo explains the index. The index explains the boxes. I'd start with the memo.
+PRYCE-HALL: I slept last night. Four hours. I'd forgotten it was a thing one could just do.
+-> END
+
+== pryce_hall_joined_leverage
+> The boxes arrive. Everything you asked for, nothing you didn't.
+PRYCE-HALL: I've minuted this conversation. For my own files. You'll understand that I keep some now.
+-> END
+
+== pryce_hall_joined_lie
+> He has started coming to meetings with a slim leather folder. Inside is a single sheet: proposed staffing for a ministry that does not exist.
+PRYCE-HALL: Just a first draft. I've kept the headcount modest. One doesn't want to seem grasping before one's even appointed.
+> Kesh looks at you over his shoulder. You look at the table.
+-> END
+
+== pryce_hall_found_out
+> He asked the coalition secretary for a copy of the list. There's a coalition secretary now. He trained her.
+PRYCE-HALL: There's no list. I should have known. I, of all people, should have asked to see the document.
+PRYCE-HALL: I've been lied to by ministers for nineteen years, and every one of them had the decency to put it in writing.
+> He takes his folder with him. The registry stops answering your requests. The forms come back marked INCOMPLETE.
+-> END
+
+== pryce_hall_betrayal
+> The police arrive with a warrant. It is correctly dated, correctly stamped and cites the right statute, which is how you know who drafted it.
+> Stapled to it, a compliments slip.
+PRYCE-HALL: I did read this one.
+-> END
+
+== pryce_hall_confess_stayed
+YOU: There's no list. No ministry. I said it because I needed the registry.
+> He writes something down. You realise he is minuting it.
+PRYCE-HALL: Thank you. That's the first accurate statement anyone has made to me about my career since I was appointed.
+PRYCE-HALL: I'll stay. Not for a ministry. For the pensions; somebody has to, and you people can't find the payroll with both hands.
+-> END
+
+== pryce_hall_confess_left
+YOU: There's no list. No ministry. I said it because I needed the registry.
+> He closes the folder. He squares it against the edge of the table.
+PRYCE-HALL: I see. Then I've committed treason for a rumour. That's a first, and I've worked for some remarkable people.
+PRYCE-HALL: Good day. I'd say I'll show myself out, but I believe I'm the only one here who knows where the door is.
+-> END
+
+== pryce_hall_sitdown
+> The car park, level four. He has brought a list. Of course he has. It has headings.
+PRYCE-HALL: Item one, things I was not consulted on. Item two, things I was consulted on and then ignored. Item three is short. It's just the word "minutes" with a question mark.
+> You go through all three items. He ticks each one. The ticking seems to help him more than anything you say.
+PRYCE-HALL: Thank you. I'm aware that I'm difficult. It's the only reason anything in this country still gets filed.
+-> END
+
+== pryce_hall_walked
+> A letter, hand-delivered, on Ministry paper with the crest crossed out in one neat line.
+PRYCE-HALL: "I resign from the coalition with immediate effect. My reasons are attached as Annex A. Annex A runs to six pages. I regret that it could not be shorter. So, I suspect, will you."
+> He has copied in everyone. He has copied in people you didn't know existed.
+-> END
+
+# ---------------------------------------------------------------- the others, strained
+
+== teodor_sitdown
+> The depot canteen, four in the morning. He pushes a tea across the table and doesn't ask if you want it.
+TEODOR: I'm going to say it once. The shift hears things. Then they look at me, because I'm the one who said you were all right.
+> He says the rest. It isn't long. He's not a man who uses two words where a look will do.
+TEODOR: That's it. Drink your tea. I've got a ship.
+-> END
+
+== teodor_walked
+> The night shift walks off the coalition the way it walks off a ship: all at once, in order, no shouting.
+TEODOR: We'll still unload food. We're not animals. But the dock isn't yours to count on, and you can stop saying "we" when you talk about it.
+> He leaves his coalition pass on the table. Someone has already used it as a coaster.
+-> END
+
+== brisa_sitdown
+> The back of the market. She's doing the count. She doesn't stop.
+BRISA: I've got a list. Don't look like that; everyone you've annoyed has a list. Mine's shorter than Pryce-Hall's and I can read it without my glasses.
+> She reads it. Each item has a price next to it: what it cost her, in stallholders, to explain you.
+BRISA: Paid. For now. I do take credit, but I charge for it.
+-> END
+
+== brisa_walked
+> The route out the back of Saltmarket is closed with a pallet and a hand-painted sign: PRIVATE. BY ORDER OF THE ASSOCIATION.
+BRISA: I did the sum again. Four hundred stalls, and you on the other side of the scales. You're not worth what you cost.
+> She says it like a price. That's the worst part. She's never wrong about prices.
+-> END
+
+== juno_sitdown
+> The union office on Lantern Row. Posters, a kettle, forty thousand people in a phone face-down on the desk.
+JUNO: I'm not going to post this. I want that noted. Everything else you've done, I've had to hear about from my own comments.
+> She talks for twenty minutes. She's very good; by the end you'd vote against yourself.
+JUNO: Okay. I'm still here. Don't make me explain why to my feed again. They're eighteen. They think everything's simple, and they might be right.
+-> END
+
+== juno_walked
+> One post. No picture. It is shared eleven thousand times before you've finished reading it.
+JUNO: "We said nobody gets hurt in our name. We meant it. The student union is leaving the coalition tonight. We'll be on Lantern Row tomorrow, where we always are, with our hands where everyone can see them."
+> The comments are mostly a single word. It's "finally".
+-> END
+
+== reyk_sitdown
+> A bench on the sea wall at Harbor Gate. He sits like he's still wearing the kit: straight, hands on knees.
+REYK: The men who came over with me ask me things. I say I don't know. I've started to mind saying it.
+> He lays it out like an incident report. Date, place, what was done, who by. He doesn't raise his voice. He never has to.
+REYK: That's the lot. I wrote it down. I write everything down; you know that about me. This one I'll keep in a drawer for now.
+-> END
+
+== reyk_walked
+> He hands in his radio at the safehouse door. He's cleaned it. He's put in fresh batteries.
+REYK: I left one outfit because of what it did and didn't write down. I'm not staying in a second.
+> The officers who came over go with him. They don't go back. They just go home, which is worse; nobody can call them traitors for it.
+-> END
