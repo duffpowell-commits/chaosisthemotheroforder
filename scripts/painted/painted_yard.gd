@@ -137,8 +137,9 @@ func dress(n: Node3D, regime: bool, tint: Color) -> void:
 			m.set_shader_parameter("nrm", s.normal_texture)
 			m.set_shader_parameter("use_nrm", not low and s.normal_texture != null)
 			m.set_shader_parameter("brush", load("res://assets/painted/brush.png"))
-			m.set_shader_parameter("tint", tint * (0.9 if regime else 0.95))
+			m.set_shader_parameter("tint", tint * (1.15 if regime else 0.95))
 			m.set_shader_parameter("desat", 0.35 if regime else 0.0)
+			m.set_shader_parameter("edge", 0.95 if regime else 0.55)
 			var c := ShaderMaterial.new()
 			c.shader = load("res://shaders/painted/cast.gdshader")
 			m.next_pass = c

@@ -1,10 +1,11 @@
 shader_type spatial;
 render_mode unshaded, cull_back, shadows_disabled;
+#include "res://shaders/painted/paint.gdshaderinc"
 // The painted look: everything that stands in the yard. Matte, no outlines, no engine lights. Lamp light and shade were
 // baked into the vertices by tools/painted/yard.py, one number per group of lamps, so the game can still turn them off.
 uniform sampler2D brush : repeat_enable, filter_linear_mipmap;
-uniform vec3 ambient = vec3(0.235, 0.285, 0.375);
-uniform vec3 moon_col = vec3(0.25, 0.33, 0.50);
+uniform vec3 ambient = vec3(0.30, 0.36, 0.47);
+uniform vec3 moon_col = vec3(0.36, 0.47, 0.70);
 uniform vec3 warm = vec3(1.45, 0.86, 0.42);
 uniform vec3 cold = vec3(0.92, 1.12, 1.38);
 uniform vec2 on = vec2(1.0);       // south lamp, north lamps (Lights out)
@@ -44,5 +45,5 @@ void fragment() {
 		light += vec3(1.6, 1.1, 0.6) * flash.w * max(dot(normalize(d), wn), 0.0) * max(1.0 - dot(d, d) / 25.0, 0.0);
 	}
 	float glow = COLOR.a;
-	ALBEDO = base * light * step(glow, 0.01) + lin(COLOR.rgb) * mix(0.75, 1.15, b2.g) * glow * 2.4 * mix(0.05, 1.0, wp.z > -2.0 ? on.x : on.y);
+	ALBEDO = paint(base * light * step(glow, 0.01) + lin(COLOR.rgb) * mix(0.75, 1.15, b2.g) * glow * 2.4 * mix(0.05, 1.0, wp.z > -2.0 ? on.x : on.y));
 }

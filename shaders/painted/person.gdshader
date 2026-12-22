@@ -1,15 +1,17 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
+#include "res://shaders/painted/paint.gdshaderinc"
 // The painted cast. The lamps that reach this person, and from where, come from the baked probes (scripts/painted/painted_yard.gd),
 // so a face turns toward its light and nobody costs a shadow map. Highlights are held down: a face never goes white.
-uniform sampler2D tex : source_color, filter_linear_mipmap;
+uniform sampler2D tex : filter_linear_mipmap;
 uniform sampler2D nrm : hint_normal, filter_linear_mipmap;
 uniform sampler2D brush : repeat_enable, filter_linear_mipmap;
 uniform bool use_nrm = false;
-uniform vec3 tint : source_color = vec3(1.0);
+uniform vec3 tint = vec3(1.0);
 uniform float desat = 0.0;
+uniform float edge = 0.55;           // the sky on their shoulders; a guard gets a hard cold edge so he never sinks into the night
 uniform vec3 ambient = vec3(0.235, 0.285, 0.375);
-uniform vec3 moon_col = vec3(0.25, 0.33, 0.50);
+uniform vec3 moon_col = vec3(0.32, 0.42, 0.63);
 uniform vec3 warm = vec3(1.45, 0.86, 0.42);
 uniform vec3 cold = vec3(0.92, 1.12, 1.38);
 uniform vec3 dir_ws = vec3(0.0, 1.0, 0.0);
@@ -37,7 +39,7 @@ void fragment() {
 	light = light / (1.0 + 0.62 * max(light.r, max(light.g, light.b)));
 	light += ambient * mix(0.55, 1.25, n.y * 0.5 + 0.5) * 1.25;
 	vec3 v = normalize(CAMERA_POSITION_WORLD - wp);
-	light += vec3(0.30, 0.42, 0.62) * pow(1.0 - max(dot(n, v), 0.0), 3.0) * max(n.y + 0.45, 0.0) * 0.55;   // sky on the shoulders
+	light += vec3(0.30, 0.42, 0.62) * pow(1.0 - max(dot(n, v), 0.0), 3.0) * max(n.y + 0.45, 0.0) * edge;   // sky on the shoulders
 	if (flash.w > 0.0) { vec3 d = flash.xyz - wp; light += vec3(1.6, 1.1, 0.6) * flash.w * max(dot(normalize(d), n), 0.0) * max(1.0 - dot(d, d) / 25.0, 0.0); }
-	ALBEDO = base * light;
+	ALBEDO = paint(base * light);
 }

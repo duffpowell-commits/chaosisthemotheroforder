@@ -1,12 +1,13 @@
 shader_type spatial;
 render_mode unshaded, cull_back, shadows_disabled;
+#include "res://shaders/painted/paint.gdshaderinc"
 // The painted yard's ground: gravel, sleepers' beds, puddles. Its lamp light is a baked picture, so shadows have clean edges.
 uniform sampler2D brush : repeat_enable, filter_linear_mipmap;
 uniform sampler2D lamps_tex : filter_linear, repeat_disable;   // square roots of: south lamp, north lamps, cold lamp
 uniform sampler2D shade_tex : filter_linear, repeat_disable;   // square root of the moon, then how open the ground is
 uniform vec4 patch_rect = vec4(-9.0, -24.0, 20.0, 32.0);
-uniform vec3 ambient = vec3(0.235, 0.285, 0.375);
-uniform vec3 moon_col = vec3(0.25, 0.33, 0.50);
+uniform vec3 ambient = vec3(0.30, 0.36, 0.47);
+uniform vec3 moon_col = vec3(0.36, 0.47, 0.70);
 uniform vec3 warm = vec3(1.45, 0.86, 0.42);
 uniform vec3 cold = vec3(0.92, 1.12, 1.38);
 uniform vec2 on = vec2(1.0);
@@ -40,5 +41,5 @@ void fragment() {
 	vec3 c = base * light;
 	c += wet * (shine(vec3(-5.2, 4.55, 1.2), CAMERA_POSITION_WORLD, warm, 260.0) * on.x + shine(vec3(-5.2, 4.55, -6.6), CAMERA_POSITION_WORLD, warm, 260.0) * on.y
 		+ shine(vec3(5.4, 5.1, -4.4), CAMERA_POSITION_WORLD, cold, 260.0) * on.y) * 0.35;
-	ALBEDO = c;
+	ALBEDO = paint(c);
 }

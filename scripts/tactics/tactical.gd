@@ -30,8 +30,8 @@ const C_PANEL := Color("171a1f")
 const C_RED := Color("e05a46")
 const C_GOOD := Color("7fbf7a")
 # Chalk on the ground: a line round where you can go, and hardly any fill (it used to be a wash of blue over the yard).
-const C_MOVE := Color(0.96, 0.90, 0.74, 0.10)
-const C_SNEAK := Color(0.62, 0.74, 1.0, 0.15)
+const C_MOVE := Color(0.96, 0.90, 0.74, 0.045)
+const C_SNEAK := Color(0.62, 0.74, 1.0, 0.07)
 const C_EXIT := Color(0.45, 0.85, 0.45, 0.20)
 # J1 readability. Team colours live in the 2D overlay (above the grade, which
 # drains 3D colour to 7%): red rings for the movement, cold blue for the regime.
@@ -169,9 +169,7 @@ func _ready() -> void:
 	if st:
 		st.changed.connect(func(k: String):
 			if k == "low_graphics":
-				apply_graphics()
-				if painted != null:
-					painted.set_low(_low_graphics()))
+				apply_graphics())
 	var args := OS.get_cmdline_user_args()
 	if ("--capture-mission" in args or "--autoplay" in args or "--capture-tools" in args or "--capture-rig" in args or "--capture-white-flag" in args or "--capture-8-5" in args or "--capture-fox" in args) and not Engine.has_meta("mission"):
 		Engine.set_meta("mission", {"params": {"guards": 5, "legitimacy": 1, "seed": 4, "squad": [
@@ -278,6 +276,15 @@ func _build_painted_air() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+
+
+## High and low for the painted yards (docs/painted-look.md): smooth edges cost a phone little and the paint needs them.
+func apply_graphics() -> void:
+	super()
+	if painted != null:
+		painted.set_low(_low_graphics())
+		env.glow_enabled = false   # nothing goes over a painted picture
+		get_viewport().msaa_3d = Viewport.MSAA_2X if _low_graphics() else Viewport.MSAA_4X
 
 
 func _build_grade_only() -> void:
@@ -856,9 +863,7 @@ func _refresh_units() -> void:
 		var text := ""
 		var col := C_FG
 		if u.side == Battle.US:
-			text = _short_name(u)   # hearts and moves are on their face, bottom left; a wound shows here too
-			if u.hp < Battle.MAX_HP:
-				text += " " + _hearts(u.hp)
+			text = _short_name(u)   # hearts and moves are on their face, bottom left
 			col = C_ACCENT if u == selected else C_FG
 			if u.hidden:
 				text += " (hidden)"
@@ -890,7 +895,7 @@ func _refresh_units() -> void:
 				words.append("?" if u.state == Battle.PATROL else "!")
 			text = " ".join(words)
 			col = C_RING_WAVER if u.wavering else C_RING_REGIME.lightened(0.35)
-		unit_tags[u] = [text, col, _short_tag(u)]
+		unit_tags[u] = [text.to_upper(), col, _short_tag(u).to_upper()]
 		_face(u)
 
 
@@ -928,10 +933,10 @@ func _refresh_tiles() -> void:
 			for p in battle.reachable(selected, selected.ap):
 				tile_fill[p] = C_MOVE
 	if selected != null and threat.is_empty():
-		tile_fill[selected.pos] = Color(1.0, 0.85, 0.5, 0.16)
+		tile_fill[selected.pos] = Color(1.0, 0.85, 0.5, 0.05)
 	if aimed != null:
 		tile_fill[aimed.pos] = Color(1.0, 0.25, 0.15, 0.30)
-	marks.mesh = GroundMarks.mesh(tile_fill, _edge_lines() + _cover_lines(), _ground)
+	marks.mesh = GroundMarks.mesh(tile_fill, _exit_line() + _edge_lines() + _cover_lines(), _ground)
 	overlay.queue_redraw()
 
 
@@ -1117,7 +1122,7 @@ func _frame_camera() -> void:
 		for zoom in [0.5, 0.58, 0.66, 0.74, 0.82, 0.9, 1.0, 1.06]:
 			if zoom > float(want[1]):
 				break
-			for lean in [Vector2(0.3, 0.6), Vector2(0.3, 1.8), Vector2(0.3, -0.8)]:
+			for lean in [Vector2(0.3, -3.4), Vector2(0.3, -2.4), Vector2(0.3, -1.4), Vector2(0.3, -0.4), Vector2(0.3, 0.6), Vector2(0.3, 1.8)]:
 				var t := Vector3(clampf(mid.x + lean.x, -3.0, 3.5), 0, clampf(mid.y + lean.y, -5.0, 3.2))
 				if _fits(t + cam_offset * zoom, t, pts):
 					target = t
@@ -1150,12 +1155,18 @@ func _frame_camera() -> void:
 func _fits(at: Vector3, target: Vector3, pts: Array[Vector2i]) -> bool:
 	cam.global_transform = Transform3D(Basis(), at).looking_at(target)
 	var vp := get_viewport().get_visible_rect().size
-	var safe := Rect2(30, TOP_H + 30, vp.x - 60, vp.y - BOTTOM_H - TOP_H - 40)
+	var safe := Rect2(30, TOP_H + 30, vp.x - 60, vp.y - TOP_H - 56)
+	var left := squad_row.get_global_rect().grow(18)   # the faces and the buttons are in the corners; between them is yard
+	left.position.y -= 24   # the hearts over the faces
+	var right := acts.get_global_rect().merge(end_btn.get_global_rect()).grow(34)
 	for p in pts:
 		var w := to_world(p) + Vector3(0, _ground(p), 0)
 		for y in [0.0, 1.9]:
 			var q := w + Vector3(0, y, 0)
-			if cam.is_position_behind(q) or not safe.has_point(cam.unproject_position(q)):
+			if cam.is_position_behind(q):
+				return false
+			var at_px := cam.unproject_position(q)
+			if not safe.has_point(at_px) or left.has_point(at_px) or right.has_point(at_px):
 				return false
 	return true
 
@@ -1262,6 +1273,14 @@ func _draw_overlay() -> void:
 	_draw_rings()
 
 
+## Until the job is done the way out is a thin green line along the south edge: under people's feet, not over them.
+func _exit_line() -> Array:
+	if not battle.mission or battle.objective_done() or battle.crowd_broken:
+		return []   # then the whole row is marked instead (C_EXIT)
+	var z := Battle.H - 1 - 9.5
+	return [[Vector3(-7.0, 0.024, z), Vector3(Battle.W - 7.0, 0.024, z), Color(C_GOOD, 0.55), 0.05]]
+
+
 ## A chalk line round each patch of marked ground, instead of a box round every tile in it.
 func _edge_lines() -> Array:
 	var out := []
@@ -1339,6 +1358,19 @@ func _draw_checker_path() -> void:
 		overlay.draw_circle(pts[pts.size() - 1], 6.0, C_RING_US)
 
 
+static var _chalk_font: FontVariation
+
+
+## Everything written on the yard itself, in the poster lettering the buttons use (symbols fall back to ones that have them).
+static func _map_font() -> Font:
+	if _chalk_font == null:
+		_chalk_font = FontVariation.new()
+		_chalk_font.base_font = Poster.FONT
+		_chalk_font.spacing_glyph = 1
+		_chalk_font.fallbacks = [load("res://assets/fonts/symbols_dejavu.ttf"), ThemeDB.fallback_font]
+	return _chalk_font
+
+
 ## Points of interest the player should know exist (no hidden map features):
 ## the floodlight junction box until it's been used.
 func _draw_map_labels() -> void:
@@ -1347,9 +1379,9 @@ func _draw_map_labels() -> void:
 	_draw_goal_markers()
 	if battle.lights_used or not Battle.in_bounds(battle.junction) or battle.tile(battle.junction) != Battle.JUNCTION:
 		return
-	var font := ThemeDB.fallback_font
+	var font := _map_font()
 	var at := cam.unproject_position(to_world(battle.junction) + Vector3(0, 1.7, 0))
-	var t := "⚡ Floodlight"
+	var t := "⚡ FLOODLIGHT"
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	overlay.draw_rect(Rect2(at.x - 4, at.y - 17, w + 8, 21), Color(0.05, 0.06, 0.07, 0.6))
 	overlay.draw_string(font, at + Vector2(0, -1), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, C_MUTED)
@@ -1357,7 +1389,7 @@ func _draw_map_labels() -> void:
 
 ## The mission's goal on the map (8.5 pass): where to upload, where to get out.
 func _draw_goal_markers() -> void:
-	var font := ThemeDB.fallback_font
+	var font := _map_font()
 	var aired: bool = battle.objective_done() or battle.crowd_broken
 	for m in _kind_markers():
 		_marker(font, m[0], m[1], m[2])
@@ -1366,13 +1398,7 @@ func _draw_goal_markers() -> void:
 		var at := cam.unproject_position(to_world(battle.box) + Vector3(0, 2.4, 0))
 		_marker(font, at, "▣ %s %d/%d" % [_obj("marker", "UPLOAD HERE"), battle.upload, battle.upload_turns], Color(1.0, 0.7, 0.35))
 	var mid := cam.unproject_position(to_world(Vector2i(Battle.W / 2, Battle.H - 1)) + Vector3(0, 0.05, 0.6))
-	_marker(font, mid, "▼ EXIT" + ("" if aired else _exit_note()), C_GOOD if aired else C_MUTED)
-	if not aired:
-		for x in range(Battle.W):
-			var poly := _tile_poly(Vector2i(x, Battle.H - 1), 0.04)
-			var line := poly.duplicate()
-			line.append(poly[0])
-			overlay.draw_polyline(line, Color(C_GOOD, 0.35), 1.5, true)
+	_marker(font, mid, ("▼ EXIT" + ("" if aired else _exit_note())).to_upper(), C_GOOD if aired else C_MUTED)
 
 
 func _marker(font: Font, at: Vector2, t: String, col: Color) -> void:
@@ -1414,7 +1440,7 @@ func _goal_marker_rects_now() -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	if battle == null or not battle.mission:
 		return out
-	var font := ThemeDB.fallback_font
+	var font := _map_font()
 	var aired: bool = battle.objective_done() or battle.crowd_broken
 	for m in _kind_markers():
 		out.append(_marker_layout(font, m[0], m[1])[0])
@@ -1422,7 +1448,7 @@ func _goal_marker_rects_now() -> Array[Rect2]:
 		var at := cam.unproject_position(to_world(battle.box) + Vector3(0, 2.4, 0))
 		out.append(_marker_layout(font, at, "▣ %s %d/%d" % [_obj("marker", "UPLOAD HERE"), battle.upload, battle.upload_turns])[0])
 	var mid := cam.unproject_position(to_world(Vector2i(Battle.W / 2, Battle.H - 1)) + Vector3(0, 0.05, 0.6))
-	out.append(_marker_layout(font, mid, "▼ EXIT" + ("" if aired else _exit_note()))[0])
+	out.append(_marker_layout(font, mid, ("▼ EXIT" + ("" if aired else _exit_note())).to_upper())[0])
 	return out
 
 
@@ -1468,7 +1494,7 @@ func _draw_march() -> void:
 		overlay.draw_circle(head, 5.0, Color(0.9, 0.78, 0.66))
 	var why: String = battle.crowd_blocked()
 	if why != "":
-		var font := ThemeDB.fallback_font
+		var font := _map_font()
 		var at := cam.unproject_position(c + Vector3(0, 0, 0.9))
 		var w := font.get_string_size(why, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 		overlay.draw_rect(Rect2(at.x - w / 2 - 5, at.y - 16, w + 10, 22), Color(0.05, 0.06, 0.07, 0.8))
@@ -1552,7 +1578,7 @@ func _draw_rings() -> void:
 func _draw_threat_odds() -> void:
 	if threat.is_empty():
 		return
-	var font := ThemeDB.fallback_font
+	var font := _map_font()
 	for u in battle.alive_units(Battle.US):
 		if threat.shoot.has(u.pos):
 			# Beside the ring, not under it, so the bottom row never pushes it under the HUD.
@@ -1570,7 +1596,7 @@ var drawn_tags: Array[Rect2] = []   # last frame's tag boxes (tests read them)
 
 func _draw_tags() -> void:
 	drawn_tags.clear()
-	var font := ThemeDB.fallback_font
+	var font := _map_font()
 	var entries := []
 	for u in unit_tags:
 		if not unit_nodes.has(u) or not unit_nodes[u].visible:
@@ -1579,6 +1605,9 @@ func _draw_tags() -> void:
 		if rigs.has(u):  # cutouts stand up the camera's axis; a downed one lies low
 			head_up = cam.global_transform.basis.y * (0.7 if not u.alive() else 2.0)
 		var anchor := cam.unproject_position(unit_nodes[u].global_position + head_up)
+		# A guard out of the picture who hasn't seen anyone gets no tag: six of them used to pile up along the top edge.
+		if u.side != Battle.US and u.state == Battle.PATROL and u != aimed and not get_viewport().get_visible_rect().grow(-10).has_point(anchor):
+			continue
 		entries.append([u, anchor])
 	# The selected unit gets first pick, then nearer units (lower on screen).
 	entries.sort_custom(func(a, b):
@@ -1618,14 +1647,12 @@ func _draw_tags() -> void:
 		placed.append(r)
 		drawn_tags.append(r)
 		var ring: Color = C_RING_US if u.side == Battle.US else (C_RING_WAVER if u.wavering else C_RING_REGIME)
-		if r.end.y < anchor.y - 4.0 or r.position.y > anchor.y:
-			var feet := cam.unproject_position(_feet(u))
+		var feet := cam.unproject_position(_feet(u))
+		if r.end.y < anchor.y - 26.0 or r.position.y > feet.y or absf(r.get_center().x - anchor.x) > r.size.x / 2 + 30.0:   # moved well off them
 			var edge := r.end.y if r.end.y < anchor.y else r.position.y
 			top_overlay.draw_line(Vector2(clampf(feet.x, r.position.x + 4, r.end.x - 4), edge), feet, Color(ring, 0.85), 2.0, true)
-		top_overlay.draw_rect(r, Color(0.05, 0.06, 0.07, 0.62))
-		top_overlay.draw_rect(Rect2(r.position, Vector2(3, r.size.y)), ring)  # team chip
-		var base := Vector2(r.position.x + 5, r.end.y - 5)
-		top_overlay.draw_string_outline(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, 5, Color.BLACK)
+		var base := Vector2(r.position.x + 4, r.end.y - 5)
+		top_overlay.draw_string_outline(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, 6, Color(Poster.BLACK, 0.95))
 		top_overlay.draw_string(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, unit_tags[u][1])
 
 
@@ -1653,7 +1680,7 @@ func _short_tag(u) -> String:
 	if u.side != Battle.US:
 		return ("W " if u.wavering else "") + (_hearts(u.hp) if u.hp < Battle.MAX_HP or u == aimed else ("?" if u.state == Battle.PATROL else "!"))
 	var t: String = "You" if u.is_you or u.name == "You" else u.name.left(1)
-	return t + (" " + _hearts(u.hp) if u.hp < Battle.MAX_HP else "") + (" ◎" if u.overwatch else "")
+	return t + (" ◎" if u.overwatch else "")
 
 
 ## White Flag nerve: filled diamonds left of NERVE ("◆◆◇" = one drained). Breaks at none.
@@ -1813,6 +1840,7 @@ func _on_tab_visibility(_args: Array) -> void:
 
 
 func _exit_tree() -> void:
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED   # only the painted fights ask for smooth edges
 	if _vis_cb != null:
 		JavaScriptBridge.get_interface("document").removeEventListener("visibilitychange", _vis_cb)
 		_vis_cb = null
@@ -2097,6 +2125,7 @@ func _pop(at, text: String, col: Color) -> void:
 	pop.text = text
 	pop.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	pop.no_depth_test = true
+	pop.font = Poster.FONT
 	pop.font_size = 64
 	pop.pixel_size = 0.007
 	pop.outline_size = 12
@@ -2882,22 +2911,17 @@ func _build_coach(ui: CanvasLayer) -> void:
 	cfg.load(COACH_FILE)
 	if cfg.get_value("seen", "move", false) or "--autoplay" in OS.get_cmdline_user_args():
 		return
-	coach = _hud_label("Tap inside the white line to move", 28, C_FG)
+	coach = _hud_label("TAP INSIDE THE LINE TO MOVE", 26, Poster.CREAM)
+	coach.add_theme_font_override("font", Poster.FONT)
 	coach.autowrap_mode = TextServer.AUTOWRAP_OFF
 	coach.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	coach.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	coach.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	coach.position.y = TOP_H + 6
-	coach.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	coach.add_theme_constant_override("outline_size", 10)
 	# A solid pill, not see-through text (Blitzo, build 75: it read as semi-transparent over the board).
-	var pill := StyleBoxFlat.new()
-	pill.bg_color = Color(0.05, 0.06, 0.08, 0.92)
-	pill.set_corner_radius_all(10)
+	var pill := FightHud.box(Color(Poster.BLACK, 0.94), Poster.CREAM, 2, 0.08, 6)
 	pill.content_margin_left = 22
 	pill.content_margin_right = 22
-	pill.content_margin_top = 6
-	pill.content_margin_bottom = 8
 	coach.add_theme_stylebox_override("normal", pill)
 	ui.add_child(coach)
 	var tw := coach.create_tween().set_loops()
