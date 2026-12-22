@@ -108,6 +108,7 @@ var acts: HFlowContainer       # what the selected person can do that needs no t
 var noise: FightHud.NoiseBar
 var end_btn: Button
 var result_panel: PanelContainer
+var result_title: Label      # how it went, in one line; the rest of the news is result_label
 var result_label: Label
 var result_buttons: VBoxContainer
 var goal_btn: Button
@@ -255,6 +256,8 @@ func _build_tactical_camera() -> void:
 
 ## The mission this fight is about to load (the world is built before the battle is).
 func _mission_ahead() -> String:
+	if "--autoplay" in OS.get_cmdline_user_args():
+		return _arg_after(OS.get_cmdline_user_args(), "--mission", "")   # the run below picks its squad later
 	if not Engine.has_meta("mission"):
 		return ""
 	var m: Dictionary = Engine.get_meta("mission")
@@ -695,14 +698,16 @@ func _build_hud() -> void:
 	result_panel.set_anchors_preset(Control.PRESET_CENTER)
 	result_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	result_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	result_panel.add_theme_stylebox_override("panel", _panel_style())
+	result_panel.add_theme_stylebox_override("panel", FightHud.box(Poster.CREAM, Poster.BLACK, 5, 0.0, 22))
 	ui.add_child(result_panel)
 	_build_coach(ui)
 	var rc := VBoxContainer.new()
 	rc.add_theme_constant_override("separation", 14)
 	result_panel.add_child(rc)
-	result_label = _hud_label("", 28, C_FG)
-	result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	result_title = FightHud.words("", _fs(36), Poster.RED)
+	result_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rc.add_child(result_title)
+	result_label = _hud_label("", 24, Poster.BLACK)
 	result_label.custom_minimum_size = Vector2(560, 0)
 	rc.add_child(result_label)
 	result_buttons = VBoxContainer.new()
@@ -1723,15 +1728,21 @@ func _face(u) -> void:
 var resumed_over := false
 
 
+func _result_button(t: String, cb: Callable) -> Button:
+	var b := _hud_button(t.to_upper(), cb)
+	FightHud.skin(b, Poster.RED, Poster.CREAM, Poster.BLACK, 4)
+	return b
+
+
 func _show_result() -> void:
 	for c in result_buttons.get_children():
 		c.queue_free()
 	if not battle.mission:
 		var w: String = battle.winner()
 		PlayStats.log_event("fight_end", {"kind": "skirmish", "won": w == Battle.US, "turns": battle.turn})
-		result_label.text = "The yard is ours." if w == Battle.US else "The squad is down."
-		result_buttons.add_child(_hud_button("Fight again", func(): _new_battle(seed_value + 1)))
-		result_buttons.add_child(_hud_button("Back to the run", func(): get_tree().change_scene_to_file("res://scenes/game.tscn")))
+		result_title.text = "THE YARD IS OURS" if w == Battle.US else "THE SQUAD IS DOWN"
+		result_buttons.add_child(_result_button("Fight again", func(): _new_battle(seed_value + 1)))
+		result_buttons.add_child(_result_button("Back to the run", func(): get_tree().change_scene_to_file("res://scenes/game.tscn")))
 		result_panel.visible = true
 		return
 	var r: Dictionary = battle.mission_result()
@@ -1765,8 +1776,9 @@ func _show_result() -> void:
 		counts.append("%d ran" % r.fled)
 	if not counts.is_empty():
 		lines.append(", ".join(counts) + ".")
-	result_label.text = "\n".join(lines)
-	result_buttons.add_child(_hud_button("Back to the week" if mission_meta.has("state") else "Back to the title", func(): _return_to_run(r)))
+	result_title.text = lines[0].trim_suffix(".").to_upper()
+	result_label.text = "\n".join(lines.slice(1))
+	result_buttons.add_child(_result_button("Back to the week" if mission_meta.has("state") else "Back to the title", func(): _return_to_run(r)))
 	result_panel.visible = true
 
 
