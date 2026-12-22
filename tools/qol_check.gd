@@ -6,6 +6,7 @@ extends SceneTree
 
 const RunState = preload("res://scripts/sim/run_state.gd")
 const Rules = preload("res://scripts/sim/rules.gd")
+const ScreenFit = preload("res://tools/screen_fit.gd")
 
 var ok := true
 
@@ -13,6 +14,8 @@ var ok := true
 var settings_done := false
 var bug_done := false
 var fight_done := false
+var reach_done := false
+var weeks_done := 0
 
 
 func _init() -> void:
@@ -100,6 +103,11 @@ func _run() -> void:
 	await _fight_save_checks()
 	expect(fight_done, "mid-fight save checks ran to the end")
 	await _desk_tap_checks()
+	await _fit_cases()
+	await _touch_first_weeks()
+	await _reach_checks()
+	expect(reach_done, "reach checks ran to the end")
+	expect(weeks_done == 3, "the first three weeks were played by touch at every text size (%d of 3)" % weeks_done)
 	print("QOL PASS" if ok else "QOL FAIL")
 	quit(0 if ok else 1)
 
@@ -372,6 +380,273 @@ func _click(at: Vector2) -> void:
 		Input.parse_input_event(mb)
 		Input.flush_buffered_events()
 		await process_frame
+
+
+## The check itself, on pages built to fool it (Vig, Dec 22: it passed a button cut off inside a list that can't scroll).
+func _fit_cases() -> void:
+	for c in ScreenFit.cases():
+		root.add_child(c[1])
+		await _frames(3)
+		var said := ScreenFit.problems(c[1], Rect2(0, 0, 1280, 720))
+		expect(said.is_empty() == c[2], "%s: %s" % [c[0], "reachable" if said.is_empty() else said[0]])
+		c[1].queue_free()
+		await _frames(1)
+
+
+## A finger, not code: a screen touch where `at` is drawn, with the click Godot makes of it.
+func _finger(at: Vector2, down: bool) -> void:
+	var t := InputEventScreenTouch.new()
+	t.index = 0
+	t.pressed = down
+	t.position = root.get_final_transform() * at
+	Input.parse_input_event(t)
+	Input.flush_buffered_events()
+	await process_frame
+
+
+## Touches the button that says `text` (or is `b`). False if there is none, or a finger can't get to it as it is drawn:
+## the point touched has to be on the canvas and inside every box that clips it.
+func _touch(from: Node, text: String, b: BaseButton = null) -> bool:
+	if b == null:
+		b = _button(from, text)
+	if b == null or b.disabled or not b.is_visible_in_tree():
+		return false
+	var at := b.get_global_rect().get_center()
+	for i in range(12):
+		if _shown(b).has_point(at):
+			break
+		# Under the fold: swipe the list it is in, like a thumb would.
+		var list := ScreenFit._scroller(b)
+		if list == null:
+			return false
+		var box := list.get_global_rect().intersection(root.get_visible_rect())
+		var way := -1.0 if at.y > box.get_center().y else 1.0
+		await _swipe(box.get_center() - Vector2(0, way * box.size.y * 0.3), way * box.size.y * 0.6)
+		var now := b.get_global_rect().get_center()
+		if now.is_equal_approx(at):
+			return false   # it doesn't scroll any further
+		at = now
+	if not _shown(b).has_point(at):
+		return false
+	await _finger(at, true)
+	await _finger(at, false)
+	await _frames(3)
+	return true
+
+
+## The part of the screen this control can show in: the canvas, less whatever clips it.
+func _shown(c: Control) -> Rect2:
+	var view := root.get_visible_rect()
+	var p := c.get_parent()
+	while p != null:
+		if p is Control and p.clip_contents:
+			view = view.intersection(p.get_global_rect())
+		p = p.get_parent()
+	return view
+
+
+func _swipe(from: Vector2, dy: float) -> void:
+	await _finger(from, true)
+	var steps := 8
+	for i in range(1, steps + 1):
+		var d := InputEventScreenDrag.new()
+		d.index = 0
+		d.position = root.get_final_transform() * (from + Vector2(0, dy * i / steps))
+		d.relative = root.get_final_transform().basis_xform(Vector2(0, dy / steps))
+		Input.parse_input_event(d)
+		Input.flush_buffered_events()
+		await process_frame
+	await _finger(from + Vector2(0, dy), false)
+	await create_timer(0.5).timeout   # let it coast to a stop
+
+
+## Vig, Dec 22: weeks 1 to 3 and the first fight's brief, start to finish by touch. Nothing here presses a button in
+## code; the only thing it reads from the game is which screen it is on.
+func _touch_first_weeks() -> void:
+	var st = root.get_node("Settings")
+	for size in range(st.TEXT_SCALES.size()):
+		st.values = st.DEFAULTS.duplicate()
+		st.set_value("text_size", size)
+		for f in ["user://run.save", "user://plan.save", "user://fight.save"]:
+			DirAccess.remove_absolute(f)
+		change_scene_to_file("res://scenes/game.tscn")
+		await _frames(5)
+		var g = current_scene
+		var ok := await _touch(g, "NEW GAME") and await _touch(g, "BEGIN")
+		await _frames(5)
+		ok = ok and await _touch(g, "SKIP")
+		ok = ok and await _touch_to(func(): return g.where == "district" and g.s.week == 1)
+		expect(ok, "touch, text size %d: title, creator and opening to week 1" % size)
+		ok = ok and await _touch(g, "END WEEK 1") and await _touch_to(func(): return g.where == "district" and g.s.week == 2)
+		expect(ok, "touch, text size %d: END WEEK 1, then on to week 2" % size)
+		# Week 2: You lead the Signal Box op. Its tile is one of the picker's, found by what is written on it.
+		ok = ok and await _touch(g, "Assign a job")
+		var tile := _tile(g, "Signal box op") if ok else null
+		ok = ok and tile != null and await _touch(g, "", tile) and await _touch(g, "END WEEK 2")
+		ok = ok and await _touch_to(func(): return current_scene.get("battle") != null)
+		await _frames(12)
+		var t = current_scene
+		expect(ok and t.battle != null and t.battle.rescue and t.brief_panel != null, "touch, text size %d: the op planned, week 2 ended, and the first fight opens on its brief" % size)
+		if not ok:
+			continue
+		var said: String = "\n".join(t.brief_panel.find_children("*", "Label", true, false).map(func(l): return l.text))
+		var problems := ScreenFit.problems(t.brief_panel, root.get_visible_rect())
+		expect(said.contains("This first time") and problems.is_empty(), "text size %d: the brief says nobody dies this time and its button can be reached %s" % [size, problems])
+		ok = await _touch(t.brief_panel, "Go")
+		await _frames(3)
+		expect(ok and (t.brief_panel == null or not is_instance_valid(t.brief_panel) or t.brief_panel.is_queued_for_deletion() or not t.brief_panel.visible), "touch, text size %d: Go closes the brief" % size)
+		# Everyone walks straight back out: they start on the south edge.
+		for i in range(8):
+			if t.battle.is_over():
+				break
+			await _touch(t, "Leave")
+		ok = t.battle.is_over()
+		await _frames(30)
+		ok = ok and await _touch(t, "Back to the week")
+		await _frames(8)
+		g = current_scene
+		ok = ok and await _touch_to(func(): return current_scene.where == "district" and current_scene.s.week == 3)
+		expect(ok, "touch, text size %d: the squad leaves, and the run goes on to week 3" % size)
+		g = current_scene
+		ok = ok and await _touch(g, "END WEEK 3") and await _touch_to(func(): return g.where == "district" and g.s.week == 4)
+		expect(ok, "touch, text size %d: END WEEK 3, then on to week 4" % size)
+		if ok:
+			weeks_done += 1
+	st.values = st.DEFAULTS.duplicate()
+	st.save_settings()
+
+
+## Touches its way through whatever is between two screens (scenes, choices, reports) until `there` says we arrived.
+func _touch_to(there: Callable) -> bool:
+	for i in range(60):
+		await _frames(2)
+		if there.call():
+			return true
+		var g = current_scene
+		if g.get("screen") == null:
+			return false
+		var from: Node = g.overlay if g.get("overlay") != null else g.screen
+		var went := false
+		for words in ["CONTINUE", "PLAN WEEK", "TO THE"]:
+			if await _touch(from, words):
+				went = true
+				break
+		if not went:   # a choice: the last one offered
+			var bs := from.find_children("*", "Button", true, false).filter(func(b): return b.is_visible_in_tree() and not b.disabled)
+			if bs.is_empty():
+				await _frames(4)
+			elif not await _touch(from, "", bs[-1]):
+				return false
+	return false
+
+
+func _tile(n: Node, text: String) -> Button:
+	for l in n.find_children("*", "Label", true, false):
+		if l.is_visible_in_tree() and l.text.contains(text):
+			var p := l.get_parent()
+			while p != null and not (p is Button):
+				p = p.get_parent()
+			if p != null:
+				return p
+	return null
+
+
+## Dec 22 (review): on a new game END WEEK 1 sat below the screen and nothing scrolled, so nobody could leave
+## week 1. The other checks start with tutorial off and fire buttons in code, so they never saw it. This one starts
+## a game the way a player does, ends week 1 with a tap where the button is drawn, then looks at every Rail Yards
+## week, scene with choices, sheet and fight screen at each text size for a button nobody can get to.
+func _reach_checks() -> void:
+	var st = root.get_node("Settings")
+	for size in range(st.TEXT_SCALES.size()):
+		st.values = st.DEFAULTS.duplicate()
+		st.set_value("text_size", size)
+		change_scene_to_file("res://scenes/game.tscn")
+		await _frames(5)
+		var g = current_scene
+		var bad: Array[String] = []
+		var seen := 0
+		await _reach(g, "title", bad)
+		g.new_opts = {}
+		g.Screens.new_game(g)
+		await _reach(g, "creator", bad)
+		g._new_run()   # as the creator's BEGIN does, lessons and all
+		await _reach(g, "week 1", bad)
+		expect(g.where == "district" and g.screen.find_child("lesson", true, false) != null, "a new game opens on week 1 with its lesson (text size %d)" % size)
+		var end: Button = _button(g, "END WEEK 1")
+		var there := end != null
+		if there:
+			await _click(end.get_global_rect().get_center())
+			await _frames(3)
+		expect(there and g.where != "district", "a tap on END WEEK 1 ends week 1 (text size %d, now %s)" % [size, g.where])
+		# Every week of the yards: three free, one hurt, and a cell of six; then each of the pickers.
+		for week in range(1, RunState.MAX_WEEKS + 1):
+			for crew in [3, 6]:
+				g.s.week = week
+				g.s.phase = "yards"
+				while g.s.operatives.size() < crew:
+					g.s.operatives.append({"name": "Hand %d" % g.s.operatives.size(), "is_you": false, "is_teodor": false, "out_weeks": 0, "dead": false})
+				g.s.operatives.resize(crew)
+				g.s.operatives[crew - 1].out_weeks = week % 2
+				g.plan = {}
+				g.show_district()
+				seen += 1
+				await _reach(g, "week %d, cell of %d" % [week, crew], bad)
+			g._pick_action(g.s.ready_operatives()[0])
+			await _reach(g, "week %d, the action picker" % week, bad)
+			g._close_overlay()
+		# The scenes that ask the most, stopped on their choices.
+		for node in ["talk_menu", "confess", "brisa_menu", "corvina_menu", "dream"]:
+			g._play_scenes([{"node": node}], [], func(): pass)
+			for i in range(30):
+				if not g.screen.find_children("*", "Button", true, false).any(func(b): return b.text.contains("CONTINUE")):
+					break
+				g._dialogue_step()
+				await _frames(1)
+			await _reach(g, "scene " + node, bad)
+		var sheet: CanvasLayer = g.SettingsSheet.open(g, g.show_title)
+		await _reach(g, "settings", bad, sheet)
+		sheet.find_child("report_bug", true, false).pressed.emit()
+		await _frames(2)
+		for c in g.get_children():
+			if c is CanvasLayer and c.layer == 31:
+				await _reach(g, "report a bug", bad, c)
+		g._go_back()
+		g._go_back()
+		g._fight_now()
+		await _frames(20)
+		var t = current_scene
+		await _reach(t, "fight, the brief", bad, t.brief_panel)
+		t._close_card()
+		await _reach(t, "fight", bad)
+		t._set_paused(true)
+		await _reach(t, "fight, paused", bad, t.pause_layer)
+		t._quit_fight()
+		await _frames(6)
+		for line in bad:
+			print("  out of reach: ", line)
+		expect(seen == RunState.MAX_WEEKS * 2 and bad.is_empty(), "every button on those screens can be reached at text size %d (%d can't)" % [size, bad.size()])
+	st.values = st.DEFAULTS.duplicate()
+	st.save_settings()
+	reach_done = true
+
+
+func _reach(scene: Node, name: String, bad: Array[String], from: Node = null) -> void:
+	await _frames(3)
+	if from == null:
+		from = scene
+		if scene.get("overlay") != null and scene.get("screen") != null:
+			from = scene.overlay   # a sheet covers the page under it
+		elif scene.get("screen") != null:
+			from = scene.screen
+	for p in ScreenFit.problems(from, root.get_visible_rect()):
+		bad.append(name + ": " + p)
+
+
+func _button(n: Node, text: String) -> Button:
+	for b in n.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and b.text.contains(text):
+			return b
+	return null
 
 
 ## Dec 1 (Blitzo, build 75): "Recruit where?" stayed open after a tap beside Cancel; the unmet Teodor card looked

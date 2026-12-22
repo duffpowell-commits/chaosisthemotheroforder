@@ -4,17 +4,20 @@ extends SceneTree
 ## The weeks in between are played by the campaign bot on the real rules.
 ##   godot --headless --path . --script tools/campaign_ui_check.gd          -> last line CAMPAIGN UI PASS
 ##   xvfb-run -a godot --path . --rendering-driver opengl3 --script tools/campaign_ui_check.gd -- --pics docs/renders/noot
-## With --pics it also saves a picture of each screen (1280x720).
+## With --pics it also saves a picture of each screen (1280x720). With --text 1 or 2 it walks the same screens at
+## LARGE or HUGE text. Every button on every screen has to be reachable by hand (tools/screen_fit.gd).
 
 const Campaign = preload("res://scripts/sim/campaign.gd")
 const Bot = preload("res://scripts/sim/campaign_bot.gd")
 const Battle = preload("res://scripts/tactics/battle.gd")
 const Screens = preload("res://scripts/ui/screens.gd")
 const Data = preload("res://scripts/sim/data.gd")
+const ScreenFit = preload("res://tools/screen_fit.gd")
 
 var ok := true
 var shots := ""
 var shot_n := 0
+var text_size := 0   # Settings > TEXT SIZE: 0 normal, 1 large, 2 huge
 
 
 func _init() -> void:
@@ -23,6 +26,9 @@ func _init() -> void:
 	if i >= 0 and i + 1 < args.size():
 		shots = args[i + 1]
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://" + shots))
+	i = args.find("--text")
+	if i >= 0 and i + 1 < args.size():
+		text_size = int(args[i + 1])
 	_run.call_deferred()
 
 
@@ -40,6 +46,7 @@ const MIN_TOUCH := 60.0   # px at 1280x720: about 7 mm on a 6-inch phone held si
 const MIN_TEXT := 18      # the smallest type on a campaign screen (the repo's rule is 20; stamps and tags go down to 18)
 var touch_checked := 0
 var touch_bad: Array[String] = []
+var fit_bad: Array[String] = []        # buttons nobody can reach
 var touch_min := Vector2(9999, 9999)   # the narrowest and the shortest button met
 
 
@@ -54,6 +61,8 @@ func _touch_scan(name: String) -> void:
 		if g.get("overlay") != null and g.overlay != null:
 			roots = [g.overlay]   # a sheet covers the screen under it
 	for r in roots:
+		for p in ScreenFit.problems(r, root.get_visible_rect()):
+			fit_bad.append("%s: %s" % [name, p])
 		for b in (r as Node).find_children("*", "BaseButton", true, false):
 			var btn := b as BaseButton
 			if not btn.is_visible_in_tree() or btn.disabled:
@@ -106,6 +115,7 @@ func _run() -> void:
 	for f in ["run.save", "plan.save", "fight.save", "legacy.cfg"]:
 		if FileAccess.file_exists("user://" + f):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + f))
+	root.get_node("Settings").set_value("text_size", text_size)
 	change_scene_to_file("res://scenes/game.tscn")
 	await _frames(5)
 	var g = current_scene
@@ -461,5 +471,8 @@ func _run() -> void:
 		print("  touch: ", line)
 	expect(touch_bad.is_empty() and touch_checked >= 100, "every button on every screen walked is at least %d px and no type is under %d px (%d buttons checked, narrowest %d px, shortest %d px, %d problems, window %s)" % [
 		int(MIN_TOUCH), MIN_TEXT, touch_checked, int(touch_min.x), int(touch_min.y), touch_bad.size(), root.get_visible_rect().size])
+	for line in fit_bad:
+		print("  out of reach: ", line)
+	expect(fit_bad.is_empty(), "every button on every screen walked can be reached by hand at text size %d (%d out of reach)" % [text_size, fit_bad.size()])
 	print("CAMPAIGN UI PASS" if ok else "CAMPAIGN UI FAIL")
 	quit(0 if ok else 1)

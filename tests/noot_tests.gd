@@ -1920,3 +1920,82 @@ func test_one_takeover_per_district_a_week() -> void:
 	check(s.districts[zone].status == "occupied", "the first takeover stands (%s)" % s.districts[zone].status)
 	check(s.kills == kills0 + 2 and int(s.flags.get("occupied_n", 0)) == occ0 + 1,
 		"one seizure's dead and one occupation counted (kills +%d, occupations +%d)" % [s.kills - kills0, int(s.flags.get("occupied_n", 0)) - occ0])
+
+
+# ---------- The first fight (review, Dec 22, 2026) ----------
+
+## A new Standard game sends You, Mara and Kesh into the Signal Box in week 2. The squad bot loses You in about two
+## of three of those fights, and You dying ends a Standard run. So the lesson fight wounds, and never kills.
+func first_fight(difficulty: String, seed_value := 1, tutorial := true) -> RunState:
+	var s: RunState = Campaign.new_run(seed_value, {"difficulty": difficulty, "tutorial": tutorial})
+	Campaign.resolve_week(s, [])
+	s.event = {}
+	return s
+
+
+func test_the_first_fight_wounds_and_never_kills() -> void:
+	var lost := 0
+	for i in range(12):
+		var s := first_fight("standard", 300 + i)
+		check(s.week == 2 and s.phase == "yards" and s.missions_played == 0, "a new game, week 2")
+		var before: int = s.operatives.size()
+		Campaign.resolve_week(s, [act("signal_box", 1)])   # no result passed in: the squad bot fights it on the real rules
+		check(s.missions_played == 1, "the fight was fought")
+		check(not s.is_over(), "seed %d: losing the first fight doesn't end the run (%s)" % [s.run_seed, s.ending])
+		check(s.operatives.size() >= before and s.operatives.all(func(o): return not o.dead), "seed %d: nobody dies in it" % s.run_seed)
+		if int(s.operatives[0].out_weeks) > 0:
+			lost += 1
+			check(s.ready_operatives().size() < 3 and s.week == 3, "seed %d: whoever went down sits out week 3" % s.run_seed)
+			check(s.report.any(func(l): return str(l).begins_with("You were carried out")), "seed %d: the report says so" % s.run_seed)
+			if s.ready_operatives().is_empty():
+				Campaign.resolve_week(s, [])   # a week with nobody to send still ends
+				s.event = {}
+				check(not s.is_over() and s.week == 4 and s.ready_operatives().size() >= 3, "seed %d: and they are back in week 4" % s.run_seed)
+	check(lost >= 4, "these seeds really do lose You (%d of 12)" % lost)
+
+
+func test_only_the_first_lesson_fight_is_spared() -> void:
+	var s := first_fight("standard")
+	var plan := [act("signal_box", 1)]
+	check(bool(Campaign.mission_params(s, plan).get("rescue", false)), "standard: the first fight of a new game")
+	s.missions_played = 1
+	check(not bool(Campaign.mission_params(s, plan).get("rescue", false)), "the second one kills")
+	check(bool(Campaign.mission_params(first_fight("story"), plan).get("rescue", false)), "story: spared too")
+	check(not bool(Campaign.mission_params(first_fight("brutal"), plan).get("rescue", false)), "brutal: never")
+	# The regime's eyes on the depot add guards from the second fight on (week 3 teaches them), not to the lesson.
+	var def: Dictionary = Data.mission("signal_box")
+	for level in ["story", "standard", "brutal"]:
+		var w := first_fight(level)
+		w.zones.depot.attention = 3
+		var own := int(Campaign.level(def, level).guards)
+		var first := int(Campaign.mission_params(w, plan).guards)
+		check(first == (mini(own + 3, 8) if level == "brutal" else own), "%s: three eyes on the depot, first fight: %d guards (the mission's own: %d)" % [level, first, own])
+		w.missions_played = 1
+		check(int(Campaign.mission_params(w, plan).guards) == mini(own + 3, 8), "%s: and they all turn up for the second" % level)
+	check(not bool(Campaign.mission_params(first_fight("standard", 1, false), plan).get("rescue", false)), "a run without the lessons: never")
+	var c := city()
+	c.missions_played = 0
+	check(not bool(Campaign.mission_params(c, [act("op", 0, "saltmarket")]).get("rescue", false)), "the city: never")
+
+
+func test_a_rescued_squad_is_hurt_not_dead_and_the_dice_do_not_move() -> void:
+	var base := {"mission": "signal_box", "guards": 4, "legitimacy": 0, "seed": 0, "squad": [
+		{"name": "You", "op": 0, "is_you": true, "cls": "talker"}, {"name": "Mara", "op": 1, "is_you": false, "cls": "medic"},
+		{"name": "Kesh", "op": 2, "is_you": false, "cls": "scout"}]}
+	var bot = load("res://scripts/tactics/mission_bot.gd")
+	var moved := 0
+	for i in range(12):
+		var a := base.duplicate(true)
+		a.seed = 900 + i * 13
+		var b := a.duplicate(true)
+		b["rescue"] = true
+		var x: Dictionary = bot.play(a, false).mission_result()
+		var fight = bot.play(b, false)
+		var y: Dictionary = fight.mission_result()
+		check(y.dead.is_empty() and not y.you_dead, "seed %d: nobody is dead" % a.seed)
+		check(y.out == x.out and y.aired == x.aired and y.turns == x.turns and y.hurt.size() == x.hurt.size() + x.dead.size(), "seed %d: the same fight, the dead are the hurt" % a.seed)
+		check(bool(y.rescued) == (not x.dead.is_empty()), "seed %d: it says whether anyone needed it" % a.seed)
+		moved += x.dead.size()
+		var again = Battle.from_dict(fight.to_dict())
+		check(again.mission_result() == y, "seed %d: a saved and resumed fight keeps it" % a.seed)
+	check(moved > 0, "and some of these fights do kill without it (%d)" % moved)

@@ -706,7 +706,7 @@ func _refresh_squad() -> void:
 		if u.escaped:
 			state = "out"
 		elif u.dead:
-			state = "dead"
+			state = "out cold" if battle.rescue else "dead"
 		elif u.downed():
 			state = "stable" if u.stabilized else "bleeding %d" % u.bleed
 		var b := _hud_button("%s%s  %s" % [u.name, _cls_mark(u), state], func(): _select(u))
@@ -1612,6 +1612,8 @@ func _show_result() -> void:
 		lines.append("Got out: %s." % ", ".join(r.out))
 	if not r.hurt.is_empty():
 		lines.append("Carried out: %s." % ", ".join(r.hurt))
+	if r.get("rescued", false):
+		lines.append("This first time, somebody went back in for them. After this, whoever you leave behind dies.")
 	if not r.dead.is_empty():
 		lines.append("Didn't make it: %s." % ", ".join(r.dead))
 	var counts := []
@@ -2885,7 +2887,8 @@ func _show_brief() -> void:
 	var body := "1. Get one of yours next to the signal box (UPLOAD HERE) and Upload. Two uploads, one per turn, air the footage.\n" \
 		+ "2. Then get out: anyone on the south edge (EXIT) can Leave.\n\n" \
 		+ "Guards marked ? are on patrol and haven't seen you. Sneak and they only spot you from %d tiles. " % Battle.HIDDEN_SIGHT \
-		+ "A guard who spots you shouts, and shoots next turn. Shots make noise; at %d the alarm brings %d more." % [Battle.NOISE_MAX, battle.reinforcements]
+		+ "A guard who spots you shouts, and shoots next turn. Shots make noise; at %d the alarm brings %d more." % [Battle.NOISE_MAX, battle.reinforcements] \
+		+ ("\n\nThis first time, anyone who goes down gets carried home hurt. After this they die." if battle.rescue else "")
 	_show_card("THE SIGNAL BOX", body, [["Go", func(): _close_card(); cam_goal = Vector3.INF; _frame_camera()]], 700)
 
 

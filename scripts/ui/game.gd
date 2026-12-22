@@ -234,11 +234,14 @@ func show_district() -> void:
 	var body := _hbox(22)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(body)
-	# Left: the two zones as case-file cards, and Teodor's tag.
+	# Left: the two zones as case-file cards, and Teodor's tag. It scrolls when big text needs more than the page.
+	var zsc := _page_scroll()
+	zsc.size_flags_stretch_ratio = 1.0
+	body.add_child(zsc)
 	var zones := _vbox(14)
 	zones.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	zones.size_flags_stretch_ratio = 1.0
-	body.add_child(zones)
+	zones.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	zsc.add_child(zones)
 	for zone in Rules.ZONES:
 		zones.add_child(_on_desk(_zone_card(zone), zone, true))
 	zones.add_child(_on_desk(_teodor_line(), "teodor_tag"))
@@ -252,38 +255,46 @@ func show_district() -> void:
 	head.add_child(_stamp("ASSIGNMENTS", C_INK, 24, -2.0))
 	var hint := _typed("Up to 3 jobs. Everyone else rests.", 20, C_INK_SOFT, true)
 	head.add_child(hint)
+	# Everything between the heading and END WEEK scrolls, whatever is in it, so END WEEK is always on the
+	# screen. (The lesson note and the street photo together used to push it off the bottom on a new game.)
+	var sc := _page_scroll()
+	pcol.add_child(sc)
+	var list := _vbox(10)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.add_child(list)
 	var note := Screens.lesson_note(self)   # the Rail Yards teach one idea a week
 	if note != null:
-		pcol.add_child(note)
+		list.add_child(note)
 	var used := plan.size()
-	# A big cell scrolls its rows and drops the street photo, so END WEEK always shows.
 	var rows_n := s.ready_operatives().size()
 	for o in s.operatives:
 		if not o.dead and o.out_weeks > 0:
 			rows_n += 1
-	var big := rows_n > 3
 	var rows := _vbox(10)
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if big:
-		var sc := ScrollContainer.new()
-		sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		sc.add_child(rows)
-		pcol.add_child(sc)
-	else:
-		pcol.add_child(rows)
+	list.add_child(rows)
 	for i in s.ready_operatives():
 		rows.add_child(_operative_row(i, used))
 	for i in range(s.operatives.size()):
 		var o: Dictionary = s.operatives[i]
 		if not o.dead and o.out_weeks > 0:
 			rows.add_child(_typed("%s: out for %d more week%s" % [o.name, o.out_weeks, "" if o.out_weeks == 1 else "s"], 20, C_INK_SOFT))
+	if rows_n <= 3 and note == null:   # the street photo only when there is room to spare for it
+		list.add_child(_on_desk(_street_photo(), "street_photo", true, 1.2))
 	message = _typed("", 20, C_STAMP)
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pcol.add_child(message)
-	if not big:
-		pcol.add_child(_on_desk(_street_photo(), "street_photo", true, 1.2))
 	pcol.add_child(_ink_button("END WEEK %d  ▶" % s.week, _end_week, true))
+
+
+## A column of the page that scrolls up and down when its content is taller than the page.
+func _page_scroll() -> ScrollContainer:
+	var sc := ScrollContainer.new()
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	return sc
 
 
 func show_report() -> void:
