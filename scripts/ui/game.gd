@@ -19,6 +19,7 @@ const FightSave = preload("res://scripts/fight_save.gd")
 const Sfx = preload("res://scripts/audio.gd")
 const SettingsSheet = preload("res://scripts/ui/settings_sheet.gd")
 const PlayStats = preload("res://scripts/stats.gd")
+const SwipeLists = preload("res://scripts/swipe.gd")
 
 const SAVE_PATH := "user://run.save"
 ## The week's half-made plan, saved when the app loses focus or the back button leaves
@@ -1448,7 +1449,21 @@ func _teodor_line() -> Control:
 	teodor_hint = ""
 	tag.mouse_filter = Control.MOUSE_FILTER_STOP
 	tag.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	# But only a tap: a swipe that began on it is scrolling the page (Codex, Dec 22). Buttons get that from Godot; a card has
+	# to watch the finger itself, on the screen, because the card moves with the page.
+	var began := [Vector2.INF]
+	var strayed := [false]
 	tag.gui_input.connect(func(ev: InputEvent):
+		if not (ev is InputEventMouse or ev is InputEventScreenTouch or ev is InputEventScreenDrag):
+			return
+		var at: Vector2 = tag.get_global_transform() * ev.position
+		if ev.is_pressed():
+			began[0] = at
+			strayed[0] = false
+		elif at.distance_to(began[0]) >= SwipeLists.SLACK:
+			strayed[0] = true
+		if strayed[0]:
+			return
 		if (ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) \
 				or (ev is InputEventScreenTouch and not ev.pressed):
 			teodor_hint = _teodor_hint()

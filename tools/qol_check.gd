@@ -16,6 +16,7 @@ var bug_done := false
 var fight_done := false
 var reach_done := false
 var weeks_done := 0
+var edges_done := false
 
 
 func _init() -> void:
@@ -103,6 +104,8 @@ func _run() -> void:
 	await _fight_save_checks()
 	expect(fight_done, "mid-fight save checks ran to the end")
 	await _swipe_lists()
+	await _swipe_edges()
+	expect(edges_done, "swipe edge checks ran to the end")
 	await _desk_tap_checks()
 	await _fit_cases()
 	await _touch_first_weeks()
@@ -691,6 +694,86 @@ func _swipe_lists() -> void:
 	st.save_settings()
 
 
+## Codex, Dec 22 (review of #52): Teodor's card on the week's page listens for the finger lifting, not for a button press, so
+## a swipe that began on it also turned its hint on. And the pages that rarely run past the screen (the week, its report,
+## the endings) were never made to, so their swipes were never tried. Here they do.
+func _swipe_edges() -> void:
+	var st = root.get_node("Settings")
+	for size in [0, 2]:
+		st.set_value("text_size", size)
+		change_scene_to_file("res://scenes/game.tscn")
+		await _frames(4)
+		var g = current_scene
+		g.new_opts = {"tutorial": false}
+		g._new_run()
+		await _frames(3)
+		var sc := _too_long(g.teodor_tag)
+		await _frames(3)
+		expect(await _swipe_all(g, g.screen, "text size %d: the week's page" % size) >= 1, "text size %d: the week's page runs past the screen" % size)
+		expect(g.teodor_hint == "", "text size %d: none of those swipes turned Teodor's hint on" % size)
+		for case in [["a 60 px swipe up", [-60], 0, false], ["a 60 px swipe down", [60], 100, false], ["up 60 and back again", [-60, 60], 0, false],
+				["a 20 px swipe", [-20], 0, false], ["a 10 px wobble", [-10], 0, true], ["a still tap", [], 0, true]]:
+			g.teodor_hint = ""
+			sc.scroll_vertical = 0
+			await _frames(2)
+			sc.scroll_vertical = mini(case[2], int(g.teodor_tag.get_global_rect().get_center().y - sc.get_global_rect().position.y) - 10)
+			await _frames(2)
+			var from := sc.scroll_vertical
+			var most: int = await _drag(g.teodor_tag.get_global_rect().get_center(), case[1], sc)
+			expect((g.teodor_hint != "") == case[3], "text size %d: %s on Teodor's card %s" % [size, case[0], "is a tap" if case[3] else "is not a tap"])
+			expect((most > 0) != case[3], "text size %d: %s on Teodor's card moves the page %d px (from %d)" % [size, case[0], most, from])
+		expect(await _touch(g, "END WEEK") and await _touch_to(func(): return g.where == "report"), "text size %d: on to the report" % size)
+		for list in g.screen.find_children("*", "ScrollContainer", true, false):
+			_too_long(list.get_child(0).get_child(0))
+		await _frames(3)
+		expect(await _swipe_all(g, g.screen, "text size %d: the report" % size) >= 1, "text size %d: the report runs past the screen" % size)
+		g.show_title()
+		await _frames(2)
+		g.Screens.endings_seen(g)
+		await _frames(3)
+		# A list inside a sheet. The sheet itself fits, so only the list ever scrolls; two that both did would fight over the finger.
+		expect(await _swipe_all(g, g.overlay, "text size %d: the endings" % size) == 1, "text size %d: the endings' list runs past its sheet, and the sheet fits the screen" % size)
+	st.values = st.DEFAULTS.duplicate()
+	st.save_settings()
+	edges_done = true
+
+
+## Makes the list something sits in longer than the screen, and hands that list back.
+func _too_long(inside: Control) -> ScrollContainer:
+	var p: Node = inside
+	while not p.get_parent() is ScrollContainer:
+		p = p.get_parent()
+	var more := Control.new()
+	more.custom_minimum_size = Vector2(10, 900)
+	more.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if p is VBoxContainer:
+		p.add_child(more)
+	else:
+		p.custom_minimum_size.y = 1400
+	return p.get_parent()
+
+
+## One finger down, along each leg in turn, then up. Says how far the list moved at most.
+func _drag(from: Vector2, legs: Array, sc: ScrollContainer) -> int:
+	var began := sc.scroll_vertical
+	var most := 0
+	var at := from
+	await _finger(at, true)
+	for dy in legs:
+		for i in 6:
+			var d := InputEventScreenDrag.new()
+			at.y += dy / 6.0
+			d.position = root.get_final_transform() * at
+			d.relative = root.get_final_transform().basis_xform(Vector2(0, dy / 6.0))
+			Input.parse_input_event(d)
+			Input.flush_buffered_events()
+			await process_frame
+			most = maxi(most, absi(sc.scroll_vertical - began))
+	await _finger(at, false)
+	await create_timer(0.4).timeout
+	return maxi(most, absi(sc.scroll_vertical - began))
+
+
 func _swipe_all(g, from: Node, what: String) -> int:
 	var n := 0
 	for sc: ScrollContainer in from.find_children("*", "ScrollContainer", true, false):
@@ -714,6 +797,15 @@ func _swipe_all(g, from: Node, what: String) -> int:
 					return n
 				if sc.scroll_vertical <= 0:
 					stuck.append(str(Vector2i(spot)))
+				sc.scroll_vertical = 100
+				await _frames(2)
+				var down := sc.scroll_vertical
+				await _swipe(spot, minf(140.0, box.size.y * 0.4))
+				if not is_instance_valid(sc) or g.where != where or g.overlay != over or JSON.stringify(g.plan) != planned:
+					expect(false, "%s: a swipe down from %s pressed something" % [what, spot])
+					return n
+				if sc.scroll_vertical >= down:
+					stuck.append(str(Vector2i(spot)) + " down")
 		expect(stuck.is_empty(), "%s: a swipe scrolls from anywhere on it (stuck from %d of 12: %s)" % [what, stuck.size(), ", ".join(stuck)])
 	return n
 
