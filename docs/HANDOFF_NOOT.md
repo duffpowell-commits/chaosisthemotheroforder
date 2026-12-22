@@ -20,6 +20,11 @@ From the hands-on review of main 355fc1f. Both were on the only path a new playe
    "can a finger get to every button?"; `tools/qol_check.gd` (CI) starts a real new game, taps END WEEK 1 where it is
    drawn, and looks at every Rail Yards week, scenes with choices, the sheets and the fight at all three text sizes;
    `tools/campaign_ui_check.gd` asks it of every campaign screen (`-- --text 1` or `2` for bigger type).
+   Vig's review found the check itself could be fooled: it passed any button in a list as long as the list showed, even
+   with scrolling switched off. It now asks how far each list's scroll bar really goes and what clips the button, and
+   `ScreenFit.cases()` holds nine pages built to fool it (five passed the old check wrongly, one failed it wrongly).
+   `qol_check.gd` also plays weeks 1 to 3 and the first fight's brief by screen touch and swipe alone, from the title,
+   at all three text sizes; with main's old `game.gd` it stops at END WEEK 1.
 2. **The first fight ended most Standard runs in week 2.** Two causes, `tools/first_fight_sim.gd` measures both (300
    new games, the bot works week 1, then You, Mara and Kesh go in):
 
