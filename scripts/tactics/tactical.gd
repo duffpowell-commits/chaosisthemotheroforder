@@ -2204,8 +2204,10 @@ func _on_leave() -> void:
 
 ## 8.5 pass: the last one standing leaving ends the fight and abandons whoever is down. Ask first.
 func _confirm_leave(downed: Array) -> void:
-	_show_card("LEAVE THEM?", "%s %s down and will be left behind. Leaving now ends the fight." % [
-		", ".join(downed.map(func(o): return o.name)), "is" if downed.size() == 1 else "are"],
+	# The brief promises that nobody dies the first time, so this must not say they're lost.
+	var fate := "down. This first time, somebody goes back in for them" if battle.rescue else "down and will be left behind"
+	_show_card("LEAVE THEM?", ("%s %s " + fate + ". Leaving now ends the fight.") % [
+		", ".join(downed.map(func(o): return o.name)), "is" if downed.size() == 1 and not downed[0].is_you else "are"],
 		[["Stay", func(): _close_card()], ["Leave anyway", func(): _close_card(); _do_leave()]])
 
 

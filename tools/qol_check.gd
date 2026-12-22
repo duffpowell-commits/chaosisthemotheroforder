@@ -562,6 +562,14 @@ func _tips_uncover() -> void:
 			if over:
 				hidden.append("%s under %s" % [g.name, tip])
 		expect(hidden.is_empty(), "text size %d, %dx%d: the tip leaves the guard it is about and the shot buttons in sight %s" % [look[0], look[1].x, look[1].y, hidden])
+		if look[0] == 0:
+			# Leaving people behind: the first fight promises nobody dies, so its card says so too.
+			for first in [true, false]:
+				t.battle.rescue = first
+				t._confirm_leave([t.battle.alive_units("us")[0]])
+				var says: String = "\n".join(t.brief_panel.find_children("*", "Label", true, false).map(func(l): return l.text))
+				expect(says.contains("You are down") and not says.contains("%s") and says.contains("goes back in" if first else "left behind"), "the leave card tells the truth (first fight %s): %s" % [first, says.replace("\n", " / ")])
+				t._close_card()
 	root.size = was
 	st.values = st.DEFAULTS.duplicate()
 	st.save_settings()
