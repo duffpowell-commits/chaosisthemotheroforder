@@ -12,6 +12,33 @@ other builder's branch or PR until both are labeled for review.
 - Web build: `godot --headless --path . --export-release "Web" build/web/index.html` (needs the 4.8 `web_nothreads` templates).
 - The APK comes from CI on the PR (no Android SDK in a cloud session; never make a signing key).
 
+## Stuck week 1 and the first fight (Dec 22, 2026)
+From the hands-on review of main 355fc1f. Both were on the only path a new player has, and no check walked it.
+1. **END WEEK 1, 2 and 3 were off the bottom of the screen** on a new game with a cell of three: the lesson note plus
+   the street photo made the page taller than the screen, and nothing scrolled. Now everything between the heading and
+   END WEEK scrolls (`show_district`), so the button is always on the page. `tools/screen_fit.gd` asks of any screen
+   "can a finger get to every button?"; `tools/qol_check.gd` (CI) starts a real new game, taps END WEEK 1 where it is
+   drawn, and looks at every Rail Yards week, scenes with choices, the sheets and the fight at all three text sizes;
+   `tools/campaign_ui_check.gd` asks it of every campaign screen (`-- --text 1` or `2` for bigger type).
+2. **The first fight ended most Standard runs in week 2.** Two causes, `tools/first_fight_sim.gd` measures both (300
+   new games, the bot works week 1, then You, Mara and Kesh go in):
+
+   | | guards | someone got out | the run ended there |
+   |---|---|---|---|
+   | story, before | 5.7 | 50.0% | 0% |
+   | story, now | 4.1 | 86.0% | 0% |
+   | standard, before | 6.3 | 32.7% | 85.3% |
+   | standard, now | 4.7 | 69.7% | 0% |
+   | brutal, unchanged | 7.5 | 4.8% | 97.6% |
+
+   The balance table fights the Signal Box with its own guards (4 or 5); a real week 2 added one for every regime eye
+   on the depot. Now the first fight of a new game (lessons on, not brutal) is the table's fight, and whoever is left
+   behind is carried out hurt (`rescue`), You included. From the second fight on, eyes add guards and the dead stay dead.
+   No fight rule or mission number moved: the table's Signal Box row is identical before and after (63.7% on seeds 7001).
+- **Still open, for Duff:** eyes add guards on top of the table in every other mission too, so later fights in a real
+  run are harder than 60 to 70 percent, and brutal's first fight is nearly unwinnable. The campaign bot hides it: it
+  leaves You at home and waits for a bigger cell.
+
 ## Review round 1: Codex on 68d8ea6, changes requested (Dec 16, 2026)
 Three findings, all reproduced by a new test before anything was changed, all fixed in one commit.
 1. **A played fight could lose its result.** `Campaign.finish_resolve` walked the week's jobs in queue order and

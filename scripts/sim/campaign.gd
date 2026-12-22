@@ -31,10 +31,12 @@ const SITDOWN_EASES := 2       # what an hour across a table from them takes off
 ## Difficulty (one setting, three levels; M6 balances the numbers).
 ##   guards: added to every mission. attention: regime eyes per week. escalate: Heat +1 every N city
 ##   weeks (0 = never). start: extra cash and supplies. you_die: the run ends if You die in a mission.
+##   first_fight_kills: on the others, the first fight of a new game wounds and never kills, and is never
+##   bigger than the balance table's (the lesson fight).
 const DIFF := {
-	"story":    {"guards": -1, "attention": -1, "escalate": 0, "start": 2, "you_die": false, "bolt_holes": 2},
-	"standard": {"guards": 0,  "attention": 0,  "escalate": 3, "start": 0, "you_die": true,  "bolt_holes": 1},
-	"brutal":   {"guards": 1,  "attention": 1,  "escalate": 2, "start": -1, "you_die": true, "bolt_holes": 0},
+	"story":    {"guards": -1, "attention": -1, "escalate": 0, "start": 2, "you_die": false, "bolt_holes": 2, "first_fight_kills": false},
+	"standard": {"guards": 0,  "attention": 0,  "escalate": 3, "start": 0, "you_die": true,  "bolt_holes": 1, "first_fight_kills": false},
+	"brutal":   {"guards": 1,  "attention": 1,  "escalate": 2, "start": -1, "you_die": true, "bolt_holes": 0, "first_fight_kills": true},
 }
 
 ## What each city action costs and what it has to be aimed at.
@@ -664,7 +666,14 @@ static func mission_params(s: RunState, plan: Array) -> Dictionary:
 		# The data definition's own guard count (balanced for the full fight rules), moved by the regime's eyes
 		# on the depot and a Signal Fire in the dorms exactly as the Rail Yards rules move it.
 		var lv := level(Data.mission("signal_box"), s.difficulty)
-		out["guards"] = clampi(int(lv.guards) + (Rules.signal_box_guards(s) - 4), 1, 8)
+		# The lesson fight (the first of a new game, not on brutal) wounds and never kills, and the regime's eyes add
+		# nobody to it: week 3 is the week that teaches them. Before, week 2 posted a guard for every eye on the depot,
+		# a harder fight than the 60 to 70 percent one in the balance table; the squad bot lost You in most of them, and
+		# You dying ends a Standard run (review, Dec 22, 2026; tools/first_fight_sim.gd measures it).
+		var lesson_fight := s.missions_played == 0 and bool(s.flags.get("tutorial", false)) and not bool(diff(s).first_fight_kills)
+		var eyes := Rules.signal_box_guards(s) - 4
+		out["guards"] = clampi(int(lv.guards) + (mini(eyes, 0) if lesson_fight else eyes), 1, 8)
+		out["rescue"] = lesson_fight
 		out["extra_pct"] = int(lv.extra_pct)
 		out["district"] = "rail_yards"
 		out["squad"] = squad_for(s, plan, "signal_box")   # the same promise in the yards: whoever is assigned goes
@@ -1321,7 +1330,7 @@ static func apply_mission(s: RunState, p: Dictionary, r: Dictionary) -> void:
 				_lost_in_action(s, o)
 		elif o.name in r.get("hurt", []):
 			o.out_weeks = 2
-			s.report.append("%s was carried out and needs two weeks." % o.name)
+			s.report.append(Rules.carried_out(o))
 	if won and not s.is_over() and bool(def.get("final", false)):
 		# The takeover. The scope's rule holds here as everywhere: take a district before it is Ready and you are
 		# an occupier (review round 1: winning the march used to free the Square at any Support).

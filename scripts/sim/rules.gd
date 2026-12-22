@@ -449,7 +449,13 @@ static func apply_mission(s: RunState, p: Dictionary, r: Dictionary) -> void:
 				s.report.append("%s didn't come back from the depot." % o.name)
 		elif o.name in r.get("hurt", []):
 			o.out_weeks = 2
-			s.report.append("%s was carried out and needs two weeks." % o.name)
+			s.report.append(carried_out(o))
+	if r.get("rescued", false):
+		s.report.append("The night shift went back in for your people. They won't risk it twice.")
+
+
+static func carried_out(o: Dictionary) -> String:
+	return "You were carried out and need two weeks." if o.is_you else "%s was carried out and needs two weeks." % o.name
 
 
 ## Auto-resolved when there's no played mission (the simulator). "quiet" or "loud".

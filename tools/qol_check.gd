@@ -6,6 +6,7 @@ extends SceneTree
 
 const RunState = preload("res://scripts/sim/run_state.gd")
 const Rules = preload("res://scripts/sim/rules.gd")
+const ScreenFit = preload("res://tools/screen_fit.gd")
 
 var ok := true
 
@@ -13,6 +14,7 @@ var ok := true
 var settings_done := false
 var bug_done := false
 var fight_done := false
+var reach_done := false
 
 
 func _init() -> void:
@@ -100,6 +102,8 @@ func _run() -> void:
 	await _fight_save_checks()
 	expect(fight_done, "mid-fight save checks ran to the end")
 	await _desk_tap_checks()
+	await _reach_checks()
+	expect(reach_done, "reach checks ran to the end")
 	print("QOL PASS" if ok else "QOL FAIL")
 	quit(0 if ok else 1)
 
@@ -372,6 +376,104 @@ func _click(at: Vector2) -> void:
 		Input.parse_input_event(mb)
 		Input.flush_buffered_events()
 		await process_frame
+
+
+## Dec 22 (review): on a new game END WEEK 1 sat below the screen and nothing scrolled, so nobody could leave
+## week 1. The other checks start with tutorial off and fire buttons in code, so they never saw it. This one starts
+## a game the way a player does, ends week 1 with a tap where the button is drawn, then looks at every Rail Yards
+## week, scene with choices, sheet and fight screen at each text size for a button nobody can get to.
+func _reach_checks() -> void:
+	var st = root.get_node("Settings")
+	for size in range(st.TEXT_SCALES.size()):
+		st.values = st.DEFAULTS.duplicate()
+		st.set_value("text_size", size)
+		change_scene_to_file("res://scenes/game.tscn")
+		await _frames(5)
+		var g = current_scene
+		var bad: Array[String] = []
+		var seen := 0
+		await _reach(g, "title", bad)
+		g.new_opts = {}
+		g.Screens.new_game(g)
+		await _reach(g, "creator", bad)
+		g._new_run()   # as the creator's BEGIN does, lessons and all
+		await _reach(g, "week 1", bad)
+		expect(g.where == "district" and g.screen.find_child("lesson", true, false) != null, "a new game opens on week 1 with its lesson (text size %d)" % size)
+		var end: Button = _button(g, "END WEEK 1")
+		var there := end != null
+		if there:
+			await _click(end.get_global_rect().get_center())
+			await _frames(3)
+		expect(there and g.where != "district", "a tap on END WEEK 1 ends week 1 (text size %d, now %s)" % [size, g.where])
+		# Every week of the yards: three free, one hurt, and a cell of six; then each of the pickers.
+		for week in range(1, RunState.MAX_WEEKS + 1):
+			for crew in [3, 6]:
+				g.s.week = week
+				g.s.phase = "yards"
+				while g.s.operatives.size() < crew:
+					g.s.operatives.append({"name": "Hand %d" % g.s.operatives.size(), "is_you": false, "is_teodor": false, "out_weeks": 0, "dead": false})
+				g.s.operatives.resize(crew)
+				g.s.operatives[crew - 1].out_weeks = week % 2
+				g.plan = {}
+				g.show_district()
+				seen += 1
+				await _reach(g, "week %d, cell of %d" % [week, crew], bad)
+			g._pick_action(g.s.ready_operatives()[0])
+			await _reach(g, "week %d, the action picker" % week, bad)
+			g._close_overlay()
+		# The scenes that ask the most, stopped on their choices.
+		for node in ["talk_menu", "confess", "brisa_menu", "corvina_menu", "dream"]:
+			g._play_scenes([{"node": node}], [], func(): pass)
+			for i in range(30):
+				if not g.screen.find_children("*", "Button", true, false).any(func(b): return b.text.contains("CONTINUE")):
+					break
+				g._dialogue_step()
+				await _frames(1)
+			await _reach(g, "scene " + node, bad)
+		var sheet: CanvasLayer = g.SettingsSheet.open(g, g.show_title)
+		await _reach(g, "settings", bad, sheet)
+		sheet.find_child("report_bug", true, false).pressed.emit()
+		await _frames(2)
+		for c in g.get_children():
+			if c is CanvasLayer and c.layer == 31:
+				await _reach(g, "report a bug", bad, c)
+		g._go_back()
+		g._go_back()
+		g._fight_now()
+		await _frames(20)
+		var t = current_scene
+		await _reach(t, "fight, the brief", bad, t.brief_panel)
+		t._close_card()
+		await _reach(t, "fight", bad)
+		t._set_paused(true)
+		await _reach(t, "fight, paused", bad, t.pause_layer)
+		t._quit_fight()
+		await _frames(6)
+		for line in bad:
+			print("  out of reach: ", line)
+		expect(seen == RunState.MAX_WEEKS * 2 and bad.is_empty(), "every button on those screens can be reached at text size %d (%d can't)" % [size, bad.size()])
+	st.values = st.DEFAULTS.duplicate()
+	st.save_settings()
+	reach_done = true
+
+
+func _reach(scene: Node, name: String, bad: Array[String], from: Node = null) -> void:
+	await _frames(3)
+	if from == null:
+		from = scene
+		if scene.get("overlay") != null and scene.get("screen") != null:
+			from = scene.overlay   # a sheet covers the page under it
+		elif scene.get("screen") != null:
+			from = scene.screen
+	for p in ScreenFit.problems(from, root.get_visible_rect()):
+		bad.append(name + ": " + p)
+
+
+func _button(n: Node, text: String) -> Button:
+	for b in n.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and b.text.contains(text):
+			return b
+	return null
 
 
 ## Dec 1 (Blitzo, build 75): "Recruit where?" stayed open after a tap beside Cancel; the unmet Teodor card looked

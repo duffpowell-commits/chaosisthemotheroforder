@@ -201,6 +201,9 @@ var fresh: Array = []       # 8.5 pass: guards on patrol when this regime turn b
 # Data-driven missions (NOOT M1, Dec 15): everything a mission definition (data/missions.json) can change.
 var mission_id := ""        # "" = the legacy hard-wired Signal Box
 var junction := JUNCTION_POS  # the floodlight junction box on this map ((-1, -1) = none)
+## The first fight of a new game (Campaign.mission_params): whoever is left behind is carried out hurt, not dead.
+## It changes what the result says, never a shot, a guard or a die.
+var rescue := false
 var upload_turns := UPLOAD_TURNS  # separate turns of work the objective needs
 var reinforcements := REINFORCEMENTS
 var reinforce_delay := REINFORCE_DELAY
@@ -362,6 +365,7 @@ static func create_from_def(def: Dictionary, params: Dictionary) -> RefCounted:
 	b.reinforcements = int(def.get("reinforcements", REINFORCEMENTS))
 	b.reinforce_delay = int(def.get("reinforce_delay", REINFORCE_DELAY))
 	b.obj = def.get("objective", {})
+	b.rescue = bool(params.get("rescue", false))
 	var squad: Array = params.get("squad", [{"name": "You", "op": 0, "is_you": true}])
 	var spawns: Array = def.get("spawns", [])
 	for i in range(mini(squad.size(), spawns.size())):
@@ -1277,6 +1281,7 @@ func mission_result() -> Dictionary:
 	var hurt: Array = []
 	var out: Array = []
 	var subdued := 0
+	var rescued := false
 	for u in units:
 		if u.subdued:
 			subdued += 1
@@ -1287,14 +1292,18 @@ func mission_result() -> Dictionary:
 		elif u.cuffed and not u.dead:
 			hurt.append(u.name)   # dragged off and booked: weeks lost, not a life
 		elif u.dead or not (u.stabilized and anyone_out):
-			dead.append(u.name)
+			if rescue:
+				rescued = true
+				hurt.append(u.name)
+			else:
+				dead.append(u.name)
 		else:
 			hurt.append(u.name)
 	return {"aired": upload >= upload_turns, "success": objective_done(), "mission": mission_id,
 		"first_shot": shots_fired, "kind": kind,
 		"kills": kills, "defections": defections,
 		"subdued": subdued, "dead": dead, "hurt": hurt, "out": out,
-		"you_dead": dead.has(_you_name()), "prisoners": prisoners, "fled": fled,
+		"you_dead": dead.has(_you_name()), "rescued": rescued, "prisoners": prisoners, "fled": fled,
 		"radio_used": radio_used, "turns": turn}
 
 
@@ -1302,7 +1311,7 @@ func mission_result() -> Dictionary:
 static func _verb(u: Unit, third: String) -> String:
 	if u.name != "You":
 		return third
-	return {"is": "are", "hits": "hit", "misses": "miss", "gets": "get"}.get(third, third.trim_suffix("s"))
+	return {"is": "are", "hits": "hit", "misses": "miss", "gets": "get", "passes": "pass"}.get(third, third.trim_suffix("s"))
 
 
 func _you_name() -> String:
@@ -1326,7 +1335,7 @@ func end_turn() -> void:
 				u.bleed -= 1
 				if u.bleed <= 0:
 					u.dead = true
-					log.append("%s %s out" % [u.name, _verb(u, "bleeds")])
+					log.append("%s %s out" % [u.name, _verb(u, "passes" if rescue else "bleeds")])
 		_objective_tick()
 	side = REGIME
 	fresh = alive_units(REGIME).filter(func(g): return mission and FIRST_CONTACT and g.state == PATROL)
