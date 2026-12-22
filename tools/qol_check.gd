@@ -150,10 +150,10 @@ func _settings_checks() -> void:
 	g._fight_now()
 	await _frames(20)
 	var t = current_scene
-	expect(is_equal_approx(t.get_viewport().scaling_3d_scale, 0.75) and not t.moon.shadow_enabled and t.rain.amount == 500, "LOW GRAPHICS: 75% 3D, no shadows, less rain")
+	expect(is_equal_approx(t.get_viewport().scaling_3d_scale, 0.75) and t.painted.low and t.painted.yard_node.mesh.resource_path.ends_with("yard_low.res") and t.rain.amount == 500, "LOW GRAPHICS: 75% 3D, the light yard, less rain")
 	st.set_value("low_graphics", false)
 	await _frames(2)
-	expect(is_equal_approx(t.get_viewport().scaling_3d_scale, 1.0) and t.moon.shadow_enabled, "HIGH GRAPHICS comes back live")
+	expect(is_equal_approx(t.get_viewport().scaling_3d_scale, 1.0) and not t.painted.low and t.painted.yard_node.mesh.resource_path.ends_with("yard_high.res"), "HIGH GRAPHICS comes back live")
 	t._set_paused(true)
 	await _frames(2)
 	expect(t.pause_layer.find_child("*", true, false) != null, "pause menu still builds")
@@ -384,7 +384,14 @@ func _click(at: Vector2) -> void:
 ## week, scene with choices, sheet and fight screen at each text size for a button nobody can get to.
 func _reach_checks() -> void:
 	var st = root.get_node("Settings")
-	for size in range(st.TEXT_SCALES.size()):
+	var was := root.size
+	# Each text size, and at the middle one the longest phone and a tablet too (the canvas follows the screen's shape).
+	for look in [[0, Vector2i(1280, 720)], [1, Vector2i(1280, 720)], [2, Vector2i(1280, 720)], [2, Vector2i(1688, 780)], [2, Vector2i(1280, 960)]]:
+		var size: int = look[0]
+		root.size = look[1]
+		await _frames(2)
+		var shape := root.get_visible_rect().size
+		expect(absf(shape.x / shape.y - float(look[1].x) / look[1].y) < 0.01, "the canvas is the shape of a %dx%d screen (%dx%d)" % [look[1].x, look[1].y, int(shape.x), int(shape.y)])
 		st.values = st.DEFAULTS.duplicate()
 		st.set_value("text_size", size)
 		change_scene_to_file("res://scenes/game.tscn")
@@ -451,7 +458,8 @@ func _reach_checks() -> void:
 		await _frames(6)
 		for line in bad:
 			print("  out of reach: ", line)
-		expect(seen == RunState.MAX_WEEKS * 2 and bad.is_empty(), "every button on those screens can be reached at text size %d (%d can't)" % [size, bad.size()])
+		expect(seen == RunState.MAX_WEEKS * 2 and bad.is_empty(), "every button on those screens can be reached at text size %d on %dx%d (%d can't)" % [size, look[1].x, look[1].y, bad.size()])
+	root.size = was
 	st.values = st.DEFAULTS.duplicate()
 	st.save_settings()
 	reach_done = true

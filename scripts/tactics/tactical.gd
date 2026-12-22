@@ -169,7 +169,9 @@ func _ready() -> void:
 	if st:
 		st.changed.connect(func(k: String):
 			if k == "low_graphics":
-				apply_graphics())
+				apply_graphics()
+				if painted != null:
+					painted.set_low(_low_graphics()))
 	var args := OS.get_cmdline_user_args()
 	if ("--capture-mission" in args or "--autoplay" in args or "--capture-tools" in args or "--capture-rig" in args or "--capture-white-flag" in args or "--capture-8-5" in args or "--capture-fox" in args) and not Engine.has_meta("mission"):
 		Engine.set_meta("mission", {"params": {"guards": 5, "legitimacy": 1, "seed": 4, "squad": [
@@ -809,6 +811,7 @@ func _goal_line() -> String:
 
 func _refresh_squad() -> void:
 	for c in squad_row.get_children():
+		squad_row.remove_child(c)
 		c.queue_free()
 	var ours: Array = battle.units.filter(func(u): return u.side == Battle.US)
 	for u in ours:
@@ -1085,36 +1088,47 @@ func _frame_camera() -> void:
 	# Phone readability (Nov 25): frame the unit you're moving plus who's near it, not the
 	# whole squad, so the camera can get close enough that bodies read on a phone.
 	var focus = selected if selected != null and selected.alive() else ours[0]
-	var pts: Array[Vector2i] = [focus.pos]
+	var near: Array[Vector2i] = [focus.pos]
+	var foes: Array[Vector2i] = []
 	for u in ours:
 		if u != focus and Battle._cheb(u.pos, focus.pos) <= FRAME_ALLY_RANGE:
-			pts.append(u.pos)
+			near.append(u.pos)
 	for g in battle.alive_units(Battle.REGIME):
 		if Battle._cheb(g.pos, focus.pos) <= FRAME_GUARD_RANGE:
-			pts.append(g.pos)
-	var lo := Vector2(pts[0])
-	var hi := Vector2(pts[0])
-	for p in pts:
-		lo = lo.min(Vector2(p))
-		hi = hi.max(Vector2(p))
-	var mid := (lo + hi) / 2.0
-	var c := to_world(Vector2i(roundi(mid.x), roundi(mid.y)))
-	# Lean toward the board centre so the camera never chases one straggler off the map.
-	var target := CAM_HOME.lerp(Vector3(c.x, 0, c.z) + Vector3(0.3, 0, 0.6), 0.75)
-	target.x = clampf(target.x, -2.0, 3.0)
-	target.z = clampf(target.z, -5.0, 1.0)
-	# Closest zoom that keeps every relevant unit inside the play area (between the
-	# HUD bars, left of the action column). If none fits, the home framing.
+			foes.append(g.pos)
+	var all: Array[Vector2i] = []
+	for u in ours:
+		all.append(u.pos)
+	# The whole squad if that still leaves them big enough to see (on the first turn, whatever it takes: nobody should
+	# start a fight off the edge of the screen), then who is close, then the home framing.
 	var goal := CAM_HOME + cam_offset
+	var target := CAM_HOME
 	var keep := cam.global_transform
-	for zoom in [0.5, 0.58, 0.66, 0.74, 0.82, 0.9, 1.0]:
-		var g: Vector3 = target + cam_offset * zoom
-		if _fits(g, target, pts):
-			goal = g
+	var found := false
+	for want in [[all + foes, 1.06 if battle.turn == 1 else 0.74], [all, 1.06 if battle.turn == 1 else 0.74], [near + foes, 1.0], [near, 1.0]]:
+		var pts: Array[Vector2i] = []
+		pts.assign(want[0])
+		var lo := Vector2(pts[0])
+		var hi := Vector2(pts[0])
+		for p in pts:
+			lo = lo.min(Vector2(p))
+			hi = hi.max(Vector2(p))
+		var mid := (lo + hi) / 2.0 - Vector2(6.5, 9.0)
+		for zoom in [0.5, 0.58, 0.66, 0.74, 0.82, 0.9, 1.0, 1.06]:
+			if zoom > float(want[1]):
+				break
+			for lean in [Vector2(0.3, 0.6), Vector2(0.3, 1.8), Vector2(0.3, -0.8)]:
+				var t := Vector3(clampf(mid.x + lean.x, -3.0, 3.5), 0, clampf(mid.y + lean.y, -5.0, 3.2))
+				if _fits(t + cam_offset * zoom, t, pts):
+					target = t
+					goal = t + cam_offset * zoom
+					found = true
+					break
+			if found:
+				break
+		if found:
 			break
 	cam.global_transform = keep
-	if goal == CAM_HOME + cam_offset:
-		target = CAM_HOME
 	if cam_goal != Vector3.INF and goal.distance_to(cam_goal) < 0.3:
 		return
 	var first := cam_goal == Vector3.INF

@@ -1999,3 +1999,25 @@ func test_a_rescued_squad_is_hurt_not_dead_and_the_dice_do_not_move() -> void:
 		var again = Battle.from_dict(fight.to_dict())
 		check(again.mission_result() == y, "seed %d: a saved and resumed fight keeps it" % a.seed)
 	check(moved > 0, "and some of these fights do kill without it (%d)" % moved)
+
+
+# ---------- The painted yard (Dec 22, 2026; docs/painted-look.md) ----------
+
+const PaintedYard = preload("res://scripts/painted/painted_yard.gd")
+
+
+func test_the_painted_yard_was_built_on_the_map_the_rules_use() -> void:
+	var def: Dictionary = Data.mission("signal_box")
+	check(PaintedYard.covers("signal_box") and not PaintedYard.covers("dead_air"), "the Signal Box is painted; a mission without a yard keeps the street")
+	check(PaintedYard.probes().map == def.map, "same map: if a crate moves in missions.json, rebuild the yard (tools/painted/yard.py, pack.gd)")
+	# The light people stand in comes from the same bake: bright under the south lamp, dark behind the crates.
+	check(PaintedYard.reach(Vector3(-2.7, 0, 1.7)).x > 0.4, "the south lamp reaches the tracks (%.2f)" % PaintedYard.reach(Vector3(-2.7, 0, 1.7)).x)
+	check(PaintedYard.reach(Vector3(5.0, 0, 3.0)).x < 0.3, "and not the far corner (%.2f)" % PaintedYard.reach(Vector3(5.0, 0, 3.0)).x)
+
+
+func test_the_painted_yard_stays_light_enough_for_an_old_phone() -> void:
+	# docs/painted-look.md: what stands still, whole yard. The cast comes on top.
+	for row in [["high", 60000], ["low", 26000]]:
+		var m: ArrayMesh = load("res://assets/painted/rail_yards/yard_%s.res" % row[0])
+		var tris := m.surface_get_array_index_len(0) / 3
+		check(m.get_surface_count() == 1 and tris <= row[1], "%s: %d triangles in one draw, at most %d" % [row[0], tris, row[1]])

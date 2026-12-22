@@ -18,6 +18,7 @@ static var _probes := {}
 var low := false
 var on := Vector2.ONE
 var yard_mat: ShaderMaterial
+var yard_node: MeshInstance3D
 var ground_mat: ShaderMaterial
 var people := {}          # Node3D -> {"mats": [ShaderMaterial], "casts": [ShaderMaterial]}
 var halos := []           # [Sprite3D, north?]
@@ -48,6 +49,7 @@ func build(parent: Node3D, light: bool) -> void:
 	y.material_override = yard_mat
 	y.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(y)
+	yard_node = y
 	ground_mat = ShaderMaterial.new()
 	ground_mat.shader = load("res://shaders/painted/ground.gdshader")
 	ground_mat.set_shader_parameter("brush", brush)
@@ -74,6 +76,21 @@ func build(parent: Node3D, light: bool) -> void:
 	for h in [[Vector3(-5.2, 4.62, 1.2), Color(1.0, 0.70, 0.36), 0.8, false], [Vector3(-5.2, 4.62, -6.6), Color(1.0, 0.70, 0.36), 0.8, true],
 			[Vector3(5.4, 5.2, -4.4), Color(0.72, 0.87, 1.0), 1.0, true], [Vector3(0.5, 2.4, -7.4), Color(1.0, 0.64, 0.32), 2.0, true]]:
 		_halo(parent, h[0], h[1], h[2], h[3])
+
+
+## GRAPHICS LOW, turned on or off in the middle of a fight: the lighter yard, lighter bodies, no bump maps. Same picture.
+func set_low(light: bool) -> void:
+	if light == low or yard_node == null:
+		return
+	low = light
+	yard_node.mesh = load(DIR + ("yard_low.res" if low else "yard_high.res"))
+	for n in people:
+		if not is_instance_valid(n):
+			continue
+		for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+			mi.lod_bias = 0.35 if low else 1.0
+		for m: ShaderMaterial in people[n].mats:
+			m.set_shader_parameter("use_nrm", not low and m.get_shader_parameter("nrm") != null)
 
 
 func _halo(parent: Node3D, at: Vector3, c: Color, size: float, north: bool) -> void:
@@ -109,8 +126,7 @@ func dress(n: Node3D, regime: bool, tint: Color) -> void:
 			gm.albedo_color = Color(0.045, 0.045, 0.05)
 			mi.material_override = gm
 			continue
-		if low:
-			mi.lod_bias = 0.35
+		mi.lod_bias = 0.35 if low else 1.0
 		for i in mi.mesh.get_surface_count():
 			var s := mi.get_active_material(i) as StandardMaterial3D
 			if s == null:
