@@ -19,6 +19,9 @@ const PlayStats = preload("res://scripts/stats.gd")
 const Data = preload("res://scripts/sim/data.gd")
 const Cel = preload("res://scripts/cel.gd")
 const Poster = preload("res://scripts/ui/poster.gd")
+const FightHud = preload("res://scripts/tactics/fight_hud.gd")
+const GroundMarks = preload("res://scripts/tactics/ground_marks.gd")
+const PaintedYard = preload("res://scripts/painted/painted_yard.gd")
 
 const C_FG := Color("e7e3da")
 const C_MUTED := Color("9b988f")
@@ -26,16 +29,17 @@ const C_ACCENT := Color("e2713b")
 const C_PANEL := Color("171a1f")
 const C_RED := Color("e05a46")
 const C_GOOD := Color("7fbf7a")
-const C_MOVE := Color(0.3, 0.62, 1.0, 0.32)
-const C_SNEAK := Color(0.62, 0.42, 1.0, 0.36)
-const C_EXIT := Color(0.45, 0.85, 0.45, 0.30)
+# Chalk on the ground: a line round where you can go, and hardly any fill (it used to be a wash of blue over the yard).
+const C_MOVE := Color(0.96, 0.90, 0.74, 0.10)
+const C_SNEAK := Color(0.62, 0.74, 1.0, 0.15)
+const C_EXIT := Color(0.45, 0.85, 0.45, 0.20)
 # J1 readability. Team colours live in the 2D overlay (above the grade, which
 # drains 3D colour to 7%): red rings for the movement, cold blue for the regime.
 const C_RING_US := Color(0.93, 0.33, 0.24)
 const C_RING_REGIME := Color(0.42, 0.68, 1.0)
 const C_RING_WAVER := Color(1.0, 0.85, 0.4)
-const C_THREAT_MOVE := Color(0.88, 0.35, 0.27, 0.30)  # map red: danger, not accent orange
-const C_THREAT_SHOOT := Color(0.88, 0.35, 0.27, 0.08)
+const C_THREAT_MOVE := Color(0.95, 0.30, 0.20, 0.13)  # map red: danger, not accent orange
+const C_THREAT_SHOOT := Color(0.95, 0.30, 0.20, 0.05)
 const C_SMOKE := Color(0.82, 0.83, 0.85)
 const C_DARK := Color(0.0, 0.0, 0.0, 0.45)  # near-black: blue is taken by move range and the regime
 const C_TOOL := Color(0.92, 0.92, 0.88)  # tool targeting: neutral, not team or danger
@@ -45,13 +49,17 @@ const GRADE_CRUSH := 0.3
 const GRADE_SAT := 0.92      # comic colour; the district's cold-to-warm tint stays as a light layer on top
 const CEL_STEPS := 7.0
 const FRAME_GUARD_RANGE := 4  # guards this close to the selected unit stay in frame
-const FRAME_ALLY_RANGE := 3   # squad mates this close to it too (was: whole squad + guards within 6)
+const FRAME_ALLY_RANGE := 4   # squad mates this close to it too (was: whole squad + guards within 6)
 
-const TOP_H := 64   # M6 touch pass: Goal and Pause were 56 px tall, under the 64 px HUD rule
-const BOTTOM_H := 148
-const COLUMN_W := 210
+# What tags, markers and the camera keep clear of. Nothing here is a bar any more: the yard runs to the edge.
+const TOP_H := 84
+const BOTTOM_H := 140
+const COLUMN_W := 24
+const END_W := 168
+const AIM_W := 250     # the card that opens on the right when a guard is tapped
 
 var battle
+var painted: PaintedYard   # the painted look, on the missions that have a painted yard; null = the comic street
 var seed_value := 1
 var mission_meta := {}  # set when the run launched the Signal Box
 var unit_nodes := {}    # Battle.Unit -> Node3D
@@ -73,6 +81,8 @@ var rig_clips := {}      # unit -> Node2D that clips its rig behind walls
 var rig_seen := {}       # unit -> [last 3D position, last hp]
 var rig_ghosts := {}     # unit -> silhouette rig shown where walls hide the real one
 var ghost_clips := {}    # unit -> Node2D that limits the silhouette to the walls in front
+var marks: MeshInstance3D  # the chalk: tiles, their outline, cover
+var ring_nodes := {}      # unit -> [MeshInstance3D, what it was drawn as]
 var tile_fill := {}     # Vector2i -> Color for this frame
 var selected = null
 var aimed = null
@@ -93,7 +103,9 @@ var top_label: Label
 var meter_label: Label
 var log_label: Label
 var squad_row: HBoxContainer
-var column: VBoxContainer
+var column: VBoxContainer      # a tapped guard: shoot, talk, take him by hand; or a tool waiting for Confirm
+var acts: HFlowContainer       # what the selected person can do that needs no target
+var noise: FightHud.NoiseBar
 var end_btn: Button
 var result_panel: PanelContainer
 var result_label: Label
@@ -113,13 +125,18 @@ var tip_label: Label              # 8.5 pass: one-time tips (?, Wavering, ALARM,
 
 func _ready() -> void:
 	rng.seed = 7
-	_build_environment()
-	_build_street()
-	_build_buildings()
-	_build_lamps()
+	if PaintedYard.covers(_mission_ahead()):
+		painted = PaintedYard.new()
+		_build_painted_air()
+	else:
+		_build_environment()
+		_build_street()
+		_build_buildings()
+		_build_lamps()
 	_build_rain()
 	_build_tactical_camera()
-	_build_grade_only()
+	if painted == null:   # nothing goes over a painted picture: no grain, no filter
+		_build_grade_only()
 	_build_hud()
 	_watch_tab_visibility()
 	var keys := _PauseKeys.new()   # Esc / P open and close the pause menu (desktop browsers)
@@ -128,24 +145,25 @@ func _ready() -> void:
 	feel = Feel.new()
 	add_child(feel)
 	feel.setup(cam, self)
-	_apply(0.0)
-	env.fog_density = 0.012  # keep the far end of the grid readable
-	grade_mat.set_shader_parameter("grain_mul", GRADE_GRAIN)
-	grade_mat.set_shader_parameter("crush_mul", GRADE_CRUSH)
-	grade_mat.set_shader_parameter("regime_sat", GRADE_SAT)
-	grade_mat.set_shader_parameter("cel_steps", CEL_STEPS)   # the comic look: banded light (scripts/cel.gd inks the models)
-	Cel.apply(self, false)   # the street and its buildings: banded, no outlines
-	_comic_world()
-	# Key light on the cast only (light layer UNIT_LAYER): dark clothes vanished into the night
-	# yard once the pale mannequins became real models. Lights bodies, never the street.
-	var key := DirectionalLight3D.new()
-	key.light_cull_mask = UNIT_LAYER
-	key.light_energy = UNIT_KEY
-	# Warm and from the side (Nov 25): a cold light from the camera flattened the cast into pale
-	# grey shapes; side light gives form, warmth keeps skin and the movement red alive.
-	key.light_color = Color(1.0, 0.88, 0.74)
-	key.rotation = cam.rotation + Vector3(0, deg_to_rad(UNIT_KEY_YAW), 0)
-	add_child(key)
+	if painted == null:
+		_apply(0.0)
+		env.fog_density = 0.012  # keep the far end of the grid readable
+		grade_mat.set_shader_parameter("grain_mul", GRADE_GRAIN)
+		grade_mat.set_shader_parameter("crush_mul", GRADE_CRUSH)
+		grade_mat.set_shader_parameter("regime_sat", GRADE_SAT)
+		grade_mat.set_shader_parameter("cel_steps", CEL_STEPS)   # the comic look: banded light (scripts/cel.gd inks the models)
+		Cel.apply(self, false)   # the street and its buildings: banded, no outlines
+		_comic_world()
+		# Key light on the cast only (light layer UNIT_LAYER): dark clothes vanished into the night
+		# yard once the pale mannequins became real models. Lights bodies, never the street.
+		var key := DirectionalLight3D.new()
+		key.light_cull_mask = UNIT_LAYER
+		key.light_energy = UNIT_KEY
+		# Warm and from the side (Nov 25): a cold light from the camera flattened the cast into pale
+		# grey shapes; side light gives form, warmth keeps skin and the movement red alive.
+		key.light_color = Color(1.0, 0.88, 0.74)
+		key.rotation = cam.rotation + Vector3(0, deg_to_rad(UNIT_KEY_YAW), 0)
+		add_child(key)
 	apply_graphics()
 	var st := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Settings")
 	if st:
@@ -235,6 +253,31 @@ func _build_tactical_camera() -> void:
 	cam.current = true
 
 
+## The mission this fight is about to load (the world is built before the battle is).
+func _mission_ahead() -> String:
+	if not Engine.has_meta("mission"):
+		return ""
+	var m: Dictionary = Engine.get_meta("mission")
+	if m.has("resume"):
+		return str(m.resume.get("mission_id", ""))
+	return str(m.get("params", {}).get("mission", ""))
+
+
+## Night air for the painted yards: a flat dark sky and a film curve. The light itself is in the paint.
+func _build_painted_air() -> void:
+	env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.030, 0.042, 0.066)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.WHITE
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.35
+	env.tonemap_white = 2.4
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+
 func _build_grade_only() -> void:
 	var post := CanvasLayer.new()
 	post.layer = 1
@@ -276,6 +319,8 @@ func _new_battle(s: int) -> void:
 			"guards": int(mission_meta.params.get("guards", 0)), "squad": mission_meta.params.get("squad", []).size()})
 	unit_nodes.clear()
 	unit_tags.clear()
+	ring_nodes.clear()
+	marks = GroundMarks.node(world_root)
 	for c in rig_clips.values():
 		c.queue_free()
 	for g in ghost_clips.values():
@@ -294,9 +339,14 @@ func _new_battle(s: int) -> void:
 	sneaking = false
 	tool_mode = ""
 	busy = false
-	_build_cover()
-	Cel.apply(world_root, not _low_graphics())   # cover, the objective, props
-	_district_tint()
+	if painted != null:
+		painted = PaintedYard.new()
+		painted.build(world_root, _low_graphics())
+		_build_fox()
+	else:
+		_build_cover()
+		Cel.apply(world_root, not _low_graphics())   # cover, the objective, props
+		_district_tint()
 	result_panel.visible = false
 	_refresh()
 
@@ -362,6 +412,9 @@ func _build_fox() -> void:
 	m.albedo_texture = load("res://assets/props/fox_graffiti.png")
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.roughness = 0.8
+	if painted != null:   # no engine light here: paint that sits in the yard's own dusk
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(0.50, 0.52, 0.58)
 	var q := MeshInstance3D.new()
 	var pm := QuadMesh.new()
 	pm.size = FOX_SIZE
@@ -403,8 +456,11 @@ func _spawn_unit(u) -> void:
 	var p: Vector3 = to_world(u.pos) + Vector3(0, _ground(u.pos), 0)
 	var n := _meshy_person(_cast_model(u), p, 180 if u.side == Battle.US else 0, world_root)
 	unit_nodes[u] = n
-	Cel.tint(n, _cast_tint(u))
-	Cel.apply(n, not _low_graphics())
+	if painted != null:
+		painted.dress(n, u.side == Battle.REGIME, _cast_tint(u))
+	else:
+		Cel.tint(n, _cast_tint(u))
+		Cel.apply(n, not _low_graphics())
 	_kind_props(u, n)
 	n.set_meta("defected", u.defected)
 	# No fresnel rim on the Meshy cast: on bodies this small it washed them out to pale ghosts;
@@ -523,65 +579,102 @@ func _build_hud() -> void:
 	add_child(ui)
 	hud_layer = ui
 
-	var top := PanelContainer.new()
-	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.custom_minimum_size = Vector2(0, TOP_H)
-	top.add_theme_stylebox_override("panel", _panel_style())
-	ui.add_child(top)
-	var tb := HBoxContainer.new()
-	tb.add_theme_constant_override("separation", 24)
-	top.add_child(tb)
-	top_label = _hud_label("", 26, Poster.CREAM)
-	top_label.add_theme_font_override("font", Poster.FONT)
-	top_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	tb.add_child(top_label)
-	meter_label = _hud_label("", 22, C_FG)
-	meter_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	tb.add_child(meter_label)
-	goal_btn = _hud_button("Goal", _show_brief)
-	goal_btn.custom_minimum_size = Vector2(96, TOP_H)
-	goal_btn.add_theme_font_size_override("font_size", _fs(20))
-	tb.add_child(goal_btn)
-	pause_btn = _hud_button("Pause", func(): _set_paused(true))
+	# Top left: the goal, which is also the button that explains it. Under it, whose turn it is.
+	goal_btn = Button.new()
+	goal_btn.pressed.connect(_show_brief)
+	goal_btn.custom_minimum_size = Vector2(300, 60)
+	goal_btn.position = Vector2(20, 14)
+	goal_btn.tooltip_text = "What the job is"
+	FightHud.skin(goal_btn, Poster.RED, Poster.CREAM, Poster.BLACK, 3, 0.10)
+	goal_btn.add_theme_font_size_override("font_size", _fs(26))
+	ui.add_child(goal_btn)
+	top_label = FightHud.words("", _fs(20), Poster.CREAM, 8)
+	top_label.position = Vector2(24, 78)
+	ui.add_child(top_label)
+	# Top middle: noise filling up. Under it, anything that can't wait (the alarm, a line that is breaking).
+	noise = FightHud.NoiseBar.new()
+	noise.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	noise.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	noise.offset_top = 22
+	noise.offset_left = -185
+	ui.add_child(noise)
+	meter_label = FightHud.words("", _fs(20), Poster.CREAM, 8)
+	meter_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	meter_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	meter_label.offset_top = 56
+	ui.add_child(meter_label)
+	pause_btn = Button.new()
+	pause_btn.text = "II"
 	pause_btn.name = "pause_btn"
-	pause_btn.custom_minimum_size = Vector2(150, TOP_H)   # as tall as the bar allows: ~76x28 pt on an iPhone 11
-	pause_btn.add_theme_font_size_override("font_size", _fs(20))
+	pause_btn.pressed.connect(func(): _set_paused(true))
+	pause_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	pause_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	pause_btn.offset_left = -96
+	pause_btn.offset_right = -20
+	pause_btn.offset_top = 14
+	pause_btn.offset_bottom = 78
 	pause_btn.tooltip_text = "Pause: settings, save and quit (Esc / P)"
-	tb.add_child(pause_btn)
+	FightHud.skin(pause_btn, Poster.BLACK, Poster.CREAM, Poster.CREAM, 3)
+	pause_btn.add_theme_font_size_override("font_size", 28)
+	ui.add_child(pause_btn)
 
-	var bottom := PanelContainer.new()
-	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.offset_top = -BOTTOM_H
-	bottom.add_theme_stylebox_override("panel", _panel_style())
-	ui.add_child(bottom)
-	var col := VBoxContainer.new()
-	bottom.add_child(col)
-	log_label = _hud_label("", 18, C_MUTED)
-	log_label.custom_minimum_size = Vector2(0, 50)
-	col.add_child(log_label)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	col.add_child(row)
+	# Bottom left: the squad, as faces. Over them, the last thing that happened.
 	squad_row = HBoxContainer.new()
 	squad_row.add_theme_constant_override("separation", 8)
-	squad_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(squad_row)
-	end_btn = _hud_button("End turn", _on_end_turn)
-	Poster.button(end_btn, true, 26)
-	end_btn.custom_minimum_size = Vector2(COLUMN_W - 20, 56)
-	row.add_child(end_btn)
+	squad_row.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	squad_row.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	squad_row.offset_left = 20
+	squad_row.offset_bottom = -16
+	squad_row.offset_top = -16 - FightHud.FACE_SIZE.y
+	ui.add_child(squad_row)
+	log_label = _hud_label("", 20, Color(Poster.CREAM, 0.92))
+	log_label.add_theme_color_override("font_outline_color", Color(Poster.BLACK, 0.95))
+	log_label.add_theme_constant_override("outline_size", 8)
+	log_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	log_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	log_label.offset_left = 22
+	log_label.offset_right = 520
+	log_label.offset_bottom = -BOTTOM_H - 16
+	log_label.offset_top = log_label.offset_bottom - 52
+	log_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	log_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(log_label)
 
-	# Actions for the selected unit, stacked on the right above the bottom panel.
+	# Bottom right: end the turn, and beside it what this person can do. The tiles stack upward when there are many.
+	end_btn = Button.new()
+	end_btn.text = "END TURN"
+	end_btn.pressed.connect(_on_end_turn)
+	end_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	end_btn.offset_left = -20 - END_W
+	end_btn.offset_right = -20
+	end_btn.offset_top = -16 - FightHud.TILE.y
+	end_btn.offset_bottom = -16
+	FightHud.skin(end_btn, Poster.RED, Poster.CREAM, Poster.BLACK, 4)
+	end_btn.add_theme_font_size_override("font_size", 30)
+	ui.add_child(end_btn)
+	acts = HFlowContainer.new()
+	acts.alignment = FlowContainer.ALIGNMENT_END
+	acts.reverse_fill = true
+	acts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	acts.add_theme_constant_override("h_separation", 8)
+	acts.add_theme_constant_override("v_separation", 8)
+	acts.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	acts.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	acts.offset_right = -20 - END_W - 12
+	acts.offset_left = acts.offset_right - (FightHud.TILE.x * 4 + 24)
+	acts.offset_bottom = -16
+	acts.offset_top = -16 - FightHud.TILE.y
+	ui.add_child(acts)
+
+	# Right: opens when a guard is tapped (or a tool is waiting), over the end of the tiles.
 	column = VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 8)
-	column.anchor_left = 1.0
-	column.anchor_right = 1.0
-	column.anchor_bottom = 1.0
-	column.offset_left = -COLUMN_W
-	column.offset_right = -10
+	column.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	column.offset_left = -20 - AIM_W
+	column.offset_right = -20
 	column.offset_top = TOP_H + 10
-	column.offset_bottom = -BOTTOM_H - 10
+	column.offset_bottom = -BOTTOM_H + 12
 	column.alignment = BoxContainer.ALIGNMENT_END
 	ui.add_child(column)
 
@@ -661,24 +754,31 @@ func _refresh() -> void:
 		feel.shake(0.45)
 		feel.buzz(180)
 	var over: bool = battle.is_over()
-	var who := "Your move" if battle.side == Battle.US else "Regime move"
+	var who := "your move" if battle.side == Battle.US else "their move"
+	top_label.text = "TURN %d  ·  %s" % [battle.turn, who.to_upper()]
+	noise.visible = battle.mission and not battle.nonviolent
 	if battle.mission:
-		top_label.text = "Turn %d  ·  %s  ·  %s" % [battle.turn, who, mission_name()]
-		var up := "%s %d/%d" % [_obj("verb", "Upload"), battle.upload, battle.upload_turns] if battle.upload < battle.upload_turns else _obj("after", "AIRED: get out south")
-		if battle.kind == "hold" and not battle.objective_done():
-			up = "Line held %d/%d · %d of %d places manned (need %d)" % [battle.upload, battle.upload_turns, battle.picket_count(), battle.pickets.size(), battle.hold_need]
-		elif battle.kind == "escort" and not battle.objective_done():
-			up = "The march broke: get out south" if battle.crowd_broken else "March %d/%d · nerve %s" % [battle.crowd_i, battle.crowd_route.size() - 1, _pips(maxi(0, battle.crowd_morale), "♥")]
-		var alarm := ""
+		var done: bool = battle.objective_done()
+		goal_btn.text = _goal_line()
+		var say := ""
+		if battle.kind == "hold" and not done:
+			say = "%d of %d places manned (need %d)" % [battle.picket_count(), battle.pickets.size(), battle.hold_need]
+		elif battle.kind == "escort" and not done:
+			say = "The march broke: get out south" if battle.crowd_broken else "The march's nerve %s" % _pips(maxi(0, battle.crowd_morale), "♥")
 		if battle.alarm:
-			alarm = "  ·  ALARM" + (": %d more in %d" % [battle.reinforcements, battle.reinforce_in] if battle.reinforce_in > 0 else "")
-		meter_label.text = ("Noise %d/%d  ·  %s%s" % [battle.noise, Battle.NOISE_MAX, up, alarm]) if not battle.nonviolent else up + ("  ·  SHOTS FIRED" if battle.shots_fired else "")
-		meter_label.add_theme_color_override("font_color", C_RED if battle.alarm else (C_GOOD if battle.upload >= battle.upload_turns else C_FG))
+			say = "ALARM" + (": %d more in %d" % [battle.reinforcements, battle.reinforce_in] if battle.reinforce_in > 0 else "")
+		elif battle.nonviolent and battle.shots_fired:
+			say = "SHOTS FIRED"
+		meter_label.text = say.to_upper()
+		meter_label.add_theme_color_override("font_color", Color("ff8d7d") if battle.alarm or battle.shots_fired and battle.nonviolent else Poster.CREAM)
+		noise.value = battle.noise
+		noise.top = Battle.NOISE_MAX
+		noise.alarm = battle.alarm
+		noise.queue_redraw()
 	else:
-		top_label.text = "Turn %d  ·  %s  ·  Guards left: %d" % [battle.turn, who, battle.alive_units(Battle.REGIME).size()]
+		goal_btn.text = "GUARDS LEFT: %d" % battle.alive_units(Battle.REGIME).size()
 		meter_label.text = ""
 	log_label.text = "\n".join(battle.log.slice(maxi(0, battle.log.size() - 2)))
-	goal_btn.visible = battle.mission
 	_tips()
 	if selected != null and not selected.alive():
 		selected = null
@@ -696,28 +796,38 @@ func _refresh() -> void:
 		coach.visible = false  # no "Tap a blue tile" over a result (e.g. a resumed, finished fight)
 
 
+## The job in three or four words and how far along it is.
+func _goal_line() -> String:
+	var said: String = _obj("goal", mission_name())
+	if battle.objective_done() or battle.crowd_broken:
+		return "GET OUT SOUTH"
+	var n := "%d/%d" % [battle.upload, battle.upload_turns]
+	if battle.kind == "escort":
+		n = "%d/%d" % [battle.crowd_i, battle.crowd_route.size() - 1]
+	return "%s   %s" % [said.to_upper(), n]
+
+
 func _refresh_squad() -> void:
 	for c in squad_row.get_children():
 		c.queue_free()
 	var ours: Array = battle.units.filter(func(u): return u.side == Battle.US)
-	var w := 188 if ours.size() <= 4 else 150
 	for u in ours:
-		var state := "%s  %s" % [_hearts(u.hp), _pips(u.ap, "●")]
+		var note := ""
 		if u.escaped:
-			state = "out"
+			note = "OUT"
 		elif u.dead:
-			state = "out cold" if battle.rescue else "dead"
+			note = "OUT COLD" if battle.rescue else "DEAD"
 		elif u.downed():
-			state = "stable" if u.stabilized else "bleeding %d" % u.bleed
-		var b := _hud_button("%s%s  %s" % [u.name, _cls_mark(u), state], func(): _select(u))
-		b.custom_minimum_size = Vector2(w, 56)
-		b.add_theme_font_size_override("font_size", 20 if ours.size() <= 4 else 17)
+			note = "STABLE" if u.stabilized else "DOWN: %d" % u.bleed
+		var b := FightHud.face(_cast_model(u), _cast_tint(u), _short_name(u), _hearts(u.hp) if u.alive() else "", u.ap, note,
+			u == selected, not u.alive() or (u.ap <= 0 and battle.side == Battle.US), func(): _select(u))
 		b.disabled = not u.alive() or busy
-		if u == selected:
-			b.add_theme_color_override("font_color", C_ACCENT)
-		elif u.downed() and not u.stabilized:
-			b.add_theme_color_override("font_color_disabled", C_RED)
 		squad_row.add_child(b)
+
+
+func _short_name(u) -> String:
+	var c := _cast_row(u)
+	return str(c.get("short", u.name))
 
 
 func _refresh_units() -> void:
@@ -743,7 +853,9 @@ func _refresh_units() -> void:
 		var text := ""
 		var col := C_FG
 		if u.side == Battle.US:
-			text = "%s %s" % [u.name, _hearts(u.hp)]
+			text = _short_name(u)   # hearts and moves are on their face, bottom left; a wound shows here too
+			if u.hp < Battle.MAX_HP:
+				text += " " + _hearts(u.hp)
 			col = C_ACCENT if u == selected else C_FG
 			if u.hidden:
 				text += " (hidden)"
@@ -752,38 +864,34 @@ func _refresh_units() -> void:
 			if u.flash > 0:
 				text += " ✦"
 		else:
-			text = _hearts(u.hp)
-			if u.kind != "":
-				text = u.kind.capitalize() + " " + text
-			if u.facing != Vector2i.ZERO:
-				text += " " + FACING_GLYPH.get(u.facing, "")
+			# A guard you haven't touched says one thing: what kind he is and whether he has seen you. Tap him, or
+			# hurt him, and the numbers come out. Which way he looks is the wedge on his ring.
+			var words: Array[String] = []
 			if u.wavering:
-				text = "Wavering " + text
-			if battle.white_flag and battle.mission:
-				text += " " + _nerve_pips(u)
+				words.append("Wavering")
+			if u.kind != "":
+				words.append(u.kind.capitalize())
+			if u == aimed or u.hp < Battle.MAX_HP:
+				words.append(_hearts(u.hp))
+			if battle.white_flag and battle.mission and (u == aimed or u.nerve < Battle.NERVE):
+				words.append(_nerve_pips(u))
 			if u.nerve <= 0:
-				text += " running"
+				words.append("running")
 			elif u.stun > 0:
-				text += " stunned"
+				words.append("stunned")
 			elif u.busy > 0:
-				text += " on a fake call"
+				words.append("on a fake call")
 			elif battle.stunned > 0:
-				text += " watching"
-			elif u.state == Battle.PATROL:
-				text += " ?"
+				words.append("watching")
+			else:
+				words.append("?" if u.state == Battle.PATROL else "!")
+			text = " ".join(words)
 			col = C_RING_WAVER if u.wavering else C_RING_REGIME.lightened(0.35)
 		unit_tags[u] = [text, col, _short_tag(u)]
 		_face(u)
 
 
-const FACING_GLYPH := {Vector2i.UP: "▲", Vector2i.DOWN: "▼", Vector2i.LEFT: "◀", Vector2i.RIGHT: "▶"}
 const C_PICKET := Color(1.0, 0.82, 0.3, 0.34)
-const CLS_MARK := {"talker": "T", "medic": "M", "scout": "S", "shooter": "X", "steward": "W"}
-
-
-## " (M)" after a squad member's name: their class at a glance (the brief card spells them out).
-func _cls_mark(u) -> String:
-	return " (%s)" % CLS_MARK[u.cls] if CLS_MARK.has(u.cls) else ""
 
 
 func _refresh_tiles() -> void:
@@ -817,16 +925,19 @@ func _refresh_tiles() -> void:
 			for p in battle.reachable(selected, selected.ap):
 				tile_fill[p] = C_MOVE
 	if selected != null and threat.is_empty():
-		tile_fill[selected.pos] = Color(1.0, 0.75, 0.25, 0.5)
+		tile_fill[selected.pos] = Color(1.0, 0.85, 0.5, 0.16)
 	if aimed != null:
-		tile_fill[aimed.pos] = Color(1.0, 0.25, 0.15, 0.55)
+		tile_fill[aimed.pos] = Color(1.0, 0.25, 0.15, 0.30)
+	marks.mesh = GroundMarks.mesh(tile_fill, _edge_lines() + _cover_lines(), _ground)
 	overlay.queue_redraw()
 
 
 ## Only actions that make sense right now; a phone has no room for greyed-out walls.
 func _refresh_column() -> void:
-	for c in column.get_children():
-		c.queue_free()
+	for box in [column, acts]:
+		for c in box.get_children():
+			box.remove_child(c)
+			c.queue_free()
 	if busy or battle.is_over() or battle.side != Battle.US or selected == null:
 		return
 	var u = selected
@@ -835,92 +946,82 @@ func _refresh_column() -> void:
 		return
 	if battle.mission:
 		if battle.smoke_left > 0 and u.ap >= 1:
-			column.add_child(_hud_button("Smoke (%d)" % battle.smoke_left, func(): _start_tool("smoke")))
+			acts.add_child(FightHud.act("Smoke", "tool_smoke", false, func(): _start_tool("smoke")))
 		if battle.can_lights_out(u):
-			column.add_child(_hud_button("Lights out", func(): _start_tool("lights")))
+			acts.add_child(FightHud.act("Lights", "tool_lights_out", false, func(): _start_tool("lights")))
 		if battle.can_radio(u):
-			column.add_child(_hud_button("Radio %d%%" % battle.radio_chance(), func(): _start_tool("radio")))
+			acts.add_child(FightHud.act("Radio %d%%" % battle.radio_chance(), "tool_radio_call", false, func(): _start_tool("radio")))
 		if u.flash > 0 and u.ap >= 1:
-			column.add_child(_hud_button("Flashbang (%d)" % u.flash, func(): _start_tool("flash")))
+			acts.add_child(FightHud.act("Flash", "tool_flashbang", false, func(): _start_tool("flash")))
 		if u.ap >= Battle.AP_PER_TURN:
-			var sb := _hud_button("Sneak: on" if sneaking else "Sneak", _on_sneak_toggle)
-			if sneaking:
-				sb.add_theme_color_override("font_color", C_ACCENT)
-			column.add_child(sb)
+			acts.add_child(FightHud.act("Sneak", "action_lay_low", sneaking, _on_sneak_toggle))
 		if battle.can_upload(u):
-			column.add_child(_hud_button("%s %d/%d" % [_obj("verb", "Upload"), battle.upload + 1, battle.upload_turns], _on_upload))
+			acts.add_child(FightHud.act(str(_obj("verb", "Upload")), "action_expose", true, _on_upload))
 		var hurt = battle.stabilize_target(u)
 		if hurt != null:
-			column.add_child(_hud_button("Stabilize %s" % hurt.name, _on_stabilize))
+			acts.add_child(FightHud.act("Stabilize", "action_aid", true, _on_stabilize))
 		var up = battle.revive_target(u)
 		if up != null:
-			column.add_child(_hud_button("Get %s up" % up.name, _on_revive))
+			acts.add_child(FightHud.act("Get up", "action_recruit", true, _on_revive))
 		if battle.can_leave(u):
-			column.add_child(_hud_button("Leave", _on_leave))
+			acts.add_child(FightHud.act("Leave", "▼", battle.objective_done(), _on_leave))
+		if u.ap >= 1 and not (battle.nonviolent and not battle.shots_fired):
+			acts.add_child(FightHud.act("Overwatch", "◎", false, _on_overwatch))
+	if aimed == null:
+		return   # nobody tapped: the yard keeps that side of the screen
+	if battle.mission:
 		if battle.can_persuade(u, aimed):
-			column.add_child(_hud_button("Persuade %d%%" % battle.persuade_chance(u), _on_persuade))
-		elif aimed != null and aimed.wavering and aimed.alive():
+			column.add_child(FightHud.choice("Persuade %d%%" % battle.persuade_chance(u), [], false, false, _on_persuade, AIM_W))
+		elif aimed.wavering and aimed.alive():
 			# Talk-down is the point of a wavering guard: show it, and what it needs (8.5 pass).
 			var can_talk: bool = u.is_you or u.cls == "talker"
-			var pb := _hud_button("Persuade: get within %d" % (Battle.PERSUADE_RANGE + (1 if u.cls == "talker" else 0)) if can_talk else "Persuade: You or a talker", _on_persuade)
+			var need := "Get within %d" % (Battle.PERSUADE_RANGE + (1 if u.cls == "talker" else 0)) if can_talk else "Only You or a talker"
+			var pb := FightHud.choice("Persuade", [need], false, false, _on_persuade, AIM_W)
 			pb.disabled = true
 			column.add_child(pb)
 		if battle.can_subdue(u, aimed):
-			column.add_child(_hud_button("Subdue" if battle.subdue_cost(u, aimed) == 1 else "Subdue\n(whole turn)", _on_subdue))
-		elif aimed != null and aimed.alive() and aimed.side == Battle.REGIME and Battle._cheb(u.pos, aimed.pos) == 1:
+			column.add_child(FightHud.choice("Subdue", ["Quiet, by hand" if battle.subdue_cost(u, aimed) == 1 else "By hand. Takes the whole turn"], false, false, _on_subdue, AIM_W))
+		elif aimed.alive() and aimed.side == Battle.REGIME and Battle._cheb(u.pos, aimed.pos) == 1:
 			# No hidden rules: say why the hand-to-hand option isn't there.
-			var why := "Subdue: needs both moves"
-			if battle.shield_blocks(u, aimed):
-				why = "Subdue: his shield.\nGet behind him"
-			var sb2 := _hud_button(why, _on_subdue)
+			var sb2 := FightHud.choice("Subdue", ["His shield: get behind him" if battle.shield_blocks(u, aimed) else "Needs both moves"], false, false, _on_subdue, AIM_W)
 			sb2.disabled = true
 			column.add_child(sb2)
-		if u.ap >= 1 and not (battle.nonviolent and not battle.shots_fired):
-			column.add_child(_hud_button("Overwatch", _on_overwatch))
-	var c := 0
-	var label := "Shoot"
-	var loud_warn := false
-	if aimed != null:
-		var pv: Dictionary = battle.shot_preview(u, aimed)
-		c = pv.chance
-		if c > 0:
-			label = "Shoot %d%%\n%s" % [c, "downs him" if pv.result == "down" else "wounds him"]
-			var breaks: int = battle.breaks_on_hit(aimed)
-			if breaks > 0:
-				label += " · he breaks" if pv.result != "down" else " · %d break%s" % [breaks, "" if breaks == 1 else "s"]
-			if pv.noise > 0 and not battle.alarm:
-				label += " · ALARM" if battle.trips_alarm(pv.noise) else " · +%d noise" % pv.noise
-			# Why the number is what it is (height, facing, shields, class): one short line.
-			var why_parts: Array[String] = []
-			for part in pv.get("parts", []):
-				why_parts.append("%s %s%d" % [part[0], "+" if int(part[1]) > 0 else "", int(part[1])])
-			if not why_parts.is_empty():
-				label += "\n" + " · ".join(why_parts)
-			if pv.get("first_shot", false):
-				label += "\nFIRST SHOT: ends the peace"
-				loud_warn = true
-			var ours: int = battle.alive_units(Battle.US).size()
-			var theirs: int = battle.alive_units(Battle.REGIME).size()
-			if battle.goes_loud() and ours < theirs:
-				label += "\nGOES LOUD · %d vs %d" % [ours, theirs]
-				loud_warn = true
-		else:
-			label = "No line of sight"
+	var pv: Dictionary = battle.shot_preview(u, aimed)
+	var c: int = pv.chance
+	var title := "Shoot %d%%" % c
+	var notes: Array[String] = []
+	var warn := false
 	if u.ap < 1:
-		label = "Shoot (no AP left)"
-		loud_warn = false
-	elif aimed == null:
-		label = "Shoot: tap a guard"
-	var shoot := _hud_button(label, _on_shoot)
+		title = "Shoot"
+		notes.append("No moves left")
+	elif c <= 0:
+		title = "Shoot"
+		notes.append("No line of sight")
+	else:
+		var does := "Downs him" if pv.result == "down" else "Wounds him"
+		var breaks: int = battle.breaks_on_hit(aimed)
+		if breaks > 0:
+			does += ", he breaks" if pv.result != "down" else ", %d break%s" % [breaks, "s" if breaks == 1 else ""]
+		if pv.noise > 0 and not battle.alarm:
+			does += " · ALARM" if battle.trips_alarm(pv.noise) else " · +%d noise" % pv.noise
+		notes.append(does)
+		# Why the number is what it is (height, facing, shields, class): one short line.
+		var why: Array[String] = []
+		for part in pv.get("parts", []):
+			why.append("%s %s%d" % [part[0], "+" if int(part[1]) > 0 else "", int(part[1])])
+		if not why.is_empty():
+			notes.append(" · ".join(why))
+		if pv.get("first_shot", false):
+			notes.append("FIRST SHOT: ends the peace")
+			warn = true
+		var ours: int = battle.alive_units(Battle.US).size()
+		var theirs: int = battle.alive_units(Battle.REGIME).size()
+		if battle.goes_loud() and ours < theirs:
+			notes.append("GOES LOUD · %d vs %d" % [ours, theirs])
+			warn = true
+	var shoot := FightHud.choice(title, notes, true, warn, _on_shoot, AIM_W)
 	shoot.disabled = c <= 0 or u.ap < 1
 	column.add_child(shoot)
-	for b in column.get_children():
-		b.custom_minimum_size = Vector2(COLUMN_W - 10, 64)
-	if c > 0:
-		shoot.add_theme_font_size_override("font_size", 18)
-		shoot.custom_minimum_size = Vector2(COLUMN_W - 10, 70 + 24 * (label.count("\n") - 1) if label.count("\n") > 1 else (96 if loud_warn else 70))
-		if loud_warn:
-			shoot.add_theme_color_override("font_color", C_RED)
 
 
 ## Tool targeting overlay: valid targets faint, the chosen 3x3 strong; lights
@@ -968,6 +1069,9 @@ func _apply_dark() -> void:
 		for l in lamps:
 			lamp_energy[l] = l.light_energy
 	var off: bool = battle.mission and battle.dark > 0
+	if painted != null:
+		painted.north_lamps(not off)
+		return
 	for l in lamps:
 		l.light_energy = lamp_energy[l] * (0.08 if off and l.position.z < -2.0 else 1.0)
 	if junction_lamp:
@@ -1032,7 +1136,7 @@ func _frame_camera() -> void:
 func _fits(at: Vector3, target: Vector3, pts: Array[Vector2i]) -> bool:
 	cam.global_transform = Transform3D(Basis(), at).looking_at(target)
 	var vp := get_viewport().get_visible_rect().size
-	var safe := Rect2(24, TOP_H + 34, vp.x - COLUMN_W - 40, vp.y - BOTTOM_H - TOP_H - 70)
+	var safe := Rect2(30, TOP_H + 30, vp.x - 60, vp.y - BOTTOM_H - TOP_H - 40)
 	for p in pts:
 		var w := to_world(p) + Vector3(0, _ground(p), 0)
 		for y in [0.0, 1.9]:
@@ -1063,16 +1167,10 @@ func _tool_column(u) -> void:
 		"radio":
 			cost = Battle.NOISE_RADIO_FAIL
 			info = "%d%%: 2 ringed guards leave\nfail: all alert, " % battle.radio_chance() + _noise_note(cost)
-	var l := _hud_label(info, 17, C_RED if ready and battle.trips_alarm(cost) else C_FG)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(l)
-	var ok := _hud_button("Confirm", _confirm_tool)
+	var ok := FightHud.choice("Confirm", info.split("\n"), true, ready and battle.trips_alarm(cost), _confirm_tool, AIM_W)
 	ok.disabled = not ready
+	column.add_child(FightHud.choice("Cancel", [], false, false, func(): _start_tool(""), AIM_W))
 	column.add_child(ok)
-	column.add_child(_hud_button("Cancel", func(): _start_tool("")))
-	for b in column.get_children():
-		if b is Button:
-			b.custom_minimum_size = Vector2(COLUMN_W - 10, 64)
 
 
 ## "+4 noise", or "+4 noise: ALARM, 3 riot police in 2" when it would trip it.
@@ -1144,50 +1242,26 @@ func _tile_poly(p: Vector2i, inset: float) -> PackedVector2Array:
 func _draw_overlay() -> void:
 	if battle == null:
 		return
-	var bodies := _body_rects()
-	for y in range(Battle.H):
-		for x in range(Battle.W):
-			var p := Vector2i(x, y)
-			var t: int = battle.tile(p)
-			if t != Battle.FLOOR and t != Battle.HIGH:
-				continue
-			var poly := _tile_poly(p, 0.04)
-			if tile_fill.has(p):
-				var fill: Color = tile_fill[p]
-				# The grid is 2D, drawn over the 3D cast: thin the fill where a body stands so the
-				# tiles don't paint over people (Nov 25, real 3D cast).
-				var r := Rect2(poly[0], Vector2.ZERO)
-				for q in poly:
-					r = r.expand(q)
-				for b: Rect2 in bodies:
-					if b.intersects(r):
-						fill.a *= TILE_UNDER_BODY
-						break
-				overlay.draw_colored_polygon(poly, fill)
-			var line := poly.duplicate()
-			line.append(poly[0])
-			overlay.draw_polyline(line, Color(0.9, 0.9, 0.85, 0.13), 1.0, true)
-	_draw_cover_marks()
 	_draw_smoke()
 	_draw_map_labels()
 	_draw_checker_path()
 	_draw_rings()
 
 
-const TILE_UNDER_BODY := 0.2
-
-## Screen boxes of the standing cast (feet to head), for _draw_overlay.
-func _body_rects() -> Array[Rect2]:
-	var out: Array[Rect2] = []
-	var up := Vector3(0, 1.8, 0)
-	for u in battle.units:
-		if not unit_nodes.has(u) or not unit_nodes[u].visible or not u.alive():
+## A chalk line round each patch of marked ground, instead of a box round every tile in it.
+func _edge_lines() -> Array:
+	var out := []
+	for p: Vector2i in tile_fill:
+		var c: Color = tile_fill[p]
+		if c == C_DARK or c == C_THREAT_SHOOT or (selected != null and p == selected.pos):
 			continue
-		var feet: Vector3 = unit_nodes[u].global_position
-		var a := cam.unproject_position(feet)
-		var b := cam.unproject_position(feet + up)
-		var h := a.distance_to(b)
-		out.append(Rect2(Vector2(minf(a.x, b.x) - h * 0.22, b.y), Vector2(absf(a.x - b.x) + h * 0.44, h * 0.92)))
+		var o := Vector3(p.x - 7.0, _ground(p) + 0.026, p.y - 9.5)
+		for e in [[Vector2i(0, -1), Vector3(0, 0, 0), Vector3(1, 0, 0)], [Vector2i(1, 0), Vector3(1, 0, 0), Vector3(1, 0, 1)],
+				[Vector2i(0, 1), Vector3(1, 0, 1), Vector3(0, 0, 1)], [Vector2i(-1, 0), Vector3(0, 0, 1), Vector3(0, 0, 0)]]:
+			var q: Vector2i = p + e[0]
+			if tile_fill.get(q, Color.TRANSPARENT) == c or (selected != null and q == selected.pos):
+				continue
+			out.append([o + e[1], o + e[2], Color(c, 0.9), 0.055])
 	return out
 
 
@@ -1220,6 +1294,9 @@ func _process(delta: float) -> void:
 		top_overlay.queue_redraw()
 	_update_rigs()
 	_update_bodies()
+	_update_rings()
+	if painted != null:
+		painted.light_people()
 
 
 func _feet(u) -> Vector3:
@@ -1301,7 +1378,7 @@ func _marker_layout(font: Font, at: Vector2, t: String) -> Array:
 		t = t if t.begins_with("▼") else "▼ " + t
 	at.y = clampf(at.y, TOP_H + 26, vp.y - BOTTOM_H - 8)
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
-	at.x = clampf(at.x, w / 2 + 8, vp.x - COLUMN_W - w / 2 - 12)
+	at.x = clampf(at.x, w / 2 + 8, vp.x - _right() - w / 2 - 12)
 	return [Rect2(at.x - w / 2 - 5, at.y - 18, w + 10, 23), t]
 
 
@@ -1386,9 +1463,10 @@ func _draw_march() -> void:
 
 ## Cover on the move range (8.5 pass, veteran: "no cover markers"): a bar on each tile edge that
 ## faces cover. Thin = half cover (barrels, barriers), thick = full (containers, the box).
-func _draw_cover_marks() -> void:
+func _cover_lines() -> Array:
+	var out := []
 	if selected == null or busy or battle.side != Battle.US or tool_mode != "":
-		return
+		return out
 	for p in tile_fill:
 		if tile_fill[p] != C_MOVE and tile_fill[p] != C_SNEAK and p != selected.pos:
 			continue
@@ -1396,12 +1474,10 @@ func _draw_cover_marks() -> void:
 			var t: int = battle.tile(p + d) if Battle.in_bounds(p + d) else Battle.FLOOR
 			if t != Battle.HALF and t != Battle.FULL and t != Battle.BOX:
 				continue
-			var c := to_world(p) + Vector3(0, _ground(p) + 0.03, 0)
-			var e := Vector3(d.x, 0, d.y) * 0.42
-			var side := Vector3(d.y, 0, -d.x) * 0.3
-			var a := cam.unproject_position(c + e - side)
-			var b := cam.unproject_position(c + e + side)
-			overlay.draw_line(a, b, Color(0.95, 0.95, 0.9, 0.9), 5.0 if t != Battle.HALF else 2.5, true)
+			var c := to_world(p) + Vector3(0, _ground(p) + 0.03, 0) + Vector3(d.x, 0, d.y) * 0.40
+			var side := Vector3(d.y, 0, -d.x) * 0.28
+			out.append([c - side, c + side, Color(0.97, 0.95, 0.88, 0.95), 0.13 if t != Battle.HALF else 0.06])
+	return out
 
 
 ## Smoke: soft grey puffs over each cloud's 3x3, drawn above the grid.
@@ -1419,38 +1495,43 @@ func _draw_smoke() -> void:
 				overlay.draw_circle(a, a.distance_to(b), Color(C_SMOKE, 0.16))
 
 
-## Team ring under every standing unit. The near half is drawn solid and the
-## far half faint, so the ring reads as lying on the ground behind the legs.
-func _draw_rings() -> void:
-	var hit := _tool_affected() if tool_mode != "" else []
+## The rings under feet are chalk too (scripts/tactics/ground_marks.gd). Redrawn only when what they say changes.
+func _update_rings() -> void:
+	if battle == null:
+		return
 	for u in battle.units:
-		if not unit_nodes.has(u) or not u.alive():
+		if not unit_nodes.has(u):
+			continue
+		if not ring_nodes.has(u):
+			ring_nodes[u] = [GroundMarks.node(world_root), ""]
+		var n: MeshInstance3D = ring_nodes[u][0]
+		n.visible = u.alive() and unit_nodes[u].visible
+		if not n.visible:
 			continue
 		var col: Color = C_RING_US if u.side == Battle.US else (C_RING_WAVER if u.wavering else C_RING_REGIME)
-		var c := _feet(u)
-		var pts := PackedVector2Array()
+		if u == selected:
+			col = Color(1.0, 0.93, 0.78)
+		var key := "%s %s %s" % [col, u.facing != Vector2i.ZERO, u == selected]
+		if ring_nodes[u][1] != key:
+			ring_nodes[u][1] = key
+			n.mesh = GroundMarks.ring(Color(col, 0.95), u.facing != Vector2i.ZERO, u == selected)
+		n.position = unit_nodes[u].global_position + Vector3(0, 0.034, 0)
+		if u.facing != Vector2i.ZERO:
+			n.rotation.y = atan2(-u.facing.x, -u.facing.y)
+
+
+## A tool being aimed: a white outer ring on every guard it would affect.
+func _draw_rings() -> void:
+	if tool_mode == "":
+		return
+	for u in _tool_affected():
+		if not unit_nodes.has(u) or not u.alive():
+			continue
+		var outer := PackedVector2Array()
 		for i in range(25):
 			var a := TAU * i / 24.0
-			pts.append(cam.unproject_position(c + Vector3(cos(a), 0, sin(a)) * 0.4))
-		overlay.draw_colored_polygon(pts.slice(0, 24), Color(col, 0.32))
-		var near := pts.slice(0, 13)   # +z half faces the camera
-		var far := pts.slice(12, 25)
-		overlay.draw_polyline(far, Color(col, 0.55), 2.5, true)
-		overlay.draw_polyline(near, col, 4.5 if u == selected else 3.5, true)
-		if u.facing != Vector2i.ZERO:
-			# Facing at a glance: a wedge on the ring pointing where he looks (his back is the other side).
-			var f := Vector3(u.facing.x, 0, u.facing.y)
-			var side := Vector3(-f.z, 0, f.x)
-			var wedge := PackedVector2Array([cam.unproject_position(c + f * 0.72), cam.unproject_position(c + f * 0.42 + side * 0.2),
-				cam.unproject_position(c + f * 0.42 - side * 0.2)])
-			overlay.draw_colored_polygon(wedge, col)
-		if hit.has(u):
-			# Tool preview: a white outer ring on every guard the tool would affect.
-			var outer := PackedVector2Array()
-			for i in range(25):
-				var a := TAU * i / 24.0
-				outer.append(cam.unproject_position(c + Vector3(cos(a), 0, sin(a)) * 0.58))
-			overlay.draw_polyline(outer, C_TOOL, 2.5, true)
+			outer.append(cam.unproject_position(_feet(u) + Vector3(cos(a), 0, sin(a)) * 0.58))
+		overlay.draw_polyline(outer, C_TOOL, 2.5, true)
 
 
 ## With a guard tapped: his best hit chance on each of ours standing in his reach.
@@ -1534,9 +1615,14 @@ func _draw_tags() -> void:
 		top_overlay.draw_string(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, unit_tags[u][1])
 
 
+## How much of the right side is taken: the card for a tapped guard, or just the margin.
+func _right() -> float:
+	return COLUMN_W + AIM_W if column.get_child_count() > 0 else float(COLUMN_W)
+
+
 ## Never clipped by the screen edge or the button column, nor hidden under the top or bottom bar.
-static func _clamp_tag(r: Rect2, vw: float, vh: float) -> Rect2:
-	r.position.x = clampf(r.position.x, 4.0, vw - COLUMN_W - r.size.x - 6.0)
+func _clamp_tag(r: Rect2, vw: float, vh: float) -> Rect2:
+	r.position.x = clampf(r.position.x, 4.0, vw - _right() - r.size.x - 6.0)
 	r.position.y = clampf(r.position.y, TOP_H + 2.0, vh - BOTTOM_H - r.size.y - 4.0)
 	return r
 
@@ -1548,12 +1634,12 @@ static func _hits(r: Rect2, placed: Array[Rect2]) -> bool:
 	return false
 
 
-## Collapsed tag for bunched units: initial + hearts ("K ♥"), guards just hearts.
+## Collapsed tag for bunched units: an initial, or a guard's ? or !, plus hearts once someone is hurt.
 func _short_tag(u) -> String:
 	if u.side != Battle.US:
-		return ("W " if u.wavering else "") + _hearts(u.hp)
-	var t: String = ("You" if u.is_you or u.name == "You" else u.name.left(1)) + " " + _hearts(u.hp)
-	return t + (" ◎" if u.overwatch else "")
+		return ("W " if u.wavering else "") + (_hearts(u.hp) if u.hp < Battle.MAX_HP or u == aimed else ("?" if u.state == Battle.PATROL else "!"))
+	var t: String = "You" if u.is_you or u.name == "You" else u.name.left(1)
+	return t + (" " + _hearts(u.hp) if u.hp < Battle.MAX_HP else "") + (" ◎" if u.overwatch else "")
 
 
 ## White Flag nerve: filled diamonds left of NERVE ("◆◆◇" = one drained). Breaks at none.
@@ -1875,7 +1961,7 @@ func _move_selected(p: Vector2i, sneak: bool) -> void:
 	var tw := create_tween()
 	for step in path:
 		tw.tween_callback(Sfx.fx.bind("step", -9.0 if sneak else 0.0))  # sneaking is quieter
-		tw.tween_property(n, "position", to_world(step) + Vector3(0, _ground(step), 0), 0.2 if sneak else 0.12)
+		tw.tween_property(n, "position", to_world(step) + Vector3(0, _ground(step), 0), STEP_SNEAK if sneak else STEP_RUN)
 	await tw.finished
 	busy = false
 	_refresh()
@@ -1975,6 +2061,10 @@ func _flash(from, to, hit: bool, last_on_target := true) -> void:
 		feel.shake(0.12)
 	_body_shoot(from, to)
 	var a := to_world(from.pos) + Vector3(0, _ground(from.pos) + 1.35, 0)
+	if painted != null:
+		painted.flash(self, a)
+		_pop(to, "HIT" if hit else "MISS", Color(1.0, 0.4, 0.3) if hit else C_MUTED)
+		return
 	var light := OmniLight3D.new()
 	light.position = a
 	light.light_color = Color(1.0, 0.75, 0.4)
@@ -2019,15 +2109,22 @@ func _on_end_turn() -> void:
 	_refresh()
 	# 8.5 pass (first-timer: "the enemy turn takes your squad apart and you can't see how"): one
 	# guard at a time, then each shot on its own beat, then a card listing what happened.
-	var tw := create_tween()
-	var moved := 0
+	# Patrols walk their round together; anyone who is onto you moves on his own, so you see who did what.
+	var rounds := create_tween().set_parallel(true)
+	var after: Array[Array] = []
+	rounds.tween_interval(0.05)
 	for u in battle.units:
-		if u.side == Battle.REGIME and before.has(u) and before[u] != u.pos and unit_nodes.has(u):
-			tw.tween_callback(Sfx.fx.bind("step", -6.0))  # their boots on the gravel, as they set off
-			tw.tween_property(unit_nodes[u], "position", to_world(u.pos) + Vector3(0, _ground(u.pos), 0), ENEMY_STEP)
-			moved += 1
-	tw.tween_interval(0.25)
-	await tw.finished
+		if u.side != Battle.REGIME or not before.has(u) or before[u] == u.pos or not unit_nodes.has(u):
+			continue
+		var way := _way(before[u], u.pos)
+		if u.state == Battle.PATROL:
+			rounds.tween_subtween(_walk(u, way))
+		else:
+			after.append([u, way])
+	await rounds.finished
+	for a in after:
+		await _walk(a[0], a[1]).finished
+	await get_tree().create_timer(0.2, false).timeout
 	var shots: Array = battle.log.slice(log_start).filter(func(l): return _shot_line(l))
 	for i in shots.size():
 		_flash_from_line(shots[i], shots.slice(i + 1))
@@ -2041,6 +2138,36 @@ func _on_end_turn() -> void:
 		selected = left[0] if not left.is_empty() else null
 	_refresh()
 	_save_fight()  # checkpoint at the start of each of your turns
+
+
+## Someone walking tile by tile, boots and all.
+func _walk(u, way: Array[Vector2i]) -> Tween:
+	var tw := create_tween()
+	for p in way:
+		tw.tween_callback(Sfx.fx.bind("step", -6.0))
+		tw.tween_property(unit_nodes[u], "position", to_world(p) + Vector3(0, _ground(p), 0), ENEMY_STEP)
+	return tw
+
+
+## The way round the cover from `a` to `b`: the rules only say where a guard ended up. Other people don't block it.
+func _way(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
+	var from := {a: a}
+	var q: Array[Vector2i] = [a]
+	while not q.is_empty() and not from.has(b):
+		var p: Vector2i = q.pop_front()
+		for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
+			var n: Vector2i = p + d
+			if Battle.in_bounds(n) and not from.has(n) and battle.tile(n) in [Battle.FLOOR, Battle.HIGH]:
+				from[n] = p
+				q.append(n)
+	var out: Array[Vector2i] = []
+	if not from.has(b):
+		out.append(b)
+		return out
+	while b != a:
+		out.push_front(b)
+		b = from[b]
+	return out
 
 
 func _flash_from_line(line: String, later: Array = []) -> void:
@@ -2689,9 +2816,11 @@ func _update_bodies() -> void:
 		elif body_shot_until.get(u, 0) > now:
 			want = "c/shoot"
 		elif moving:
-			want = "c/sneak" if sneak_walk and u == selected else ("c/run" if u.nerve <= 0 else ("c/injured_walk" if u.hp <= 1 else "c/walk"))
+			want = "c/sneak" if sneak_walk and u == selected else ("c/injured_walk" if u.hp <= 1 and u.side == Battle.US else ("c/run" if u.side == Battle.US or u.nerve <= 0 or u.state != Battle.PATROL else "c/walk"))
 			var d: Vector3 = feet - seen[0]
-			n.rotation.y = atan2(d.x, d.z) + PI
+			n.rotation.y = lerp_angle(n.rotation.y, atan2(d.x, d.z) + PI, minf(1.0, get_process_delta_time() * 14.0))
+		elif u.hidden and u.side == Battle.US:
+			want = "c/crouch_walk"   # keeping low: the crouch, held still
 		elif ap.current_animation in ["c/hit"] and ap.is_playing():
 			want = "c/hit"
 		if want != "c/shoot":
@@ -2700,7 +2829,10 @@ func _update_bodies() -> void:
 		# clip too, or a dead body gets up and falls again every clip length (fresh-eyes, Nov 25).
 		var once := want == "c/death" or want == "c/shoot"
 		if ap.current_animation != want and not (once and ap.assigned_animation == want):
-			ap.play(want, 0.15)
+			var still: bool = want == "c/crouch_walk" and u.hidden
+			ap.play(want, 0.15, 0.0 if still else 1.0)
+			if still:
+				ap.seek(0.35, true)
 			if want == "c/shoot":
 				ap.seek(SHOOT_FROM, true)
 		body_seen[u] = [feet, u.hp]
@@ -2723,7 +2855,9 @@ func _body_shoot(from, to) -> void:
 
 # ---------- first-minute coach (standards/08: teach by doing, 4 words, once) ----------
 
-const ENEMY_STEP := 0.32      # seconds per guard's move on the regime turn (one at a time)
+const STEP_RUN := 0.21        # seconds a tile: about 4.8 m a second, what the run clip covers (0.12 skated)
+const STEP_SNEAK := 0.34
+const ENEMY_STEP := 0.30      # seconds a tile for a guard on the regime turn
 const ENEMY_SHOT_GAP := 0.4    # seconds between their shots
 const COACH_FILE := "user://coach.cfg"
 var coach: Label
@@ -2734,12 +2868,12 @@ func _build_coach(ui: CanvasLayer) -> void:
 	cfg.load(COACH_FILE)
 	if cfg.get_value("seen", "move", false) or "--autoplay" in OS.get_cmdline_user_args():
 		return
-	coach = _hud_label("Tap a blue tile", 30, C_FG)
+	coach = _hud_label("Tap inside the white line to move", 28, C_FG)
 	coach.autowrap_mode = TextServer.AUTOWRAP_OFF
 	coach.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	coach.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	coach.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	coach.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	coach.position.y -= BOTTOM_H + 64
+	coach.position.y = TOP_H + 6
 	coach.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	coach.add_theme_constant_override("outline_size", 10)
 	# A solid pill, not see-through text (Blitzo, build 75: it read as semi-transparent over the board).
@@ -2752,23 +2886,22 @@ func _build_coach(ui: CanvasLayer) -> void:
 	pill.content_margin_bottom = 8
 	coach.add_theme_stylebox_override("normal", pill)
 	ui.add_child(coach)
-	var tw := create_tween().set_loops()
+	var tw := coach.create_tween().set_loops()
 	tw.tween_property(coach, "modulate:a", 0.85, 0.7)
 	tw.tween_property(coach, "modulate:a", 1.0, 0.7)
 
 
-## The coach pill sits above the bottom bar; if a goal marker would sit under it, lift the pill above the marker.
+## The coach pill hangs under the noise bar, over the far end of the yard; if a goal marker is there, it goes below that.
 func _keep_coach_clear() -> void:
 	if coach == null or not is_instance_valid(coach) or not coach.visible or battle == null:
 		return
-	var vp := get_viewport().get_visible_rect().size
-	var home_y := vp.y - BOTTOM_H - 64 - coach.size.y
+	var home_y := TOP_H + 6.0
 	var r := Rect2(coach.global_position.x, home_y, coach.size.x, coach.size.y)
 	for m in goal_marker_rects():
 		if r.grow(4).intersects(m):
-			home_y = minf(home_y, m.position.y - coach.size.y - 8)
+			home_y = maxf(home_y, m.end.y + 8)
 			r.position.y = home_y
-	coach.global_position.y = maxf(home_y, TOP_H + 8.0)   # never onto the top bar (Blitzo, build 78)
+	coach.global_position.y = home_y   # under the noise bar, never onto it (Blitzo, build 78)
 
 
 ## The first move teaches it: the hint goes, for good.
@@ -2797,20 +2930,19 @@ func _show_card(title: String, body: String, buttons: Array, wide := 640) -> Pan
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
-	var sb := _panel_style()
-	sb.bg_color = Color(C_PANEL, 0.95)
-	sb.border_color = C_ACCENT
-	sb.set_border_width_all(2)
+	var sb := FightHud.box(Poster.CREAM, Poster.BLACK, 5, 0.0, 22)
+	sb.shadow_color = Color(0, 0, 0, 0.45)
+	sb.shadow_size = 14
 	p.add_theme_stylebox_override("panel", sb)
 	hud_layer.add_child(p)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 10)
 	p.add_child(v)
-	var t := _hud_label(title, 28, C_ACCENT)
-	v.add_child(t)
-	var b := _hud_label(body, 21, C_FG)
+	v.add_child(FightHud.words(title.to_upper(), _fs(36), Poster.RED))
+	var b := _hud_label(body, 21, Poster.BLACK)
 	b.custom_minimum_size = Vector2(wide, 0)
 	v.add_child(b)
+	log_label.visible = false   # the card says it
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	row.alignment = BoxContainer.ALIGNMENT_END
@@ -2824,7 +2956,8 @@ func _show_card(title: String, body: String, buttons: Array, wide := 640) -> Pan
 		cb.call()
 	for bt in buttons:
 		var act: Callable = once.bind(bt[1])
-		var btn := _hud_button(bt[0], act)
+		var btn := _hud_button(str(bt[0]).to_upper(), act)
+		FightHud.skin(btn, Poster.RED if bt == buttons[-1] else Poster.BLACK, Poster.CREAM, Poster.BLACK, 4)
 		btn.custom_minimum_size = Vector2(200, 64)
 		btn.gui_input.connect(_card_touch.bind(btn, act))
 		row.add_child(btn)
@@ -2857,6 +2990,8 @@ func _close_card() -> void:
 			p.queue_free()
 			card_closed_ms = Time.get_ticks_msec()
 			card_closed_frame = Engine.get_process_frames()
+	if log_label != null:
+		log_label.visible = true
 	brief_panel = null
 	regime_panel = null
 
@@ -2993,12 +3128,12 @@ func _show_tip(key: String) -> void:
 	if tip_label == null or not is_instance_valid(tip_label):
 		tip_label = _hud_label("", 21, C_FG)
 		tip_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		tip_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		tip_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		tip_label.offset_top = TOP_H + 8
-		tip_label.offset_left = 24
-		tip_label.offset_right = -COLUMN_W - 20
-		tip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tip_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-		tip_label.add_theme_constant_override("outline_size", 10)
+		tip_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		tip_label.add_theme_color_override("font_color", Poster.BLACK)
+		tip_label.add_theme_stylebox_override("normal", FightHud.box(Poster.CREAM, Poster.BLACK, 3, 0.0, 8))
 		tip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hud_layer.add_child(tip_label)
 	tip_label.text = TIPS[key]

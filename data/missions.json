@@ -8,6 +8,7 @@
    "theme": "yard",
    "brief": "Get to the signal box at the north end of the depot. Work it on two separate turns and the raid footage plays on every screen in the district. Then get out by the south edge.",
    "objective": {
+    "goal": "Air the footage",
     "noun": "signal box",
     "verb": "Upload",
     "start": "the upload",

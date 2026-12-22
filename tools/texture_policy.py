@@ -34,6 +34,9 @@ POLICY = [
     ("assets/ui/opening/*", 0.85, 0),
     ("assets/ui/story/*", 0.82, 0),            # ending art and story stills shown in game (NOOT)
     ("assets/props/*", 0.85, 512),
+    ("assets/painted/brush.png", 0.9, 0),      # brush strokes, tiled over everything painted
+    ("assets/painted/*/ground_*", 0.95, 0),    # baked lamp light: numbers, not a picture
+    ("assets/painted/*", 0.88, 0),
 ]
 SKIP_EXT = (".hdr", ".exr")   # HDR skies keep their own import
 
