@@ -102,6 +102,7 @@ func _run() -> void:
 	expect(bug_done, "bug report checks ran to the end")
 	await _fight_save_checks()
 	expect(fight_done, "mid-fight save checks ran to the end")
+	await _swipe_lists()
 	await _desk_tap_checks()
 	await _fit_cases()
 	await _touch_first_weeks()
@@ -640,6 +641,81 @@ func _reach(scene: Node, name: String, bad: Array[String], from: Node = null) ->
 			from = scene.screen
 	for p in ScreenFit.problems(from, root.get_visible_rect()):
 		bad.append(name + ": " + p)
+
+
+## The job list, swiped from wherever a finger lands (Dec 22: on a tester's iPhone it said "more below" and was right, but a
+## swipe only took in the thin gaps between the cards, so See Teodor was out of reach). A swipe scrolls and presses
+## nothing, See Teodor can be got to and tapped, and a tap that wobbles is still a tap.
+func _swipe_lists() -> void:
+	var st = root.get_node("Settings")
+	for size in st.TEXT_SCALES.size():
+		st.set_value("text_size", size)
+		change_scene_to_file("res://scenes/game.tscn")
+		await _frames(4)
+		var g = current_scene
+		g.new_opts = {"tutorial": false}
+		g._new_run()
+		g.s.week = 3
+		g.s.teodor.state = "met"
+		g.show_district()
+		await _frames(3)
+		if size == 2:
+			await _swipe_all(g, g.screen, "the week's page at HUGE")
+		expect(await _touch(g, "Assign a job") and g.overlay != null, "text size %d: a tap opens the job list" % size)
+		var lists: int = await _swipe_all(g, g.overlay, "text size %d: the job list" % size)
+		expect(lists == 1, "text size %d: the job list runs past the screen" % size)
+		var sc: ScrollContainer = g.overlay.find_children("*", "ScrollContainer", true, false)[0]
+		sc.scroll_vertical = 0
+		await _frames(2)
+		await _swipe(sc.get_global_rect().position + sc.size * Vector2(0.25, 0.85), -sc.size.y * 0.7)
+		if size > 0:
+			await _swipe(sc.get_global_rect().position + sc.size * Vector2(0.25, 0.85), -sc.size.y * 0.7)
+		var teodor := _tile(g.overlay, "See Teodor")
+		var seen := teodor != null and _shown(teodor).has_point(teodor.get_global_rect().get_center())
+		expect(seen, "text size %d: a thumb on the cards brings See Teodor up" % size)
+		if not seen:
+			continue
+		var at := teodor.get_global_rect().get_center()
+		await _finger(at, true)
+		for i in 3:   # a thumb that wobbles six pixels
+			var d := InputEventScreenDrag.new()
+			d.position = root.get_final_transform() * (at + Vector2(0, -2.0 * (i + 1)))
+			d.relative = root.get_final_transform().basis_xform(Vector2(0, -2))
+			Input.parse_input_event(d)
+			Input.flush_buffered_events()
+			await process_frame
+		await _finger(at + Vector2(0, -6), false)
+		await _frames(3)
+		expect(g.overlay == null and g.plan.size() == 1 and g.plan.values()[0].action == "see_teodor", "text size %d: a shaky tap on See Teodor sends someone (%s)" % [size, g.plan])
+	st.values = st.DEFAULTS.duplicate()
+	st.save_settings()
+
+
+func _swipe_all(g, from: Node, what: String) -> int:
+	var n := 0
+	for sc: ScrollContainer in from.find_children("*", "ScrollContainer", true, false):
+		var bar := sc.get_v_scroll_bar()
+		if not sc.is_visible_in_tree() or bar.max_value - bar.page < 8.0:
+			continue
+		n += 1
+		var box := sc.get_global_rect()
+		var stuck: Array[String] = []
+		var where: String = g.where
+		var over = g.overlay
+		var planned := JSON.stringify(g.plan)
+		for fx in [0.12, 0.37, 0.63, 0.88]:
+			for fy in [0.45, 0.65, 0.9]:
+				sc.scroll_vertical = 0
+				await _frames(2)
+				var spot := box.position + box.size * Vector2(fx, fy)
+				await _swipe(spot, -minf(140.0, box.size.y * 0.4))
+				if not is_instance_valid(sc) or g.where != where or g.overlay != over or JSON.stringify(g.plan) != planned:
+					expect(false, "%s: a swipe from %s pressed something" % [what, spot])
+					return n
+				if sc.scroll_vertical <= 0:
+					stuck.append(str(Vector2i(spot)))
+		expect(stuck.is_empty(), "%s: a swipe scrolls from anywhere on it (stuck from %d of 12: %s)" % [what, stuck.size(), ", ".join(stuck)])
+	return n
 
 
 func _button(n: Node, text: String) -> Button:
