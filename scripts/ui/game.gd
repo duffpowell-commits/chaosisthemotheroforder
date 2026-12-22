@@ -293,9 +293,14 @@ func show_dialogue(node: String, on_done: Callable) -> void:
 	_dialogue_step()
 
 
+## Who set the meeting up, when it wasn't you ("" otherwise). Vig, Dec 22: Mara was sent and the page said AGENT: YOU.
+var dlg_with := ""
+
+
 func _dialogue_step() -> void:
 	var ev: Dictionary = dlg_runner.next()
 	if ev.type == "end":
+		dlg_with = ""
 		dlg_done.call(dlg_runner.vars)
 		return
 	_clear()
@@ -320,7 +325,9 @@ func _dialogue_step() -> void:
 		left.add_child(_spacer(10))
 		var me := _hbox(10)
 		me.add_child(_polaroid(load(face_of("You")), Vector2(110, 110), 3.0))
-		me.add_child(_typed("AGENT:\nYOU", 20, C_INK_SOFT))
+		var in_room := _typed("TALKING:\nYOU" + ("\n%s GOT YOU IN" % dlg_with.to_upper() if dlg_with not in ["", "You"] else ""), 20, C_INK_SOFT)
+		in_room.name = "in_room"
+		me.add_child(in_room)
 		left.add_child(me)
 		row.add_child(left)
 	# Right: the transcript card.
@@ -605,6 +612,8 @@ func _play_scenes(scenes: Array, entries: Array, done: Callable) -> void:
 		done.call()
 		return
 	var scene: Dictionary = scenes.pop_front()
+	# The talks are yours whoever was sent (every one is written for You), so the page says who got you in the room.
+	dlg_with = str(s.operatives[int(entries[scene.entry].op)].name) if scene.has("entry") else ""
 	show_dialogue(scene.node, func(vars: Dictionary):
 		if scene.has("entry") and vars.has("choice"):
 			entries[scene.entry].choice = str(vars.choice)
@@ -1043,6 +1052,7 @@ func _commit(entry: Dictionary, choice: String) -> void:
 		message.text = err
 		return
 	plan = trial
+	_save_plan()   # on disk now: a killed app says no goodbye
 	show_district()
 
 

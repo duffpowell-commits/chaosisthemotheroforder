@@ -240,6 +240,8 @@ static func _job(game, a: String, zone: String, who: String) -> Dictionary:
 		j.say = "Fill the streets, and this place is free."
 	elif a == "recruit" and zone != "" and not game.in_yards() and Campaign.sentiment_state(int(run.districts[zone].support)) in ["Sympathetic", "Ready"] and int(run.districts[zone].certainty) > 0:
 		j.fx = "+2 of us, +1 heat"
+	if a in ["meet", "see_teodor", "confess"]:
+		j.say = str(j.say) + " Whoever goes sets it up. You do the talking."
 	for e in game.plan.values():
 		if e.action == a and str(e.get("zone", "")) == zone and str(e.get("who", "")) == who:
 			j.ops.append(int(e.op))

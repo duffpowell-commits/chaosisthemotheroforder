@@ -6,6 +6,7 @@ extends SceneTree
 
 const RunState = preload("res://scripts/sim/run_state.gd")
 const Rules = preload("res://scripts/sim/rules.gd")
+const Campaign = preload("res://scripts/sim/campaign.gd")
 const ScreenFit = preload("res://tools/screen_fit.gd")
 
 var ok := true
@@ -106,6 +107,9 @@ func _run() -> void:
 	expect(fight_done, "mid-fight save checks ran to the end")
 	await _desk_tap_checks()
 	await _fit_cases()
+	await _plan_survives_a_dead_app()
+	await _who_is_talking()
+	await _swipe_lists()
 	await _touch_first_weeks()
 	await _reach_checks()
 	expect(reach_done, "reach checks ran to the end")
@@ -464,6 +468,68 @@ func _swipe(from: Vector2, dy: float) -> void:
 
 ## Vig, Dec 22: weeks 1 to 3 and the first fight's brief, start to finish by touch. Nothing here presses a button in
 ## code; the only thing it reads from the game is which screen it is on.
+## The app killed with no goodbye (a phone out of memory, a browser tab gone): nothing tells the game it's closing, so a
+## job has to be on disk the moment it's given (Vig, Dec 22: Continue brought back week 1 with nobody on a job).
+func _plan_survives_a_dead_app() -> void:
+	for f in ["user://run.save", "user://plan.save", "user://fight.save"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+	change_scene_to_file("res://scenes/game.tscn")
+	await _frames(4)
+	var g = current_scene
+	g.new_opts = {"tutorial": false}
+	g._new_run()
+	g._commit({"action": "aid", "op": 1, "zone": "depot"}, "")
+	g._commit({"action": "listen", "op": 2, "zone": "dorms"}, "")
+	g._commit({"action": "listen", "op": 1, "zone": "depot"}, "")   # and Mara moved
+	var want := JSON.stringify(g.plan)
+	var plan := FileAccess.get_file_as_string(g.PLAN_PATH) if FileAccess.file_exists(g.PLAN_PATH) else ""
+	var run := FileAccess.get_file_as_string(g.SAVE_PATH)
+	g.s = null   # dead: no focus-out, nothing written on the way down
+	change_scene_to_file("res://scenes/game.tscn")
+	await _frames(4)
+	g = current_scene
+	expect(FileAccess.get_file_as_string(g.SAVE_PATH) == run and plan != "", "jobs are on disk as soon as they're given")
+	g._continue_run()
+	await _frames(2)
+	expect(g.plan.size() == 2 and JSON.stringify(g.plan) == want, "killed without a goodbye, Continue has the same two jobs (%s)" % [g.plan])
+	expect(g.s.week == 1 and g.s.to_json() == run, "and the week and what you have are as they were: a plan isn't paid for until the week ends")
+	g.screen.get_node("page")._send({"action": "listen", "zone": "dorms", "person": ""}, 2, true)   # Kesh taken off
+	g.s = null
+	change_scene_to_file("res://scenes/game.tscn")
+	await _frames(4)
+	g = current_scene
+	g._continue_run()
+	await _frames(2)
+	expect(g.plan.size() == 1 and g.plan.has(1), "taken off, he stays off (%s)" % [g.plan])
+	var before: int = g.s.supplies
+	g._commit({"action": "aid", "op": 1, "zone": "depot"}, "")
+	g._end_week()
+	await _frames(2)
+	expect(g.s.week == 2 and before - int(g.s.supplies) == 2 and not FileAccess.file_exists(g.PLAN_PATH), "the week is paid for once and the plan is gone with it (supplies %d to %d)" % [before, g.s.supplies])
+
+
+## The talks are yours whoever sets them up, so the page says who that was (Vig, Dec 22).
+func _who_is_talking() -> void:
+	for op in [1, 0]:
+		change_scene_to_file("res://scenes/game.tscn")
+		await _frames(4)
+		var g = current_scene
+		g.new_opts = {"tutorial": false}
+		g._new_run()
+		await _frames(2)
+		expect(await _touch(g, "", _tile(g, "MEET TEODOR")) and g.overlay != null, "Meet Teodor opens its sheet")
+		expect(g.overlay.find_children("*", "Label", true, false).any(func(l): return l.text.contains("You do the talking")), "the sheet says you do the talking")
+		await _touch(g, "", _tile(g.overlay, "MARA" if op == 1 else "YOU"))
+		await _touch(g, "END THE WEEK")
+		var talk: Label = g.find_child("in_room", true, false)
+		while talk == null and g.where.begins_with("dialogue"):   # his photo is up from his first line
+			g._dialogue_step()
+			await _frames(1)
+			talk = g.find_child("in_room", true, false)
+		var says: String = talk.text.replace("\n", " ") if talk != null else "nothing"
+		expect(says == ("TALKING: YOU MARA GOT YOU IN" if op == 1 else "TALKING: YOU"), "the talk says who's there: %s" % says)
+
+
 func _touch_first_weeks() -> void:
 	var st = root.get_node("Settings")
 	for size in range(st.TEXT_SCALES.size()):
@@ -676,3 +742,88 @@ func _desk_tap_checks() -> void:
 	expect(_tile(g, "MARA") != null, "her name is on the job")
 	await _touch(g, "", _tile(g, "FEED PEOPLE"))
 	expect(await _touch(g, "", _tile(g.overlay, "MARA")) and g.plan.is_empty(), "tapped again, she's off it")
+
+
+## Every list that runs past its box, swiped from wherever a finger lands (Dec 22: on a tester's iPhone the public job
+## list said "more below" and was right, but a swipe only took in the thin gaps between the cards, so See Teodor was
+## out of reach). A swipe scrolls and presses nothing; a shaky tap still presses.
+func _swipe_lists() -> void:
+	root.size = Vector2i(1280, 720)
+	var st = root.get_node("Settings")
+	st.set_value("text_size", 2)
+	change_scene_to_file("res://scenes/game.tscn")
+	await _frames(4)
+	var g = current_scene
+	g.new_opts = {"tutorial": false}
+	g._new_run()
+	var s = g.s
+	s.phase = "city"
+	s.act = 3
+	s.week = 30
+	s.event = {}
+	for id in s.districts:
+		s.districts[id].open = true
+	while s.ready_operatives().size() < 12 and Campaign._add_cast_operative(s) != "":
+		pass
+	var lists := 0
+	g.DistrictPage.open(g, "")
+	await _frames(2)
+	lists += await _swipe_all(g, g.screen, "the people on the map")
+	g.DistrictPage.open(g, "kell")
+	var page = g.screen.get_node("page")
+	page.sheet(page.jobs[0])
+	await _frames(2)
+	lists += await _swipe_all(g, g.overlay, "who goes, with twelve people")
+	# A thumb that wobbles is still a tap.
+	for sc: ScrollContainer in g.overlay.find_children("*", "ScrollContainer", true, false):
+		sc.scroll_vertical = 0
+	await _frames(2)
+	var b: BaseButton = g.overlay.find_child("who_0", true, false)
+	var at := b.get_global_rect().get_center()
+	await _finger(at, true)
+	for i in 3:
+		var d := InputEventScreenDrag.new()
+		d.position = root.get_final_transform() * (at + Vector2(0, -2.0 * (i + 1)))
+		d.relative = root.get_final_transform().basis_xform(Vector2(0, -2))
+		Input.parse_input_event(d)
+		Input.flush_buffered_events()
+		await process_frame
+	await _finger(at + Vector2(0, -6), false)
+	await _frames(2)
+	expect(g.plan.has(0), "a tap that wobbles six pixels still sends You")
+	for i in 14:
+		s.report.append("A long week, line %d. Somebody stood in a doorway and somebody else remembered it." % i)
+	g._close_overlay()
+	g.show_report()
+	await _frames(2)
+	lists += await _swipe_all(g, g.screen, "a long week's report")
+	expect(lists == 3, "the long lists were all there to swipe (%d)" % lists)
+	st.values = st.DEFAULTS.duplicate()
+	st.save_settings()
+
+
+func _swipe_all(g, from: Node, what: String) -> int:
+	var n := 0
+	for sc: ScrollContainer in from.find_children("*", "ScrollContainer", true, false):
+		var bar := sc.get_v_scroll_bar()
+		if not sc.is_visible_in_tree() or bar.max_value - bar.page < 8.0:
+			continue
+		n += 1
+		var box := sc.get_global_rect()
+		var stuck: Array[String] = []
+		var where: String = g.where
+		var over = g.overlay
+		var planned := JSON.stringify(g.plan)
+		for fx in [0.12, 0.37, 0.63, 0.88]:
+			for fy in [0.45, 0.65, 0.9]:
+				sc.scroll_vertical = 0
+				await _frames(2)
+				var spot := box.position + box.size * Vector2(fx, fy)
+				await _swipe(spot, -minf(140.0, box.size.y * 0.4))
+				if not is_instance_valid(sc) or g.where != where or g.overlay != over or JSON.stringify(g.plan) != planned:
+					expect(false, "%s: a swipe from %s pressed something" % [what, spot])
+					return n
+				if sc.scroll_vertical <= 0:
+					stuck.append(str(Vector2i(spot)))
+		expect(stuck.is_empty(), "%s: a swipe scrolls from anywhere on it (stuck from %d of 12: %s)" % [what, stuck.size(), ", ".join(stuck)])
+	return n
