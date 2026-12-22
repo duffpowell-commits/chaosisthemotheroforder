@@ -17,6 +17,7 @@ var bug_done := false
 var fight_done := false
 var reach_done := false
 var weeks_done := 0
+var tips_done := false
 
 
 func _init() -> void:
@@ -110,6 +111,8 @@ func _run() -> void:
 	await _plan_survives_a_dead_app()
 	await _who_is_talking()
 	await _swipe_lists()
+	await _tips_uncover()
+	expect(tips_done, "tip checks ran to the end")
 	await _touch_first_weeks()
 	await _reach_checks()
 	expect(reach_done, "reach checks ran to the end")
@@ -528,6 +531,41 @@ func _who_is_talking() -> void:
 			talk = g.find_child("in_room", true, false)
 		var says: String = talk.text.replace("\n", " ") if talk != null else "nothing"
 		expect(says == ("TALKING: YOU MARA GOT YOU IN" if op == 1 else "TALKING: YOU"), "the talk says who's there: %s" % says)
+
+
+## The tip about a guard's nerve lay right over that guard's nerve (Dec 22, played by touch in a phone-size browser).
+## Tap every guard in turn: at each text size and screen shape the tip hides neither him nor his name, nor the shot buttons.
+func _tips_uncover() -> void:
+	var st = root.get_node("Settings")
+	var was := root.size
+	for look in [[0, Vector2i(1280, 720)], [2, Vector2i(1280, 720)], [0, Vector2i(1688, 780)], [2, Vector2i(1280, 960)]]:
+		root.size = look[1]
+		st.values = st.DEFAULTS.duplicate()
+		st.set_value("text_size", look[0])
+		change_scene_to_file("res://scenes/game.tscn")
+		await _frames(5)
+		current_scene._fight_now()
+		await _frames(20)
+		var t = current_scene
+		t._close_card()
+		var hidden := []
+		for g in t.battle.alive_units("regime"):
+			g.state = "alert"
+			t.aimed = g
+			t._refresh()
+			t._show_tip("nerve")
+			await create_timer(0.8).timeout
+			var tip: Rect2 = t.tip_label.get_global_rect()
+			var over: bool = tip.intersects(t._with_tag(g)) or not root.get_visible_rect().encloses(tip)
+			for b in t.column.get_children():
+				over = over or tip.intersects(b.get_global_rect())
+			if over:
+				hidden.append("%s under %s" % [g.name, tip])
+		expect(hidden.is_empty(), "text size %d, %dx%d: the tip leaves the guard it is about and the shot buttons in sight %s" % [look[0], look[1].x, look[1].y, hidden])
+	root.size = was
+	st.values = st.DEFAULTS.duplicate()
+	st.save_settings()
+	tips_done = true
 
 
 func _touch_first_weeks() -> void:

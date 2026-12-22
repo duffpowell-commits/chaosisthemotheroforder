@@ -1102,6 +1102,8 @@ func _apply_dark() -> void:
 
 
 func _frame_camera() -> void:
+	if not is_inside_tree():
+		return   # the phone was turned as the fight closed
 	var ours: Array = battle.alive_units(Battle.US)
 	if ours.is_empty() or cam_offset == Vector3.ZERO:
 		return
@@ -3309,9 +3311,54 @@ func _show_tip(key: String) -> void:
 	tip_label.text = TIPS[key]
 	tip_label.visible = true
 	tip_label.modulate.a = 1.0
+	_place_tip()
 	var tw := create_tween()
-	tw.tween_interval(7.0)
+	tw.tween_interval(0.6)
+	tw.tween_callback(_place_tip)   # the camera has settled on whoever was tapped
+	tw.tween_interval(6.4)
 	tw.tween_property(tip_label, "modulate:a", 0.0, 0.6)
+
+
+## The tip sits under the top bar unless that hides something: first the guard it is about, with his name and nerve over
+## his head, then the shot buttons, anyone else and the log. Then it goes to the nearest height that hides the least.
+func _place_tip() -> void:
+	if tip_label == null or not tip_label.visible:
+		return
+	var view := get_viewport().get_visible_rect().size
+	var box := tip_label.get_combined_minimum_size()
+	var top := float(TOP_H + 8)
+	var best := top
+	var least := INF
+	var y := top
+	while y < end_btn.get_global_rect().position.y - box.y - 8.0:
+		var hides := _tip_hides(Rect2(Vector2((view.x - box.x) / 2.0, y), box))
+		if hides < least:
+			least = hides
+			best = y
+		y += 24.0
+	tip_label.position.y = best
+
+
+func _tip_hides(at: Rect2) -> int:
+	var n := 0
+	if aimed != null and at.intersects(_with_tag(aimed)):
+		n += 100
+	for b in column.get_children():
+		if b is Control and b.is_visible_in_tree() and at.intersects(b.get_global_rect()):
+			n += 100
+	for g in battle.alive_units(Battle.REGIME) + battle.alive_units(Battle.US):
+		if at.intersects(_with_tag(g)):
+			n += 10
+	if log_label.visible and log_label.text != "" and at.intersects(log_label.get_global_rect()):
+		n += 1
+	return n
+
+
+## Somebody's body on the screen, and the name over it.
+func _with_tag(u) -> Rect2:
+	var foot := cam.unproject_position(to_world(u.pos) + Vector3(0, _ground(u.pos), 0))
+	var head := cam.unproject_position(to_world(u.pos) + Vector3(0, _ground(u.pos) + 1.9, 0))
+	return Rect2(foot, Vector2.ZERO).expand(head).grow_individual(40, 60, 40, 0)
 
 
 ## 8.5 pass renders: docs/renders/8_5/ (brief, cover marks + goal markers, regime turn card, a tip).
