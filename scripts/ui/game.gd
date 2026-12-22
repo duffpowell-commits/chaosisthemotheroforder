@@ -1109,7 +1109,7 @@ func zone_name(z: String) -> String:
 
 ## A planned job in a few words, for its row on the assignments list.
 func entry_label(e: Dictionary) -> String:
-	var who_name := str(Data.recruit(e.who).get("short", Data.recruit(e.who).get("name", e.who))) if e.get("who", "") != "" else ""
+	var who_name := str(Data.recruit(e.who).get("short", Data.recruit(e.who).get("name", e.who))) if e.get("who", "") != "" else ("Teodor" if e.action == "confess" else "")   # a yards plan names nobody: there is only him
 	var txt: String = str(Text.JOBS.get(e.action, {"title": e.action}).title).replace("%s", who_name)
 	if e.action == "op":
 		txt = str(Data.mission(Campaign.next_op(s, e.zone)).get("name", "The operation"))
