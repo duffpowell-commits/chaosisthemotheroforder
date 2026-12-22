@@ -26,7 +26,7 @@ mixed type). The dossier planner, the action picker and the zone cards are gone;
   Words: `Text.JOBS`, and one dry line per job per district in `data/district_words.json` (first drafts, for the writing lane).
 - **Type:** Anton for names, buttons and numbers, Open Sans for sentences, nothing else on these pages. Nothing you have to read is
   under 18 px at any TEXT SIZE. The typewriter face is still on the report, dialogue and event screens.
-- **Pictures:** 24 posters (held by them / freed by you) plus the map, `assets/ui/districts`, 8.7 MB imported. Built in code from
+- **Pictures:** 24 posters (held by them / freed by you) plus the map, `assets/ui/districts`, 8.7 MB imported. To make room (the browser pack has to stay under 50 MB for older iPhones) the exports leave out the MakeHuman crowd, the covered car and the cardboard box: only the old street captures load them, never the game. Built in code from
   `tools/districts` (README there), no paid generation. Held by force is the "theirs" picture with their slate printed in our red.
 - **Wide phones:** these pages fill the screen (4:3 to about 20:9) by changing the canvas, `DistrictPage.fit_canvas`; every other
   screen is still 1280x720 with bars.
