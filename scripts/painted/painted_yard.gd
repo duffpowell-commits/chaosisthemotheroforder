@@ -5,6 +5,7 @@ extends RefCounted
 ## lamps, so turning the north lamps off is one uniform and an old phone draws the same picture as a new one.
 
 const DIR := "res://assets/painted/rail_yards/"
+const CAST := "res://assets/painted/cast/"
 const WARM := Vector3(1.45, 0.86, 0.42)
 const COLD := Vector3(0.92, 1.12, 1.38)
 const MOON_DIR := Vector3(0.45, 0.78, 0.43)
@@ -20,7 +21,7 @@ var on := Vector2.ONE
 var yard_mat: ShaderMaterial
 var yard_node: MeshInstance3D
 var ground_mat: ShaderMaterial
-var people := {}          # Node3D -> {"mats": [ShaderMaterial], "casts": [ShaderMaterial]}
+var people := {}          # Node3D -> {"kind", "skin": MeshInstance3D, "mat", "cast": ShaderMaterial, "at": Vector3}
 var halos := []           # [Sprite3D, north?]
 var _flash_tw: Tween
 
@@ -78,19 +79,15 @@ func build(parent: Node3D, light: bool) -> void:
 		_halo(parent, h[0], h[1], h[2], h[3])
 
 
-## GRAPHICS LOW, turned on or off in the middle of a fight: the lighter yard, lighter bodies, no bump maps. Same picture.
+## GRAPHICS LOW, turned on or off in the middle of a fight: the lighter yard and lighter bodies. Same picture.
 func set_low(light: bool) -> void:
 	if light == low or yard_node == null:
 		return
 	low = light
 	yard_node.mesh = load(DIR + ("yard_low.res" if low else "yard_high.res"))
 	for n in people:
-		if not is_instance_valid(n):
-			continue
-		for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
-			mi.lod_bias = 0.35 if low else 1.0
-		for m: ShaderMaterial in people[n].mats:
-			m.set_shader_parameter("use_nrm", not low and m.get_shader_parameter("nrm") != null)
+		if is_instance_valid(n):
+			_weigh(people[n])
 
 
 func _halo(parent: Node3D, at: Vector3, c: Color, size: float, north: bool) -> void:
@@ -112,41 +109,52 @@ func _halo(parent: Node3D, at: Vector3, c: Color, size: float, north: bool) -> v
 	halos.append([s, north])
 
 
-## Paints someone the fight has just put in the yard (render_test.gd _meshy_person): their own texture, our light.
+## Someone's light body (tools/painted/cast.py): the skeleton and clips of the Meshy one, a third of the triangles, one picture.
+static func body(kind: String) -> Node3D:
+	var n: Node3D = (load(CAST + kind + ".scn") as PackedScene).instantiate()
+	n.set_meta("kind", kind)
+	return n
+
+
+## Paints someone the fight has just put in the yard (render_test.gd _meshy_person): their own colours, our light, and a
+## second, rougher body that lies on the ground as their shadow.
 func dress(n: Node3D, regime: bool, tint: Color) -> void:
-	var mats: Array[ShaderMaterial] = []
-	var casts: Array[ShaderMaterial] = []
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
-		if mi.mesh == null:
-			continue
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if mi.mesh is BoxMesh:   # the pistol
 			var gm := StandardMaterial3D.new()
 			gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			gm.albedo_color = Color(0.045, 0.045, 0.05)
 			mi.material_override = gm
-			continue
-		mi.lod_bias = 0.35 if low else 1.0
-		for i in mi.mesh.get_surface_count():
-			var s := mi.get_active_material(i) as StandardMaterial3D
-			if s == null:
-				continue
-			var m := ShaderMaterial.new()
-			m.shader = load("res://shaders/painted/person.gdshader")
-			m.set_shader_parameter("tex", s.albedo_texture)
-			m.set_shader_parameter("nrm", s.normal_texture)
-			m.set_shader_parameter("use_nrm", not low and s.normal_texture != null)
-			m.set_shader_parameter("brush", load("res://assets/painted/brush.png"))
-			m.set_shader_parameter("tint", tint * (1.15 if regime else 0.95))
-			m.set_shader_parameter("desat", 0.35 if regime else 0.0)
-			m.set_shader_parameter("edge", 0.95 if regime else 0.55)
-			var c := ShaderMaterial.new()
-			c.shader = load("res://shaders/painted/cast.gdshader")
-			m.next_pass = c
-			mi.set_surface_override_material(i, m)
-			mats.append(m)
-			casts.append(c)
-	people[n] = {"mats": mats, "casts": casts, "at": Vector3.INF}
+	var b: Node3D = n.get_node("Body")
+	var skin: MeshInstance3D = b.get_node("Armature/Skeleton3D/body")
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/painted/person.gdshader")
+	m.set_shader_parameter("brush", load("res://assets/painted/brush.png"))
+	m.set_shader_parameter("tint", tint * (1.15 if regime else 0.95))
+	m.set_shader_parameter("desat", 0.35 if regime else 0.0)
+	m.set_shader_parameter("edge", 0.95 if regime else 0.55)
+	skin.material_override = m
+	var shade := MeshInstance3D.new()
+	shade.name = "shade"
+	shade.mesh = load(CAST + str(b.get_meta("kind")) + "_shadow.res")
+	shade.skin = skin.skin
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var c := ShaderMaterial.new()
+	c.shader = load("res://shaders/painted/cast.gdshader")
+	shade.material_override = c
+	shade.extra_cull_margin = 4.0   # it lies further out than the body it is made of
+	skin.get_parent().add_child(shade)
+	shade.skeleton = NodePath("..")
+	people[n] = {"kind": str(b.get_meta("kind")), "skin": skin, "mat": m, "cast": c, "at": Vector3.INF}
+	_weigh(people[n])
+
+
+## The heavier or the lighter body, and its picture.
+func _weigh(e: Dictionary) -> void:
+	var k: String = CAST + e.kind + ("_low" if low else "_high")
+	e.skin.mesh = load(k + ".res")
+	e.mat.set_shader_parameter("tex", load(k + ".png"))
 
 
 ## Every frame, for whoever moved: which lamps reach them here, and which way their shadow falls.
@@ -173,14 +181,13 @@ func _light(e: Dictionary, p: Vector3) -> void:
 	var cold := (LAMP_C - chest).normalized()
 	var dir := MOON_DIR * (r.w * 0.45) + south * r.x * on.x * 1.5 + north * r.y * on.y * 1.4 + cold * r.z * on.y * 1.3 + Vector3(0, 0.05, 0)
 	dir = dir.normalized()
-	for m: ShaderMaterial in e.mats:
-		m.set_shader_parameter("dir_ws", south)
-		m.set_shader_parameter("dir_wn", north)
-		m.set_shader_parameter("dir_c", cold)
-		m.set_shader_parameter("reach", Vector4(r.x * on.x, r.y * on.y, r.z * on.y, r.w))
-	for c: ShaderMaterial in e.casts:
-		c.set_shader_parameter("dir", dir)
-		c.set_shader_parameter("ground", p.y)
+	var m: ShaderMaterial = e.mat
+	m.set_shader_parameter("dir_ws", south)
+	m.set_shader_parameter("dir_wn", north)
+	m.set_shader_parameter("dir_c", cold)
+	m.set_shader_parameter("reach", Vector4(r.x * on.x, r.y * on.y, r.z * on.y, r.w))
+	e.cast.set_shader_parameter("dir", dir)
+	e.cast.set_shader_parameter("ground", p.y)
 
 
 ## How much of each lamp group reaches chest height at `p` (south, north, cold, moon), from the baked half-tile grid.
@@ -225,5 +232,4 @@ func _set_flash(v: float, at: Vector3) -> void:
 	yard_mat.set_shader_parameter("flash", f)
 	ground_mat.set_shader_parameter("flash", f)
 	for n in people:
-		for m: ShaderMaterial in people[n].mats:
-			m.set_shader_parameter("flash", f)
+		people[n].mat.set_shader_parameter("flash", f)

@@ -2021,3 +2021,21 @@ func test_the_painted_yard_stays_light_enough_for_an_old_phone() -> void:
 		var m: ArrayMesh = load("res://assets/painted/rail_yards/yard_%s.res" % row[0])
 		var tris := m.surface_get_array_index_len(0) / 3
 		check(m.get_surface_count() == 1 and tris <= row[1], "%s: %d triangles in one draw, at most %d" % [row[0], tris, row[1]])
+
+
+func test_the_painted_cast_is_light_and_brings_no_heavy_pictures() -> void:
+	for who in ["duff", "mara", "kesh", "teodor", "guard"]:
+		for row in [["high", 9500], ["low", 3800], ["shadow", 2400]]:
+			var m: ArrayMesh = load("res://assets/painted/cast/%s_%s.res" % [who, row[0]])
+			var tris := m.surface_get_array_index_len(0) / 3
+			check(tris <= row[1], "%s %s: %d triangles, at most %d (tools/painted/cast.py)" % [who, row[0], tris, row[1]])
+		var deps := ResourceLoader.get_dependencies("res://assets/painted/cast/%s.scn" % who)
+		check(deps.is_empty(), "%s.scn pulls in nothing else, above all not the 2K Meshy pictures: %s" % [who, deps])
+
+
+func test_painted_shaders_say_what_their_colours_mean() -> void:
+	# Android's renderer works in linear light, the browser's doesn't. A shader that skips paint() looks right in one only.
+	for f in DirAccess.get_files_at("res://shaders/painted"):
+		if f.ends_with(".gdshader"):
+			var code := FileAccess.get_file_as_string("res://shaders/painted/" + f)
+			check(code.contains("ALBEDO = paint(") and not code.contains("source_color"), "%s goes through paint(), with no source_color" % f)

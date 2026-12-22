@@ -278,6 +278,10 @@ func _build_painted_air() -> void:
 	add_child(we)
 
 
+func _meshy_body(kind: String) -> Node3D:
+	return PaintedYard.body(kind) if painted != null else super(kind)
+
+
 ## High and low for the painted yards (docs/painted-look.md): smooth edges cost a phone little and the paint needs them.
 func apply_graphics() -> void:
 	super()
@@ -1102,8 +1106,9 @@ func _frame_camera() -> void:
 		if Battle._cheb(g.pos, focus.pos) <= FRAME_GUARD_RANGE:
 			foes.append(g.pos)
 	var all: Array[Vector2i] = []
-	for u in ours:
-		all.append(u.pos)
+	for u in battle.units:
+		if u.side == Battle.US and (u.alive() or u.downed()):   # whoever is down still has to be reached
+			all.append(u.pos)
 	# The whole squad if that still leaves them big enough to see (on the first turn, whatever it takes: nobody should
 	# start a fight off the edge of the screen), then who is close, then the home framing.
 	var goal := CAM_HOME + cam_offset
@@ -1381,6 +1386,8 @@ func _draw_map_labels() -> void:
 		return
 	var font := _map_font()
 	var at := cam.unproject_position(to_world(battle.junction) + Vector3(0, 1.7, 0))
+	if at.y < TOP_H + 12:
+		return   # off the top: the noise bar is there
 	var t := "⚡ FLOODLIGHT"
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	overlay.draw_rect(Rect2(at.x - 4, at.y - 17, w + 8, 21), Color(0.05, 0.06, 0.07, 0.6))
@@ -1620,6 +1627,8 @@ func _draw_tags() -> void:
 	var placed: Array[Rect2] = markers.duplicate()
 	if coach != null and is_instance_valid(coach) and coach.visible:
 		placed.append(coach.get_global_rect())   # the pill draws over tags; keep them out from under it
+	if log_label.text != "":
+		placed.append(Rect2(log_label.global_position, Vector2(330, log_label.size.y)))
 	var h := TAG_SIZE + 4.0
 	for e in entries:
 		var u = e[0]
@@ -1675,11 +1684,11 @@ static func _hits(r: Rect2, placed: Array[Rect2]) -> bool:
 	return false
 
 
-## Collapsed tag for bunched units: an initial, or a guard's ? or !, plus hearts once someone is hurt.
+## Collapsed tag for bunched units: just the name, or a guard's ? or !, plus hearts once someone is hurt.
 func _short_tag(u) -> String:
 	if u.side != Battle.US:
 		return ("W " if u.wavering else "") + (_hearts(u.hp) if u.hp < Battle.MAX_HP or u == aimed else ("?" if u.state == Battle.PATROL else "!"))
-	var t: String = "You" if u.is_you or u.name == "You" else u.name.left(1)
+	var t: String = _short_name(u)
 	return t + (" ◎" if u.overwatch else "")
 
 

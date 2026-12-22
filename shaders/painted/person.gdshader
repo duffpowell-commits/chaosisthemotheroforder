@@ -4,9 +4,7 @@ render_mode unshaded, cull_disabled, shadows_disabled;
 // The painted cast. The lamps that reach this person, and from where, come from the baked probes (scripts/painted/painted_yard.gd),
 // so a face turns toward its light and nobody costs a shadow map. Highlights are held down: a face never goes white.
 uniform sampler2D tex : filter_linear_mipmap;
-uniform sampler2D nrm : hint_normal, filter_linear_mipmap;
 uniform sampler2D brush : repeat_enable, filter_linear_mipmap;
-uniform bool use_nrm = false;
 uniform vec3 tint = vec3(1.0);
 uniform float desat = 0.0;
 uniform float edge = 0.55;           // the sky on their shoulders; a guard gets a hard cold edge so he never sinks into the night
@@ -26,10 +24,6 @@ float ramp(vec3 n, vec3 d) { float x = smoothstep(-0.08, 0.46, dot(n, d)); retur
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	vec3 n = NORMAL;
-	if (use_nrm) {
-		vec3 m = texture(nrm, UV).rgb * 2.0 - 1.0;
-		n = normalize(TANGENT * m.x * 0.7 + BINORMAL * m.y * 0.7 + NORMAL * max(m.z, 0.3));
-	}
 	if (!FRONT_FACING) { n = -n; }
 	n = normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	vec3 base = texture(tex, UV).rgb * tint;

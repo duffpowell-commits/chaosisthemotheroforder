@@ -288,7 +288,7 @@ func _meshy_person(kind: String, pos: Vector3, rot_y: float, parent: Node3D) -> 
 	outer.position = pos
 	outer.rotation.y = deg_to_rad(rot_y + 180.0)
 	parent.add_child(outer)
-	var body: Node3D = (load("res://assets/characters/meshy/%s.glb" % kind) as PackedScene).instantiate()
+	var body := _meshy_body(kind)
 	body.name = "Body"
 	body.rotation.y = PI
 	outer.add_child(body)
@@ -296,7 +296,7 @@ func _meshy_person(kind: String, pos: Vector3, rot_y: float, parent: Node3D) -> 
 	# under the street grade. Cloth isn't metal: matte it, and let the texture glow a little so a
 	# body reads in the dark yard (hero always readable, standards/07).
 	for mi: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
-		for i in mi.mesh.get_surface_count():
+		for i in (mi.mesh.get_surface_count() if mi.mesh != null else 0):
 			var m := mi.get_active_material(i) as StandardMaterial3D
 			if m == null:
 				continue
@@ -329,6 +329,11 @@ func _meshy_person(kind: String, pos: Vector3, rot_y: float, parent: Node3D) -> 
 	gun.scale = Vector3.ONE / maxf(skel.global_transform.basis.get_scale().x, 0.0001)
 	gun.position = Vector3(0, 8.0, 4.0)
 	return outer
+
+
+## The painted fights swap in their own light bodies here (tactical.gd).
+func _meshy_body(kind: String) -> Node3D:
+	return (load("res://assets/characters/meshy/%s.glb" % kind) as PackedScene).instantiate()
 
 
 func _person(kind: String, pos: Vector3, rot_y: float, parent: Node3D, shield := false, tints := {}, anim := "idle", walk_speed := 0.0) -> Node3D:
