@@ -55,3 +55,4 @@ Rule tests hold the yard and the cast to these. The same fight before this drew 
 1. `tools/painted/yard.py` builds the yard on the mission's own map and bakes what each lamp reaches; `pack.gd` saves a high and a low copy. A test fails if the map moves and the yard doesn't.
 2. Every painted shader ends in `paint()`. Android and the browser read colour numbers differently, and without it a phone shows the yard washed-out grey.
 3. Look at it in both renderers before showing it: `--rendering-method mobile` and `--rendering-method gl_compatibility`.
+4. Watch the browser pack: with this yard and the twelve districts it is 48.9 MB, and CI stops at 50. The next yard (about 1.5 MB) needs room made first; the pole kit (6 MB) and the old cast (5 MB) are the biggest things only the older-style fights use.
