@@ -45,6 +45,13 @@ func _run() -> void:
 				s.zones.dorms.sentiment = 45
 			g.show_district()
 			await _snap("%s/yards_week%d.png" % [out, week])
+			if week == 2:
+				g.plan = {1: {"action": "aid", "op": 1, "zone": "dorms", "choice": ""}}
+				g.show_district()
+				g.screen.get_node("page").sheet(g.screen.get_node("page").jobs[0])
+				await _snap(out + "/yards_sheet.png")
+				g._close_overlay()
+				g.plan = {}
 	s.phase = "city"
 	s.act = 3
 	s.week = 27

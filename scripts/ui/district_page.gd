@@ -752,14 +752,17 @@ func sheet(j: Dictionary) -> void:
 	sc.size = Vector2(m.size.x - 436, m.size.y - 122)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	paper.add_child(sc)
-	var cols := maxi(3, int(sc.size.x / 200.0))
-	var tw := (sc.size.x - 14.0) / cols
-	var th := 200.0
 	var ready: Array = s.ready_operatives()
 	var people := ready.duplicate()
 	for i in s.operatives.size():
 		if not i in ready and not s.operatives[i].dead and int(s.operatives[i].out_weeks) > 0:
 			people.append(i)
+	# A small cell gets big faces; twelve people still fit, in rows that scroll.
+	var most_across := maxi(3, int(sc.size.x / 200.0))
+	var cols := clampi(people.size(), 3, most_across)
+	var rows := ceili(people.size() / float(cols))
+	var tw := (sc.size.x - 14.0) / cols
+	var th := clampf((sc.size.y - 6.0) / rows, 200.0, 330.0)
 	var field := Control.new()
 	field.custom_minimum_size = Vector2(tw * cols, th * ceilf(people.size() / float(cols)))
 	sc.add_child(field)
@@ -775,15 +778,18 @@ func sheet(j: Dictionary) -> void:
 		var q := ink(b)
 		q.box(Rect2(5, 6, r.size.x - 4, r.size.y - 4), Color(BLACK, 0.45))
 		q.box(Rect2(0, 0, r.size.x - 4, r.size.y - 4), RED if here else Color("fbf6e6"), BLACK, 4.0)
-		var a := minf(96.0, r.size.x * 0.52)
+		var a := clampf(minf(th - 108.0, r.size.x - 24.0), 96.0, 210.0) if rows == 1 or th > 230.0 else 96.0
 		face(b, i, Rect2(10, 10, a, a), CREAM, BLACK, 3.0)
 		var ink_c := CREAM if here else BLACK
 		head(b, str(who_.name), 25, ink_c, Rect2(8, a + 12, r.size.x - 20, 30))
 		var cls: String = Campaign.cls_of(s, i)
 		var sub: String = "Going. Tap to undo" if here else ("Out %d more week%s" % [who_.out_weeks, "" if int(who_.out_weeks) == 1 else "s"] if hurt \
 			else ("On: " + g.entry_label(g.plan[i]).get_slice(" · ", 0) if busy else ("No jobs left" if full else (cls.capitalize() if cls != "" else "Free"))))
+		var beside: bool = r.size.x - a > 100.0   # room next to the face for a word
+		if busy and not beside:
+			sub += ". Tap to move"
 		words(b, sub, 18, ink_c if here else (BLOOD if busy or hurt else BLACK), Rect2(8, a + 40, r.size.x - 20, r.size.y - a - 46))
-		if busy:
+		if busy and beside:
 			words(b, "Tap to move", 18, BLACK, Rect2(a + 16, 12, r.size.x - a - 26, 60))
 		b.disabled = hurt or full
 		if b.disabled:
