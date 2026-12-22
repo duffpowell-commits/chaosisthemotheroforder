@@ -2041,6 +2041,17 @@ func test_painted_shaders_say_what_their_colours_mean() -> void:
 			check((code.contains("ALBEDO = paint(") or code.contains("ALBEDO = beam(")) and not code.contains("source_color"), "%s goes through paint(), with no source_color" % f)
 
 
+## A browser has no system fonts, so a sign the lettering lacks shows as a box ("LIVE" and "ON AIR" on the week's report,
+## Dec 22). Every sign the screens use has to be in the lettering or in the symbols it borrows from.
+func test_every_sign_has_a_letter_in_a_browser() -> void:
+	load("res://scripts/fonts.gd").lend()
+	for path in ["res://assets/fonts/Anton-Regular.ttf", "res://assets/fonts/SpecialElite-Regular.ttf"]:
+		var f: Font = load(path)
+		for sign in "●▶▼▲✕✦◎♥♡⚐":
+			var drawn: bool = f.has_char(sign.unicode_at(0)) or f.fallbacks.any(func(b): return b.has_char(sign.unicode_at(0)))
+			check(drawn, "%s can draw %s" % [path.get_file(), sign])
+
+
 func test_a_guards_torch_stops_at_a_container() -> void:
 	var open_ground := PaintedYard.beam(Vector3.ZERO, 0.0, 2.6, deg_to_rad(80), func(_w: Vector3) -> bool: return true)
 	var walled := PaintedYard.beam(Vector3.ZERO, 0.0, 2.6, deg_to_rad(80), func(w: Vector3) -> bool: return w.z > -1.0)
