@@ -57,11 +57,13 @@ func _run() -> void:
 	g._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	expect(FileAccess.file_exists(g.PLAN_PATH), "focus-out saves the half-made plan")
 	# Back: picker open -> closes it; on the district -> title; on the title -> (would quit).
-	g._pick_action(op)
+	var page = g.screen.get_node("page")
+	page.sheet(page.jobs[0])
 	await _frames(2)
+	expect(g.overlay != null, "a job opens the sheet that asks who goes")
 	g._go_back()
 	await _frames(2)
-	expect(g.overlay == null and not g.on_title, "back closes the action picker")
+	expect(g.overlay == null and not g.on_title, "back closes the sheet")
 	g._go_back()
 	await _frames(2)
 	expect(g.on_title, "back from the district goes to the title")
@@ -477,12 +479,11 @@ func _touch_first_weeks() -> void:
 		ok = ok and await _touch(g, "SKIP")
 		ok = ok and await _touch_to(func(): return g.where == "district" and g.s.week == 1)
 		expect(ok, "touch, text size %d: title, creator and opening to week 1" % size)
-		ok = ok and await _touch(g, "END WEEK 1") and await _touch_to(func(): return g.where == "district" and g.s.week == 2)
+		ok = ok and await _touch(g, "END THE WEEK") and await _touch_to(func(): return g.where == "district" and g.s.week == 2)
 		expect(ok, "touch, text size %d: END WEEK 1, then on to week 2" % size)
-		# Week 2: You lead the Signal Box op. Its tile is one of the picker's, found by what is written on it.
-		ok = ok and await _touch(g, "Assign a job")
-		var tile := _tile(g, "Signal box op") if ok else null
-		ok = ok and tile != null and await _touch(g, "", tile) and await _touch(g, "END WEEK 2")
+		# Week 2: You lead the Signal Box. Its card, then your face.
+		ok = ok and await _touch(g, "", _tile(g, "THE SIGNAL BOX"))
+		ok = ok and g.overlay != null and await _touch(g, "", _tile(g.overlay, "YOU")) and g.plan.size() == 1 and await _touch(g, "END THE WEEK")
 		ok = ok and await _touch_to(func(): return current_scene.get("battle") != null)
 		await _frames(12)
 		var t = current_scene
@@ -508,7 +509,7 @@ func _touch_first_weeks() -> void:
 		ok = ok and await _touch_to(func(): return current_scene.where == "district" and current_scene.s.week == 3)
 		expect(ok, "touch, text size %d: the squad leaves, and the run goes on to week 3" % size)
 		g = current_scene
-		ok = ok and await _touch(g, "END WEEK 3") and await _touch_to(func(): return g.where == "district" and g.s.week == 4)
+		ok = ok and await _touch(g, "END THE WEEK") and await _touch_to(func(): return g.where == "district" and g.s.week == 4)
 		expect(ok, "touch, text size %d: END WEEK 3, then on to week 4" % size)
 		if ok:
 			weeks_done += 1
@@ -572,7 +573,7 @@ func _reach_checks() -> void:
 		g._new_run()   # as the creator's BEGIN does, lessons and all
 		await _reach(g, "week 1", bad)
 		expect(g.where == "district" and g.screen.find_child("lesson", true, false) != null, "a new game opens on week 1 with its lesson (text size %d)" % size)
-		var end: Button = _button(g, "END WEEK 1")
+		var end: Button = _button(g, "END THE WEEK")
 		var there := end != null
 		if there:
 			await _click(end.get_global_rect().get_center())
@@ -591,8 +592,10 @@ func _reach_checks() -> void:
 				g.show_district()
 				seen += 1
 				await _reach(g, "week %d, cell of %d" % [week, crew], bad)
-			g._pick_action(g.s.ready_operatives()[0])
-			await _reach(g, "week %d, the action picker" % week, bad)
+			var page = g.screen.get_node("page")
+			for j in page.jobs:
+				page.sheet(j)
+				await _reach(g, "week %d, who goes on %s" % [week, j.key], bad)
 			g._close_overlay()
 		# The scenes that ask the most, stopped on their choices.
 		for node in ["talk_menu", "confess", "brisa_menu", "corvina_menu", "dream"]:
@@ -649,8 +652,8 @@ func _button(n: Node, text: String) -> Button:
 	return null
 
 
-## Dec 1 (Blitzo, build 75): "Recruit where?" stayed open after a tap beside Cancel; the unmet Teodor card looked
-## tappable and did nothing.
+## Dec 1 (Blitzo, build 75 and 76), on the district pages since Dec 22: a sheet closes with a tap beside it or BACK and
+## nothing is planned; a job that was given can be seen on the page and taken back.
 func _desk_tap_checks() -> void:
 	change_scene_to_file("res://scenes/game.tscn")
 	await _frames(5)
@@ -658,33 +661,18 @@ func _desk_tap_checks() -> void:
 	g.new_opts = {"tutorial": false}   # scripted plans use every action from week 1
 	g._new_run()
 	await _frames(3)
-	var op: int = g.s.ready_operatives()[0]
-	g._after_action(op, "recruit")
-	await _frames(4)
-	var sheet: Control = g.overlay.find_children("*", "ScrollContainer", true, false)[0]
-	expect(sheet.get_global_rect().size.y < 400, "the zone sheet is only as tall as its choices (%d px)" % sheet.get_global_rect().size.y)
-	await _click(Vector2(40, 650))
+	var view := root.get_visible_rect().size
+	expect(await _touch(g, "", _tile(g, "POSTERS")) and g.overlay != null, "a tap on a small job opens its sheet")
+	await _click(Vector2(6, view.y - 6))
 	await _frames(3)
-	expect(g.overlay == null and g.plan.is_empty(), "a tap beside the zone sheet cancels it (nothing planned)")
-	g._after_action(op, "recruit")
-	await _frames(4)
-	var cancel: Button = g.overlay.find_children("*", "Button", true, false).filter(func(b): return b.text == "Cancel")[0]
-	await _click(cancel.get_global_rect().get_center())
-	await _frames(3)
-	expect(g.overlay == null, "Cancel closes the zone sheet")
-	g.show_district()
-	await _frames(3)
-	expect(g.teodor_tag != null and g.teodor_tag.is_visible_in_tree(), "the desk shows Teodor's tag")
-	await _click(g.teodor_tag.get_global_rect().get_center())
-	await _frames(3)
-	expect(g.teodor_hint != "", "tapping Teodor's tag before you've met him says how to meet him")
-	# A planned job comes off the plan with its labelled Clear button (Blitzo, build 76).
-	g.plan[op] = {"action": "recruit", "op": op, "zone": "dorms", "choice": ""}
-	g.show_district()
-	await _frames(3)
-	var clears: Array = g.find_children("clear_job", "Button", true, false)
-	expect(clears.size() == 1 and clears[0].text.contains("Clear"), "a planned job shows a labelled Clear button")
-	if clears.size() == 1:
-		await _click(clears[0].get_global_rect().get_center())
-		await _frames(3)
-	expect(g.plan.is_empty(), "tapping Clear takes the job off the plan")
+	expect(g.overlay == null and g.plan.is_empty(), "a tap beside the sheet closes it (nothing planned)")
+	await _touch(g, "", _tile(g, "POSTERS"))
+	expect(await _touch(g.overlay, "BACK") and g.overlay == null, "BACK closes it too")
+	# The two sides of the yards.
+	await _touch(g, "", _tile(g, "FREIGHT DEPOT"))
+	expect(g.zone == "depot", "a tap on THE FREIGHT DEPOT works that side of the yards")
+	await _touch(g, "", _tile(g, "FEED PEOPLE"))
+	expect(await _touch(g, "", _tile(g.overlay, "MARA")) and g.plan.size() == 1 and g.plan[1].zone == "depot", "Mara feeds people at the depot")
+	expect(_tile(g, "MARA") != null, "her name is on the job")
+	await _touch(g, "", _tile(g, "FEED PEOPLE"))
+	expect(await _touch(g, "", _tile(g.overlay, "MARA")) and g.plan.is_empty(), "tapped again, she's off it")

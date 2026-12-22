@@ -6,11 +6,36 @@ other builder's branch or PR until both are labeled for review.
 
 ## How to check anything here
 - `tools/test.sh` -> `TESTS PASS` (parse check, tests/run_tests.gd, run -> mission -> run flow).
-- `for t in qol_check opening_check card_touch_check sound_check; do godot --headless --path . --script tools/$t.gd; done`
-  -> `QOL PASS`, `OPENING PASS`, `CARD TOUCH PASS`, `SOUND PASS`. `sh tools/test_runner_selftest.sh` -> `RUNNER SELFTEST PASS`.
+- `for t in qol_check district_check opening_check card_touch_check sound_check; do godot --headless --path . --script tools/$t.gd; done`
+  -> `QOL PASS`, `DISTRICTS PASS`, `OPENING PASS`, `CARD TOUCH PASS`, `SOUND PASS`. `sh tools/test_runner_selftest.sh` -> `RUNNER SELFTEST PASS`.
 - Drawn Signal Box autoplay: `xvfb-run -a godot --path . --rendering-driver opengl3 res://scenes/tactical.tscn -- --autoplay --out /tmp/autoplay` (exit 0, ~6 min).
 - Web build: `godot --headless --path . --export-release "Web" build/web/index.html` (needs the 4.8 `web_nothreads` templates).
 - The APK comes from CI on the PR (no Android SDK in a cloud session; never make a signing key).
+
+## Twelve districts, twelve pages (Dec 22, 2026)
+Duff, Dec 22: "Build all twelve", from three mockups (Vig had scored the old planner 4 of 10: every district the same card,
+mixed type). The dossier planner, the action picker and the zone cards are gone; everything between them and the rules is new.
+- **The week now runs:** the city map (a poster of Port Varga: cream can be worked, red is free, dark red is held by force, slate is
+  theirs) -> tap a place -> its own page -> tap a job -> "Who goes?" with everyone's face -> tap a face. Tap the job again to change
+  or undo it. The map also lists everyone and what they're on, and holds the jobs that belong nowhere (scavenge, lay low, bolt hole).
+  The six Rail Yards weeks open straight on that page, with a switch between the dormitories and the depot.
+- **No rule moved.** The pages ask `Campaign.available_actions` / `targets` / `meetable` / `confessable` and hand the same plan entries to
+  `_commit`. Rule test `test_every_job_is_on_a_page`: every job the rules allow is on exactly one page.
+- **Code:** `scripts/ui/district_page.gd` (the parts every page shares, the sheet, the map), `district_looks.gd` (one function per
+  district: its layout, what jobs are printed on, what counts support), `district_palette.gd` (inks), `ink.gd` (cut-paper shapes).
+  Words: `Text.JOBS`, and one dry line per job per district in `data/district_words.json` (first drafts, for the writing lane).
+- **Type:** Anton for names, buttons and numbers, Open Sans for sentences, nothing else on these pages. Nothing you have to read is
+  under 18 px at any TEXT SIZE. The typewriter face is still on the report, dialogue and event screens.
+- **Pictures:** 24 posters (held by them / freed by you) plus the map, `assets/ui/districts`, 8.7 MB imported. Built in code from
+  `tools/districts` (README there), no paid generation. Held by force is the "theirs" picture with their slate printed in our red.
+- **Wide phones:** these pages fill the screen (4:3 to about 20:9) by changing the canvas, `DistrictPage.fit_canvas`; every other
+  screen is still 1280x720 with bars.
+- **Check:** `godot --headless --path . --script tools/district_check.gd` -> `DISTRICTS PASS` (about 40 s): every page, sheet and map on
+  three screen shapes, three text sizes and four states; nothing out of reach, under 60 px, under 18 px or too long for its box; then the
+  city by screen touch. Not in CI (the workflow is protected). `qol_check`, which is, plays weeks 1 to 3 through the new pages by touch.
+- **To look at them:** `tools/districts/pages.gd` (options in its header).
+- **Open:** eight of the wider cast and the volunteers have no portrait, so they show an initial. Recruits still wear the four painted
+  faces. Report, dialogue and event screens keep the old paper look.
 
 ## Stuck week 1 and the first fight (Dec 22, 2026)
 From the hands-on review of main 355fc1f. Both were on the only path a new player has, and no check walked it.
@@ -99,7 +124,7 @@ add replays, not new districts.
 - Web export from this commit: pack 46.5 MB. APK: the `apk` artifact of CI's build on the PR's head.
 
 **Left out, thin, or filled from a template (say this to anyone who plays it):**
-- The city is a list of district cards, not a drawn map (districts have map positions in data; no screen uses them).
+- (Done Dec 22: the city is a drawn map now.)
 - All twelve fights share the Rail Yards street model behind the grid, tinted per district. The maps differ.
 - Six districts have no person of their own (Foundry Flats, The Exchange, Northgate, Broadcast Hill, Kell, the
   Square): they are a blurb, a mission and whatever cards land there.

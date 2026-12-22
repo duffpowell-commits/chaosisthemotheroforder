@@ -1999,3 +1999,77 @@ func test_a_rescued_squad_is_hurt_not_dead_and_the_dice_do_not_move() -> void:
 		var again = Battle.from_dict(fight.to_dict())
 		check(again.mission_result() == y, "seed %d: a saved and resumed fight keeps it" % a.seed)
 	check(moved > 0, "and some of these fights do kill without it (%d)" % moved)
+
+
+## Dec 22, 2026 (Duff: "Build all twelve"): every district has a page of its own. Its inks, its layout, both pictures, its
+## place on the map and its lines; and every job the rules offer there is somewhere on that page, once.
+func test_every_district_has_its_own_page() -> void:
+	var Palette = load("res://scripts/ui/district_palette.gd")
+	var Looks = load("res://scripts/ui/district_looks.gd")
+	var Page = load("res://scripts/ui/district_page.gd")
+	var words: Dictionary = Data.table("district_words")
+	var accents := {}
+	for d in Data.districts():
+		check(Palette.PALETTE.has(d.id) and Looks.FOCUS.has(d.id) and Page.PLATES.has(d.id), "%s has inks, a layout and a place on the map" % d.id)
+		check(Looks.get_script_method_list().any(func(m): return m.name == d.id), "%s is drawn by its own function" % d.id)
+		for state in ["theirs", "free"]:
+			check(ResourceLoader.exists("res://assets/ui/districts/%s_%s.webp" % [d.id, state]), "%s has its %s picture" % [d.id, state])
+		for a in ["aid", "expose", "listen", "recruit", "op"]:
+			check(str(words.get(d.id, {}).get(a, "")) != "", "%s has a line for %s" % [d.id, a])
+		accents[Palette.PALETTE[d.id].accent] = true
+	check(accents.size() == 12, "no two districts share a colour (%d)" % accents.size())
+
+
+## What the page's script needs from the screen it sits on, for asking it which jobs a place offers.
+class PageHost:
+	var s
+	var plan := {}
+	var zone := "dorms"
+	func in_yards() -> bool: return s.phase == "yards"
+	func cost_of(a: String) -> Dictionary: return Rules.ACTIONS.get(a, {}) if in_yards() else Campaign.ACTIONS.get(a, {})
+
+
+func test_every_job_is_on_a_page() -> void:
+	var Page = load("res://scripts/ui/district_page.gd")
+	var g := PageHost.new()
+	g.s = city()
+	g.s.act = 2
+	for id in g.s.districts:
+		var d: Dictionary = g.s.districts[id]
+		d.open = true
+		d.status = "regime"
+		d.support = 70
+		d.certainty = 2
+	while g.s.ready_operatives().size() < 6:
+		Campaign._add_cast_operative(g.s)
+	g.s.bolt_holes = 0
+	for spec in [["brisa", "met"], ["juno", "unmet"]]:
+		Campaign.rec(g.s, spec[0])["state"] = spec[1]
+	Campaign._joins(g.s, "corvina", "lie", "high")   # owed the truth, and uneasy
+	Campaign.rec(g.s, "corvina")["lied"] = true
+	Campaign.strain(g.s, "corvina", 2)
+	var seen := {}
+	for id in [""] + g.s.districts.keys():
+		var here := {}
+		for j in Page.jobs_here(g, id):
+			check(not here.has(j.key), "%s offers %s once" % [id, j.key])
+			here[j.key] = true
+			seen[[j.action, j.zone, j.person]] = true
+			check(not str(j.title).contains("%") and j.title != "", "%s: %s has a name" % [id, j.key])
+	for a in Campaign.available_actions(g.s):
+		if Campaign.ACTIONS[a].zone:
+			for z in Campaign.targets(g.s, a):
+				check(seen.has([a, z, ""]), "%s can be given in %s" % [a, z])
+		elif Campaign.ACTIONS[a].get("who", false):
+			for w in (Campaign.meetable(g.s) if a == "meet" else Campaign.confessable(g.s)):
+				check(seen.has([a, "", w]), "%s %s is on a page" % [a, w])
+		else:
+			check(seen.has([a, "", ""]), "%s can be given from the map" % a)
+	g.s = Campaign.new_run(3, {"tutorial": false})
+	g.s.week = 4
+	g.s.teodor.state = "ally"
+	g.s.teodor.loyalty = "high"
+	g.s.teodor.lied = true
+	var yards: Array = Page.jobs_here(g, "rail_yards").map(func(j): return j.action)
+	for a in Campaign.available_actions(g.s):
+		check(a in yards, "the Rail Yards page offers %s" % a)
