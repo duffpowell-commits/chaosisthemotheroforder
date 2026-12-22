@@ -187,7 +187,7 @@ static func _job(game, a: String, zone: String, who: String) -> Dictionary:
 	var run = game.s
 	var w: Dictionary = Text.JOBS[a]
 	var j := {"action": a, "zone": zone, "person": who, "key": a + ("_" + who if who != "" else ""), "icon": ICONS.get(a, "res_people"),
-		"title": str(w.title), "short": str(w.short), "fx": str(w.fx), "say": str(w.say), "note": "", "cost": "", "short_of": "", "ops": []}
+		"title": str(w.title), "short": str(w.short), "fx": str(w.fx), "say": str(w.say), "note": "", "cost": "", "short_of": "", "movers": [], "ops": []}
 	if who != "":
 		var c: Dictionary = Data.recruit(who)
 		var nm := str(c.get("short", c.get("name", who)))
@@ -217,6 +217,20 @@ static func _job(game, a: String, zone: String, who: String) -> Dictionary:
 				Campaign.READY_AT, int(m.get("reward", {}).get("support", 15))]
 		else:
 			j.say += " Win it and their hold here breaks, so a rally can work."
+	elif a == "confess" and who == "":   # the yards weeks: there is only Teodor
+		j.title = j.title.replace("%s", "Teodor")
+	elif a == "rally" and zone == "":
+		match Rules.rally_ending(run):
+			"occupiers":
+				j.fx = "Yours, but by force"
+				j.say = "Too many died to get here. As it stands they'd fill the yards, and you'd hold them as an occupier. That goes in the Ledger."
+			"":
+				j.fx = "It would be crushed"
+				j.say = "As it stands, the rally gets broken up. " + ("They've seen the footage, but not enough people trust you yet. Raise Legitimacy, or have Teodor call the strike." if run.broadcast_aired \
+					else "Nobody has seen proof. Air the footage from the Signal Box first.")
+			_:
+				j.fx = "The yards go free"
+				j.say = "They're ready, and they've seen the footage. Fill the yards."
 	elif a == "signal_box":
 		j.say = "Get in, air the raid footage, get out. Whoever you pick leads it, and up to %d go: anyone without another job." % Campaign.SQUAD_MAX
 	elif a == "rally" and zone != "" and int(run.districts[zone].control) > Campaign.RALLY_CONTROL:
@@ -226,25 +240,47 @@ static func _job(game, a: String, zone: String, who: String) -> Dictionary:
 		j.say = "Fill the streets, and this place is free."
 	elif a == "recruit" and zone != "" and not game.in_yards() and Campaign.sentiment_state(int(run.districts[zone].support)) in ["Sympathetic", "Ready"] and int(run.districts[zone].certainty) > 0:
 		j.fx = "+2 of us, +1 heat"
-	var spent := {"cash": 0, "supplies": 0, "parts": 0}
-	for e in game.plan.values():
-		for k in spent:
-			spent[k] += int(game.cost_of(e.action).get(k, 0))
-	var cost: Dictionary = game.cost_of(a)
-	var bits: Array[String] = []
-	for k in spent:
-		if int(cost.get(k, 0)) > 0:
-			bits.append("%d %s" % [int(cost[k]), k])
-			if int(run.get(k)) - int(spent[k]) < int(cost[k]):
-				j.short_of = k
-	j.cost = " and ".join(bits)
-	var home := zone if run.districts.has(zone) else (str(Data.recruit(who).get("home", "")) if who != "" else ("rail_yards" if game.in_yards() else ""))
-	if home != "" and not (who != "" and Campaign.is_ally(run, who)):
-		j.note = str(Data.table("district_words").get(home, {}).get(a, ""))
 	for e in game.plan.values():
 		if e.action == a and str(e.get("zone", "")) == zone and str(e.get("who", "")) == who:
 			j.ops.append(int(e.op))
+	_money(game, j)
+	var home := zone if run.districts.has(zone) else (str(Data.recruit(who).get("home", "")) if who != "" else ("rail_yards" if game.in_yards() else ""))
+	if home != "" and not (who != "" and Campaign.is_ally(run, who)):
+		j.note = str(Data.table("district_words").get(home, {}).get(a, ""))
 	return j
+
+
+## What a job costs, and who could still be sent. Moving someone here gives back what the job they had was going to cost,
+## so "not enough" is only true when nobody can be moved to pay for it. `movers`: the only people who could go, when
+## what's left won't pay for a fresh pair of hands.
+static func _money(game, j: Dictionary) -> void:
+	var run = game.s
+	var cost: Dictionary = game.cost_of(j.action)
+	var left := {}
+	var bits: Array[String] = []
+	for k in ["cash", "supplies", "parts"]:
+		left[k] = int(run.get(k))
+		for e in game.plan.values():
+			left[k] -= int(game.cost_of(e.action).get(k, 0))
+		if int(cost.get(k, 0)) > 0:
+			bits.append("%d %s" % [int(cost[k]), k])
+			if left[k] < int(cost[k]):
+				j.short_of = k
+	j.cost = " and ".join(bits)
+	if j.short_of == "":
+		return
+	for e in game.plan.values():
+		if not int(e.op) in j.ops and left.keys().all(func(k): return left[k] + int(game.cost_of(e.action).get(k, 0)) >= int(cost.get(k, 0))):
+			j.movers.append(int(e.op))
+
+
+## The warning that goes with it, "" when there is nothing to warn about. On the card only a dead end is worth saying.
+func short_line(j: Dictionary, on_card: bool) -> String:
+	if j.short_of == "" or (on_card and not (j.movers.is_empty() and j.ops.is_empty())):
+		return ""
+	if not j.movers.is_empty():
+		return "Only %s can go, by leaving the job they have." % " or ".join(j.movers.map(func(i): return str(s.operatives[i].name)))
+	return "Not enough %s" % j.short_of + (" to send anyone else." if not j.ops.is_empty() else ("" if on_card else "."))
 
 
 ## The line under a job's name: what it does and what it costs.
@@ -427,8 +463,8 @@ func card(i: int, r: Rect2, rot: float, frame: Callable, o: Dictionary) -> Butto
 	if o.has("name"):
 		head(b, j.title, o.get("name_size", 30), o.get("name_col", col), o.name, {"align": al, "wrap": true})
 	if o.has("fx"):
-		var short: bool = j.short_of != ""
-		words(b, fx_line(j) if not short else "%s\nNot enough %s" % [j.fx, j.short_of], o.get("fx_size", 20), o.get("fx_col", BLOOD), o.fx, {"align": al, "valign": o.get("fx_valign", VERTICAL_ALIGNMENT_TOP)})
+		var warn := short_line(j, true)
+		words(b, fx_line(j) if warn == "" else "%s\n%s" % [j.fx, warn], o.get("fx_size", 20), o.get("fx_col", BLOOD), o.fx, {"align": al, "valign": o.get("fx_valign", VERTICAL_ALIGNMENT_TOP)})
 	if o.has("note") and j.note != "":
 		words(b, j.note, o.get("note_size", 19), o.get("note_col", col), o.note, {"align": al})
 	if o.has("who"):
@@ -708,6 +744,7 @@ func sheet(j: Dictionary) -> void:
 	Sfx.fx("paper", -6.0)
 	var o := Control.new()
 	o.name = "who_goes"
+	o.set_meta("job", [j.key, j.zone])   # which job this sheet is for (tools/district_check.gd)
 	o.set_anchors_preset(Control.PRESET_FULL_RECT)
 	g.overlay = o
 	g.add_child(o)
@@ -730,8 +767,8 @@ func sheet(j: Dictionary) -> void:
 	var on := BLACK if accent.get_luminance() > 0.16 else CREAM
 	head(paper, j.title, 44, on, Rect2(20, 150, 360, 84), {"align": HORIZONTAL_ALIGNMENT_CENTER, "wrap": true})
 	k.box(Rect2(20, 242, 360, m.size.y - 242 - 98), CREAM, BLACK, 4.0)
-	var broke: String = j.short_of
-	var line := str(j.fx) + "." + (" Costs %s." % j.cost if j.cost != "" else "") + (" You don't have enough %s." % broke if broke != "" else "")
+	var warn := short_line(j, false)
+	var line := str(j.fx).trim_suffix(".") + "." + (" Costs %s." % j.cost if j.cost != "" else "") + (" " + warn if warn != "" else "")
 	line = line.replace("\n", ". ")
 	var top := words(paper, line, 21, BLOOD, Rect2(36, 254, 328, 84))
 	var y := 254.0 + top.get_line_count() * (top.get_line_height() - 2) + 10

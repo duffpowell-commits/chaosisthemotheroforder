@@ -487,13 +487,22 @@ static func _signal_box(s: RunState, p: Dictionary, choice: String) -> void:
 			s.report.append("The signal box op failed. %s hurt and lying low." % _who(op, "is"))
 
 
-static func _rally(s: RunState) -> void:
+## How a Rail Yards rally called now would end: an ending's id, or "" if it gets broken up. The rally itself and the
+## job's own words (district_page.gd) both ask this, so the page can't promise what the rules won't do.
+static func rally_ending(s: RunState) -> String:
 	if s.kills >= 3:
-		s.ending = "occupiers"
-	elif s.teodor.strike_used and s.broadcast_aired:
-		s.ending = "yards_silent"
-	elif s.broadcast_aired and s.legitimacy >= 3:
-		s.ending = "district_turns"
+		return "occupiers"
+	if s.teodor.strike_used and s.broadcast_aired:
+		return "yards_silent"
+	if s.broadcast_aired and s.legitimacy >= 3:
+		return "district_turns"
+	return ""
+
+
+static func _rally(s: RunState) -> void:
+	var ends := rally_ending(s)
+	if ends != "":
+		s.ending = ends
 	else:
 		_heat(s, 2)
 		_shift(s, "dorms", -10)

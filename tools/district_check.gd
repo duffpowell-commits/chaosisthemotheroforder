@@ -6,6 +6,7 @@ extends SceneTree
 
 const Campaign = preload("res://scripts/sim/campaign.gd")
 const Data = preload("res://scripts/sim/data.gd")
+const Rules = preload("res://scripts/sim/rules.gd")
 const ScreenFit = preload("res://tools/screen_fit.gd")
 const SHAPES := [Vector2i(1280, 720), Vector2i(1560, 720), Vector2i(1280, 960)]
 const MIN_TOUCH := 60.0
@@ -16,6 +17,7 @@ var g
 var bad := {}
 var pages := 0
 var buttons := 0
+var walked := 0   # jobs given through their own button
 
 
 func _init() -> void:
@@ -92,6 +94,8 @@ func _run() -> void:
 					g.s.zones[z].certainty = week % 3
 					g.show_district()
 					_look(g.screen, "%s, yards week %d %s" % [at, week, z])
+					if size == 2 and week in [1, 3]:
+						await _walk_jobs("rail_yards", "%s, yards week %d %s" % [at, week, z])
 			var s = _city_run()
 			g.s = s
 			for state in ["rumor", "ready", "free", "occupied"]:
@@ -117,6 +121,9 @@ func _run() -> void:
 							await _frames(1)
 							_look(g.overlay, "%s, %s sheet for %s" % [at, id, j.key])
 						g._close_overlay()
+					if size == 2 or (size == 0 and shape == SHAPES[0]):
+						await _walk_jobs(id, "%s, %s %s" % [at, id, state])
+				g.plan = {}
 				g.DistrictPage.open(g, "")
 				await _frames(1)
 				_look(g.screen, "%s, map %s" % [at, state])
@@ -130,11 +137,106 @@ func _run() -> void:
 	for w in bad:
 		print("  ", w, "   [", bad[w], "]")
 	expect(bad.is_empty() and pages > 500, "%d pages and sheets, %d buttons: everything can be reached, hit, read and fits (%d problems)" % [pages, buttons, bad.size()])
+	expect(walked > 500, "%d jobs opened through their own button and given to a face by touch" % walked)
 	st.values = st.DEFAULTS.duplicate()
 	st.save_settings()
 	await _by_touch()
+	await _fooled()
 	print("DISTRICTS PASS" if ok else "DISTRICTS FAIL")
 	quit(0 if ok else 1)
+
+
+## Every job the rules allow in a place this week, asked of the rules and not of the page: [button name, action, zone, who].
+func _allowed(id: String) -> Array:
+	var out := []
+	for a in Campaign.available_actions(g.s):
+		if g.in_yards():
+			out.append(["job_" + a, a, g.zone if Rules.ACTIONS[a].zone else "", ""])
+		elif Campaign.ACTIONS[a].get("who", false):
+			for who in (Campaign.meetable(g.s) if a == "meet" else Campaign.confessable(g.s)):
+				if str(Data.recruit(who).get("home", "")) == id:
+					out.append(["job_%s_%s" % [a, who], a, "", who])
+		elif Campaign.ACTIONS[a].zone and id in Campaign.targets(g.s, a):
+			out.append(["job_" + a, a, id, ""])
+	return out
+
+
+## Every one of those jobs through the button a player sees: a finger goes down where it is drawn, its own sheet has to
+## open, and a finger on a face has to put that person on that job (or say why the rules won't have it). A job with no
+## button, or with something lying over it, fails here (Codex, Dec 22: the sheets used to be opened straight from the data).
+func _walk_jobs(id: String, name: String) -> int:
+	var worked := 0
+	var op: int = g.s.ready_operatives()[0]
+	for job in _allowed(id):
+		g.plan = {}
+		g.DistrictPage.open(g, "" if g.in_yards() and id == "" else id)
+		await _frames(1)
+		var why := await _give(job, op)
+		if why == "":
+			worked += 1
+		else:
+			_note("job by touch: " + why, name)
+	g.plan = {}
+	g._close_overlay()
+	walked += worked
+	return worked
+
+
+func _give(job: Array, op: int) -> String:
+	if not await _tap(job[0], g.screen):
+		return "no button for %s" % job[0]
+	if g.overlay == null or not g.overlay.has_meta("job"):
+		return "%s: a tap where it is drawn opens nothing" % job[0]
+	var sheet: Array = g.overlay.get_meta("job")
+	if "job_" + str(sheet[0]) != job[0] or str(sheet[1]) != job[2]:
+		return "%s for '%s' opens the sheet for %s" % [job[0], job[2], sheet]
+	if not await _tap("who_%d" % op, g.overlay):
+		return "%s: nobody to send" % job[0]
+	var entry := {"action": job[1], "op": op, "zone": job[2], "choice": "", "who": job[3]}
+	var err: String = Campaign.validate(g.s, [entry])
+	if err != "":
+		return "" if g.plan.is_empty() and g.message.text == err else "%s: the rules say '%s', the page says '%s'" % [job[0], err, g.message.text]
+	if g.overlay != null:   # posters and some meetings ask how before they are planned: take the first answer
+		var how: Array = g.overlay.find_children("*", "BaseButton", true, false).filter(func(b): return b.is_visible_in_tree() and not b.disabled)
+		if how.is_empty() or not await _press(how[0]):
+			return "%s: asks how, and there is nothing to answer with" % job[0]
+	var got: Dictionary = g.plan.get(op, {})
+	if got.get("action", "") != job[1] or str(got.get("zone", "")) != job[2] or str(got.get("who", "")) != job[3]:
+		return "%s: a tap on a face planned %s" % [job[0], got]
+	return ""
+
+
+## The walk has to be able to fail: a job button that isn't there, one with something over it, and one that opens
+## another job's sheet.
+func _fooled() -> void:
+	g.s = _city_run()
+	for id in g.s.districts:
+		g.s.districts[id].open = true
+	g.s.event = {}
+	g.plan = {}
+	var job := ["job_aid", "aid", "kell", ""]
+	g.DistrictPage.open(g, "kell")
+	await _frames(1)
+	expect(await _give(job, 0) == "", "a sound page: Feed people in Kell can be given by touch")
+	for trick in ["missing", "covered", "switched"]:
+		g.plan = {}
+		g.DistrictPage.open(g, "kell")
+		await _frames(1)
+		var b := g.screen.find_child("job_aid", true, false) as BaseButton
+		match trick:
+			"missing":
+				b.free()
+			"covered":
+				var lid := ColorRect.new()
+				lid.size = root.get_visible_rect().size
+				g.screen.get_node("page").add_child(lid)
+			"switched":
+				var other := g.screen.find_child("job_listen", true, false) as BaseButton
+				b.name = "aside"
+				other.name = "job_aid"
+		var why := await _give(job, 0)
+		expect(why != "", "a job button that is %s is caught (%s)" % [trick, why])
+		g._close_overlay()
 
 
 func _tap(nm: String, from: Node = null) -> bool:
@@ -144,6 +246,10 @@ func _tap(nm: String, from: Node = null) -> bool:
 	if b == null or b.disabled or not b.is_visible_in_tree():
 		print("  no button ", nm)
 		return false
+	return await _press(b)
+
+
+func _press(b: BaseButton) -> bool:
 	var at := b.get_global_transform() * (b.size / 2.0)
 	for down in [true, false]:
 		var t := InputEventScreenTouch.new()
