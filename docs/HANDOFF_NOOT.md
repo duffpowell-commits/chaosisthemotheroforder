@@ -32,7 +32,7 @@ mixed type). The dossier planner, the action picker and the zone cards are gone;
   screen is still 1280x720 with bars.
 - **Check:** `godot --headless --path . --script tools/district_check.gd` -> `DISTRICTS PASS` (about 70 s, in CI): every job given through its own button by touch, and every page, sheet and map on
   three screen shapes, three text sizes and four states; nothing out of reach, under 60 px, under 18 px or too long for its box; then the
-  city by screen touch. Not in CI (the workflow is protected). `qol_check`, which is, plays weeks 1 to 3 through the new pages by touch.
+  city by screen touch. `qol_check` (also in CI) plays weeks 1 to 3 through the new pages by touch.
 - **To look at them:** `tools/districts/pages.gd` (options in its header).
 - **Open:** eight of the wider cast and the volunteers have no portrait, so they show an initial. Recruits still wear the four painted
   faces. Report, dialogue and event screens keep the old paper look.
