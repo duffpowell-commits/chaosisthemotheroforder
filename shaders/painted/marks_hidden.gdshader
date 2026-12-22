@@ -8,5 +8,5 @@ void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	float w = texture(brush, wp.xz * 0.9).g;
 	ALBEDO = paint(COLOR.rgb * COLOR.rgb);
-	ALPHA = 0.12 * COLOR.a * mix(1.0, smoothstep(0.15, 0.42, w), step(0.5, COLOR.a) * 0.75);
+	ALPHA = 0.12 * wash(COLOR.a) * mix(1.0, smoothstep(0.15, 0.42, w), step(0.5, COLOR.a) * 0.75);
 }

@@ -9,3 +9,11 @@ vec3 paint(vec3 c) {
 	return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
 #endif
 }
+// A thin wash over the night: blending in linear light shows it far stronger, so there it is thinned to match.
+float wash(float a) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return a;
+#else
+	return a < 0.5 ? pow(a, 1.45) : a;
+#endif
+}

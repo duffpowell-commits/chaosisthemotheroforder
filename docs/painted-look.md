@@ -36,20 +36,20 @@ Big shapes carry the colour. The ground stays dull so people stand out.
 Outlines, hatching, grain, glow, or any filter over the picture. Photo textures. Meshy's shine. Lights the engine has to work out while you play.
 
 ## Two settings, one picture
-Low is planned around an iPhone 11 in Safari. Measured in the Signal Box, 4 of yours and 6 guards, whole squad in view (`Performance` counters, Dec 22):
+Low is planned around an iPhone 11 in Safari. Measured in the Signal Box with 4 of yours and a full guard, whole squad in view (`Performance` counters, Dec 22):
 
 | | High | Low | Limit, high / low |
 |---|---|---|---|
-| Triangles in a frame | 174,000 | 69,000 | 200,000 / 70,000 |
+| Triangles in a frame | 154,000 to 174,000 | 69,000 to 78,000 | 200,000 / 80,000 |
 | Things drawn in the yard | 60 | 51 | 80 / 60 |
 | Buttons and lettering drawn on top | 113 | 108 | 130 / 120 |
-| Pictures in memory, screen buffers included | 87 MB | 48 MB | 110 / 60 MB |
+| Pictures in memory, screen buffers included | browser 87 MB, Android 94 | browser 48 MB, Android 30 | 110 / 60 MB |
 | One person | 9,000 triangles, 1024 px | 3,600, 512 px | 9,500 / 3,800 |
 | Their shadow | about 900 | about 900 | 2,400 |
 | The whole yard | one draw, up to 60,000 | one draw, up to 26,000 | same |
 | 3D size, edge smoothing | 100%, 4x | 75%, 2x | |
 
-Rule tests hold the yard and the cast to these. The same fight before this drew 2.9 million triangles in 3,545 draws with 475 MB of pictures.
+Rule tests hold the yard and the cast to these. The same fight before this drew 2.9 million triangles, in 3,545 draws with 475 MB of pictures in the browser and 1,039 draws with 575 MB on Android.
 
 ## Making the next yard
 1. `tools/painted/yard.py` builds the yard on the mission's own map and bakes what each lamp reaches; `pack.gd` saves a high and a low copy. A test fails if the map moves and the yard doesn't.
