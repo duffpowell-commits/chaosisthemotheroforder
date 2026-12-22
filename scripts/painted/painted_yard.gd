@@ -133,7 +133,8 @@ func dress(n: Node3D, regime: bool, tint: Color) -> void:
 	m.set_shader_parameter("brush", load("res://assets/painted/brush.png"))
 	m.set_shader_parameter("tint", tint * (1.15 if regime else 0.95))
 	m.set_shader_parameter("desat", 0.35 if regime else 0.0)
-	m.set_shader_parameter("edge", 0.95 if regime else 0.55)
+	m.set_shader_parameter("edge", 1.5 if regime else 0.55)
+	m.set_shader_parameter("torch", 0.75 if regime else 0.0)
 	skin.material_override = m
 	var shade := MeshInstance3D.new()
 	shade.name = "shade"
@@ -146,7 +147,7 @@ func dress(n: Node3D, regime: bool, tint: Color) -> void:
 	shade.extra_cull_margin = 4.0   # it lies further out than the body it is made of
 	skin.get_parent().add_child(shade)
 	shade.skeleton = NodePath("..")
-	people[n] = {"kind": str(b.get_meta("kind")), "skin": skin, "mat": m, "cast": c, "at": Vector3.INF}
+	people[n] = {"kind": str(b.get_meta("kind")), "skin": skin, "mat": m, "cast": c, "at": Vector3.INF, "look": Vector3.ZERO}
 	_weigh(people[n])
 
 
@@ -164,6 +165,10 @@ func light_people() -> void:
 			people.erase(n)
 			continue
 		var p: Vector3 = n.global_position
+		var look: Vector3 = -n.global_basis.z.normalized()
+		if look != people[n].look:
+			people[n].look = look
+			people[n].mat.set_shader_parameter("look", look)
 		if p.distance_squared_to(people[n].at) < 0.0004:
 			continue
 		people[n].at = p
@@ -218,6 +223,48 @@ func north_lamps(lit: bool) -> void:
 		h[0].visible = lit or not h[1]
 	for n in people:
 		people[n].at = Vector3.INF
+
+
+## A guard's torch: a pool of cold light on the ground in front of him, cut off where a container stands in the way.
+## `clear` says whether light gets from him to a spot (tactical.gd asks the rules). Local to him, looking down -Z.
+static func beam(at: Vector3, yaw: float, reach_m: float, spread: float, clear: Callable) -> ArrayMesh:
+	var v := PackedVector3Array()
+	var c := PackedColorArray()
+	var rays := 24
+	var rings := [0.0, 0.35, 0.7, 1.0]
+	var pts := []
+	for i in rays + 1:
+		var side := lerpf(-1.0, 1.0, float(i) / rays)
+		var a := side * spread
+		var dir := Vector3(-sin(a), 0, -cos(a))
+		var far := 0.45
+		while far < reach_m and clear.call(at + dir.rotated(Vector3.UP, yaw) * far):
+			far += 0.15
+		var ray := []
+		for r: float in rings:
+			var d: float = minf(r * reach_m, far)
+			var k := lerpf(1.0, 0.30, smoothstep(0.30, 1.0, absf(side))) * (1.0 - smoothstep(0.80, 1.0, absf(side)))
+			ray.append([dir * d, k * (1.0 - smoothstep(0.35, 1.0, d / reach_m)) + 0.10 * k * (1.0 if r < 1.0 else 0.0)])
+		pts.append(ray)
+	for i in rays:
+		for r in rings.size() - 1:
+			for q in [pts[i][r], pts[i][r + 1], pts[i + 1][r + 1], pts[i][r], pts[i + 1][r + 1], pts[i + 1][r]]:
+				v.append(q[0])
+				c.append(Color(0.36, 0.47, 0.63, q[1]))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_COLOR] = c
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+
+static func beam_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/painted/beam.gdshader")
+	m.set_shader_parameter("brush", load("res://assets/painted/brush.png"))
+	return m
 
 
 func flash(node: Node, at: Vector3) -> void:

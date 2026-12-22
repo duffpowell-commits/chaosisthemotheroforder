@@ -82,6 +82,7 @@ var rig_seen := {}       # unit -> [last 3D position, last hp]
 var rig_ghosts := {}     # unit -> silhouette rig shown where walls hide the real one
 var ghost_clips := {}    # unit -> Node2D that limits the silhouette to the walls in front
 var marks: MeshInstance3D  # the chalk: tiles, their outline, cover
+var beam_nodes := {}      # guard -> [MeshInstance3D, where, which way, state] it was built for
 var ring_nodes := {}      # unit -> [MeshInstance3D, what it was drawn as]
 var tile_fill := {}     # Vector2i -> Color for this frame
 var selected = null
@@ -206,6 +207,9 @@ func _ready() -> void:
 		if is_instance_valid(self) and battle != null:
 			cam_goal = Vector3.INF
 			_frame_camera())
+	get_viewport().size_changed.connect(func():   # turned over, or a browser bar came or went
+		if battle != null:
+			_frame_camera.call_deferred())
 	if "--capture-tactical" in args:
 		_capture_tactical()
 	elif "--capture-mission" in args:
@@ -336,6 +340,7 @@ func _new_battle(s: int) -> void:
 	unit_nodes.clear()
 	unit_tags.clear()
 	ring_nodes.clear()
+	beam_nodes.clear()
 	marks = GroundMarks.node(world_root)
 	for c in rig_clips.values():
 		c.queue_free()
@@ -616,6 +621,7 @@ func _build_hud() -> void:
 	ui.add_child(noise)
 	meter_label = FightHud.words("", _fs(20), Poster.CREAM, 8)
 	meter_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	meter_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	meter_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	meter_label.offset_top = 56
 	ui.add_child(meter_label)
@@ -1119,8 +1125,9 @@ func _frame_camera() -> void:
 	var goal := CAM_HOME + cam_offset
 	var target := CAM_HOME
 	var keep := cam.global_transform
-	var found := false
-	for want in [[all + foes, 1.06 if battle.turn == 1 else 0.74], [all, 1.06 if battle.turn == 1 else 0.74], [near + foes, 1.0], [near, 1.0]]:
+	# Of the views that hold them, the closest; but it steps back or slides over a little when that brings a guard out
+	# from behind the goal or the pause button, or stops the top edge cutting one in half. The noise bar moves by itself.
+	for want in [[all + foes, 1.06 if battle.turn == 1 else 0.9], [all, 1.06 if battle.turn == 1 else 0.9], [near + foes, 1.0], [near, 1.0]]:
 		var pts: Array[Vector2i] = []
 		pts.assign(want[0])
 		var lo := Vector2(pts[0])
@@ -1129,20 +1136,24 @@ func _frame_camera() -> void:
 			lo = lo.min(Vector2(p))
 			hi = hi.max(Vector2(p))
 		var mid := (lo + hi) / 2.0 - Vector2(6.5, 9.0)
+		var best := INF
 		for zoom in [0.5, 0.58, 0.66, 0.74, 0.82, 0.9, 1.0, 1.06]:
-			if zoom > float(want[1]):
+			if zoom > float(want[1]) or zoom >= best:
 				break
-			for lean in [Vector2(0.3, -3.4), Vector2(0.3, -2.4), Vector2(0.3, -1.4), Vector2(0.3, -0.4), Vector2(0.3, 0.6), Vector2(0.3, 1.8)]:
-				var t := Vector3(clampf(mid.x + lean.x, -3.0, 3.5), 0, clampf(mid.y + lean.y, -5.0, 3.2))
-				if _fits(t + cam_offset * zoom, t, pts):
-					target = t
-					goal = t + cam_offset * zoom
-					found = true
-					break
-			if found:
-				break
-		if found:
+			for down in 12:
+				for side in [0.3, -1.2, 1.8]:
+					var t := Vector3(clampf(mid.x + side, -3.0, 3.5), 0, clampf(mid.y - 4.8 + down * 0.6, -6.0, 3.2))
+					if not _fits(t + cam_offset * zoom, t, pts):
+						continue
+					var cost: float = zoom + 0.12 * _guards_covered() + 0.01 * absf(side - 0.3)
+					if cost < best:
+						best = cost
+						target = t
+						goal = t + cam_offset * zoom
+		if best < INF:
 			break
+	cam.global_transform = Transform3D(Basis(), goal).looking_at(target)
+	_place_noise(_noise_slot())
 	cam.global_transform = keep
 	if cam_goal != Vector3.INF and goal.distance_to(cam_goal) < 0.3:
 		return
@@ -1158,6 +1169,61 @@ func _frame_camera() -> void:
 	cam_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
 	cam_tween.tween_property(cam, "position", goal, 0.45)
 	cam_tween.tween_property(cam, "quaternion", look.get_rotation_quaternion(), 0.45)
+
+
+## Every guard in the picture, as a box on the screen from where the camera is now.
+func _guard_boxes() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	var view := get_viewport().get_visible_rect()
+	for g in battle.alive_units(Battle.REGIME):
+		var foot := cam.unproject_position(to_world(g.pos) + Vector3(0, _ground(g.pos), 0))
+		var head := cam.unproject_position(to_world(g.pos) + Vector3(0, _ground(g.pos) + 1.9, 0))
+		if view.has_point(foot):
+			out.append(Rect2(foot, Vector2.ZERO).expand(head).grow_individual(16, 0, 16, 0))
+	return out
+
+
+## How many guards the top edge of the screen covers or cuts in half.
+func _guards_covered() -> int:
+	var n := _covers(_noise_slot())
+	for body in _guard_boxes():
+		if body.position.y < 4.0 or body.intersects(goal_btn.get_global_rect().grow(6)) or body.intersects(pause_btn.get_global_rect().grow(6)):
+			n += 1
+	return n
+
+
+## The noise bar sits in the middle unless a guard is there; then beside the goal, or toward the pause button.
+const NOISE_W := 372.0
+var noise_slot := 0
+
+
+func _noise_x(slot: int) -> float:
+	var w := get_viewport().get_visible_rect().size.x
+	return [(w - NOISE_W) / 2.0, goal_btn.get_global_rect().end.x + 26.0, pause_btn.get_global_rect().position.x - NOISE_W - 26.0][slot]
+
+
+func _covers(slot: int) -> int:
+	if not noise.visible:
+		return 0
+	var bar := Rect2(_noise_x(slot), 16, NOISE_W, 50 if meter_label.text == "" else 76)
+	return _guard_boxes().filter(func(b: Rect2) -> bool: return b.intersects(bar)).size()
+
+
+func _noise_slot() -> int:
+	var best := noise_slot   # it stays put unless moving helps
+	for i in 3:
+		if _covers(i) < _covers(best):
+			best = i
+	return best
+
+
+func _place_noise(slot: int) -> void:
+	noise_slot = slot
+	var dx := _noise_x(slot) - _noise_x(0)
+	noise.offset_left = -NOISE_W / 2.0 + dx
+	noise.offset_right = NOISE_W / 2.0 + dx
+	meter_label.offset_left = dx - 200.0
+	meter_label.offset_right = dx + 200.0
 
 
 ## Would a camera at `at` looking at `target` show all `pts` (feet and heads)
@@ -1338,6 +1404,7 @@ func _process(delta: float) -> void:
 	_update_rigs()
 	_update_bodies()
 	_update_rings()
+	_update_beams()
 	if painted != null:
 		painted.light_people()
 
@@ -1431,6 +1498,8 @@ func _marker_layout(font: Font, at: Vector2, t: String) -> Array:
 	at.y = clampf(at.y, TOP_H + 26, vp.y - BOTTOM_H - 8)
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 	at.x = clampf(at.x, w / 2 + 8, vp.x - _right() - w / 2 - 12)
+	if log_label.text != "" and at.y > log_label.global_position.y:
+		at.x = maxf(at.x, 360.0 + w / 2)   # the last two lines of news are written there
 	return [Rect2(at.x - w / 2 - 5, at.y - 18, w + 10, 23), t]
 
 
@@ -1570,6 +1639,43 @@ func _update_rings() -> void:
 		n.position = unit_nodes[u].global_position + Vector3(0, 0.034, 0)
 		if u.facing != Vector2i.ZERO:
 			n.rotation.y = atan2(-u.facing.x, -u.facing.y)
+
+
+## Every guard carries a torch (painted yards): light on the ground where he looks. For a patrol it reaches as far as he
+## catches someone sneaking, so the lit ground is the ground to stay off. Out cold, running or on a fake call: no light.
+func _update_beams() -> void:
+	if battle == null or painted == null:
+		return
+	for u in battle.units:
+		if u.side != Battle.REGIME or not unit_nodes.has(u):
+			continue
+		var body: Node3D = unit_nodes[u]
+		if not beam_nodes.has(u):
+			var fresh := MeshInstance3D.new()
+			fresh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			fresh.material_override = PaintedYard.beam_material()
+			world_root.add_child(fresh)
+			beam_nodes[u] = [fresh, Vector3.INF, 0.0, ""]
+		var e: Array = beam_nodes[u]
+		var n: MeshInstance3D = e[0]
+		n.visible = u.alive() and body.visible and u.stun <= 0 and u.busy <= 0 and u.nerve > 0 and battle.stunned <= 0
+		if not n.visible:
+			continue
+		var at := body.global_position
+		var yaw := body.rotation.y
+		if at.distance_squared_to(e[1]) < 0.0016 and absf(angle_difference(yaw, e[2])) < 0.03 and e[3] == u.state:
+			continue
+		beam_nodes[u] = [n, at, yaw, u.state]
+		n.position = at + Vector3(0, 0.028, 0)
+		n.rotation.y = yaw
+		var from := to_tile(at)
+		var calm: bool = u.state == Battle.PATROL
+		n.mesh = PaintedYard.beam(at, yaw, (Battle.HIDDEN_SIGHT if calm else Battle.SEARCH_SIGHT) + 0.6, deg_to_rad(80 if calm else 38),
+			func(w: Vector3) -> bool: return _lit(from, to_tile(w)))
+
+
+func _lit(from: Vector2i, to: Vector2i) -> bool:
+	return to == from or (Battle.in_bounds(to) and not battle._blocks(to) and battle.line_of_sight(from, to))
 
 
 ## A tool being aimed: a white outer ring on every guard it would affect.
@@ -1712,6 +1818,9 @@ static func _pips(n: int, ch: String) -> String:
 
 
 func _face(u) -> void:
+	if u.facing != Vector2i.ZERO:   # he looks where the rules say he looks: his body, his ring and his torch agree
+		unit_nodes[u].rotation.y = atan2(-u.facing.x, -u.facing.y)
+		return
 	var foes: Array = battle.enemies_of(u)
 	if foes.is_empty():
 		return
@@ -2950,17 +3059,19 @@ func _build_coach(ui: CanvasLayer) -> void:
 	tw.tween_property(coach, "modulate:a", 1.0, 0.7)
 
 
-## The coach pill hangs under the noise bar, over the far end of the yard; if a goal marker is there, it goes below that.
+## The coach pill sits low in the middle, over ground nobody stands on yet (at the top it covered a guard); if a goal
+## marker is there, it goes under that, or over it when there is no room.
 func _keep_coach_clear() -> void:
 	if coach == null or not is_instance_valid(coach) or not coach.visible or battle == null:
 		return
-	var home_y := TOP_H + 6.0
+	var home_y := get_viewport().get_visible_rect().size.y - BOTTOM_H - coach.size.y - 8.0
 	var r := Rect2(coach.global_position.x, home_y, coach.size.x, coach.size.y)
 	for m in goal_marker_rects():
 		if r.grow(4).intersects(m):
-			home_y = maxf(home_y, m.end.y + 8)
+			var under: float = m.end.y + 6.0
+			home_y = under if under + coach.size.y < get_viewport().get_visible_rect().size.y - 122.0 else m.position.y - coach.size.y - 8.0
 			r.position.y = home_y
-	coach.global_position.y = home_y   # under the noise bar, never onto it (Blitzo, build 78)
+	coach.global_position.y = home_y
 
 
 ## The first move teaches it: the hint goes, for good.

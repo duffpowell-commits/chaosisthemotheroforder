@@ -17,3 +17,11 @@ float wash(float a) {
 	return a < 0.5 ? pow(a, 1.45) : a;
 #endif
 }
+// Light added on top. Adding in linear light looks weaker over a lit floor, so it is pushed a little there.
+vec3 beam(vec3 c) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return c;
+#else
+	return paint(c) * 1.9;
+#endif
+}

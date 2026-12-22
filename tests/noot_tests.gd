@@ -2038,4 +2038,11 @@ func test_painted_shaders_say_what_their_colours_mean() -> void:
 	for f in DirAccess.get_files_at("res://shaders/painted"):
 		if f.ends_with(".gdshader"):
 			var code := FileAccess.get_file_as_string("res://shaders/painted/" + f)
-			check(code.contains("ALBEDO = paint(") and not code.contains("source_color"), "%s goes through paint(), with no source_color" % f)
+			check((code.contains("ALBEDO = paint(") or code.contains("ALBEDO = beam(")) and not code.contains("source_color"), "%s goes through paint(), with no source_color" % f)
+
+
+func test_a_guards_torch_stops_at_a_container() -> void:
+	var open_ground := PaintedYard.beam(Vector3.ZERO, 0.0, 2.6, deg_to_rad(80), func(_w: Vector3) -> bool: return true)
+	var walled := PaintedYard.beam(Vector3.ZERO, 0.0, 2.6, deg_to_rad(80), func(w: Vector3) -> bool: return w.z > -1.0)
+	check(open_ground.get_aabb().position.z < -2.4 and open_ground.get_aabb().end.z < 0.05, "it lies in front of him, not behind (%s)" % open_ground.get_aabb())
+	check(walled.get_aabb().position.z > -1.2, "a container a metre ahead cuts it off (%s)" % walled.get_aabb())

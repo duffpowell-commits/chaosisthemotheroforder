@@ -16,6 +16,8 @@ uniform vec3 dir_ws = vec3(0.0, 1.0, 0.0);
 uniform vec3 dir_wn = vec3(0.0, 1.0, 0.0);
 uniform vec3 dir_c = vec3(0.0, 1.0, 0.0);
 uniform vec4 reach = vec4(0.0);    // south lamp, north lamps, cold lamp, moon (0..1 each, what gets past the cover)
+uniform float torch = 0.0;          // a guard's own torch, bounced back up at him off the ground
+uniform vec3 look = vec3(0.0, 0.0, -1.0);
 uniform vec4 flash = vec4(0.0);
 varying vec3 wp;
 const vec3 MOON = vec3(0.45, 0.78, 0.43);
@@ -32,6 +34,7 @@ void fragment() {
 		+ moon_col * reach.w * ramp(n, MOON) * 1.3 + vec3(0.62, 0.50, 0.40) * ramp(n, normalize(FILL)) * 0.95;
 	light = light / (1.0 + 0.62 * max(light.r, max(light.g, light.b)));
 	light += ambient * mix(0.55, 1.25, n.y * 0.5 + 0.5) * 1.25;
+	light += cold * torch * max(dot(n, normalize(look + vec3(0.0, -0.35, 0.0))), 0.0) * 0.8;
 	vec3 v = normalize(CAMERA_POSITION_WORLD - wp);
 	light += vec3(0.30, 0.42, 0.62) * pow(1.0 - max(dot(n, v), 0.0), 3.0) * max(n.y + 0.45, 0.0) * edge;   // sky on the shoulders
 	if (flash.w > 0.0) { vec3 d = flash.xyz - wp; light += vec3(1.6, 1.1, 0.6) * flash.w * max(dot(normalize(d), n), 0.0) * max(1.0 - dot(d, d) / 25.0, 0.0); }

@@ -24,12 +24,12 @@ Big shapes carry the colour. The ground stays dull so people stand out.
 ## People
 1. They are the same five models as before. Nobody was redesigned: the fight wears lighter copies (`tools/painted/cast.py`).
 2. You should know who is who by outline and one colour: Teodor's white straps, your red scarf, Kesh's cap.
-3. Guards are blue-grey with a cold edge, so they never sink into the dark. No faces: the helmet rule holds.
+3. Guards are blue-grey with a cold edge, and each carries a torch. Its light on the ground is where he looks, about as far as he catches someone sneaking, so the lit ground is the ground to stay off. No faces: the helmet rule holds.
 4. A shadow is their own body laid on the ground, away from the nearest lamp.
 
 ## On the ground and on the screen
 1. Where you can go is a chalk line round the area, with almost no fill. It lies under people's feet, never across them.
-2. No bars. Squad faces bottom left, what they can do bottom right, the goal and the noise along the top.
+2. Nothing covers a guard: the camera steps back and the noise bar slides aside. No bars. Squad faces bottom left, what they can do bottom right, the goal and the noise along the top.
 3. One lettering everywhere (Anton). A guard nobody can see gets no tag.
 
 ## Never
@@ -41,7 +41,7 @@ Low is planned around an iPhone 11 in Safari. Measured in the Signal Box with 4 
 | | High | Low | Limit, high / low |
 |---|---|---|---|
 | Triangles in a frame | 154,000 to 174,000 | 69,000 to 78,000 | 200,000 / 80,000 |
-| Things drawn in the yard | 60 | 51 | 80 / 60 |
+| Things drawn in the yard, a torch for each guard included | 67 | 58 | 80 / 60 |
 | Buttons and lettering drawn on top | 113 | 108 | 130 / 120 |
 | Pictures in memory, screen buffers included | browser 87 MB, Android 94 | browser 48 MB, Android 30 | 110 / 60 MB |
 | One person | 9,000 triangles, 1024 px | 3,600, 512 px | 9,500 / 3,800 |
