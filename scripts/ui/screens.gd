@@ -43,191 +43,21 @@ static func route(g) -> void:
 
 # ---------- the city planner ----------
 
+## The city map, or the page of the district you were last on this week.
 static func city(g) -> void:
-	var s = g.s
-	g.where = "city"
-	Sfx.fx("paper")
-	g._clear()
-	g._set_backdrop(g._liberation())
-	var col: VBoxContainer = g._page()
-	col.add_child(g._top_bar())
-	var body: HBoxContainer = g._hbox(22)
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(body)
-	# Left: every district the movement can reach, as case-file cards.
-	var left: VBoxContainer = g._vbox(8)
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_stretch_ratio = 1.05
-	body.add_child(left)
-	var lhead: HBoxContainer = g._hbox(12)
-	left.add_child(lhead)
-	lhead.add_child(g._stamp("PORT VARGA", g.C_INK, 24, -2.0))
-	lhead.add_child(g._typed("%d of 12 out of their hands" % Campaign.taken(s), 20, g.C_INK_SOFT))
-	if s.flags.get("mirror", false):   # New Game Plus: you can see what you're becoming
-		var mirror: Label = g._typed("· your hands: %s" % Campaign.hands(s), 20, g.C_STAMP)
-		mirror.name = "mirror"
-		lhead.add_child(mirror)
-	var sc := ScrollContainer.new()
-	sc.name = "districts"
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	left.add_child(sc)
-	var list: VBoxContainer = g._vbox(10)
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.add_child(list)
-	# Districts still theirs come first: that is where the week's work is.
-	var ids: Array = Campaign.open_districts(s)
-	ids.sort_custom(func(a, b): return (s.districts[a].status == "regime") and not (s.districts[b].status == "regime"))
-	for id in ids:
-		list.add_child(district_card(g, id))
-	# Right: this week's assignments.
-	var pcol: VBoxContainer = g._vbox(10)
-	pcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pcol.size_flags_stretch_ratio = 1.0
-	body.add_child(pcol)
-	var head: HBoxContainer = g._hbox(12)
-	pcol.add_child(head)
-	head.add_child(g._stamp("ASSIGNMENTS", g.C_INK, 24, -2.0))
-	head.add_child(g._typed("Up to %d jobs. Everyone else rests, or goes on the op (six at most)." % Campaign.max_actions(s), 20, g.C_INK_SOFT, true))
-	var note := lesson_note(g)
-	if note != null:
-		pcol.add_child(note)
-	var rsc := ScrollContainer.new()
-	rsc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	pcol.add_child(rsc)
-	var rows: VBoxContainer = g._vbox(10)
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rsc.add_child(rows)
-	var used: int = g.plan.size()
-	for i in s.ready_operatives():
-		rows.add_child(g._operative_row(i, used))
-	for i in range(s.operatives.size()):
-		var o: Dictionary = s.operatives[i]
-		if not o.dead and o.out_weeks > 0:
-			rows.add_child(g._typed("%s: out for %d more week%s" % [o.name, o.out_weeks, "" if o.out_weeks == 1 else "s"], 20, g.C_INK_SOFT))
-	g.message = g._typed("", 20, g.C_STAMP)
-	g.message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	pcol.add_child(g.message)
-	pcol.add_child(g._ink_button("END WEEK %d  ▶" % s.week, g._end_week, true))
+	g.DistrictPage.open(g, g.place if g.s.districts.has(g.place) and g.s.districts[g.place].open else "")
 
 
-static func _bar(v: int) -> String:
-	var bars := clampi(roundi(v / 10.0), 0, 10)
-	return "▮".repeat(bars) + "▯".repeat(10 - bars)
-
-
-## One district on the planner: mood, support, the regime's grip and eyes, its operation, its person.
-static func district_card(g, id: String) -> Control:
-	var s = g.s
-	var d: Dictionary = s.districts[id]
-	var def: Dictionary = Data.district(id)
-	var r: Dictionary = Campaign.reading(s, id)
-	var card: PanelContainer = g._paper_panel("card" if d.status == "regime" else "manila")
-	card.name = "district_" + id
-	var col: VBoxContainer = g._vbox(3)
-	card.add_child(col)
-	var top: HBoxContainer = g._hbox(10)
-	col.add_child(top)
-	var name_l: Label = g._typed("%s · DISTRICT %d" % [str(def.name).to_upper(), int(def.number)], 22, g.C_INK)
-	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(name_l)
-	if d.status == "free":
-		top.add_child(g._stamp("FREE", g.C_STAMP, 20, 4.0))
-		col.add_child(g._label(str(def.get("free_line", "")), 20, g.C_INK, true))
-		return card
-	if d.status == "occupied":
-		top.add_child(g._stamp("OCCUPIED", g.C_INK, 20, 4.0))
-		col.add_child(g._label(str(def.get("cold_line", "")), 20, g.C_INK, true))
-		return card
-	top.add_child(g._stamp(str(r.certainty).to_upper(), g.C_STAMP if r.certainty == "Rumor" else g.C_INK, 20, 4.0))
-	if r.certainty == "Rumor":
-		col.add_child(g._label("Mood: %s  ·  Support: ?/100 (Listen to see it)" % r.label, 20, g.C_INK, true))
-	else:
-		var v := int(d.support) if r.certainty == "Confirmed" else roundi(int(d.support) / 5.0) * 5
-		col.add_child(g._label("Mood: %s  ·  Support %s %s%d · Ready at %d" % [r.label, _bar(v), "" if r.certainty == "Confirmed" else "~", v, Campaign.READY_AT], 20, g.C_INK, true))
-	var eyes := "unknown" if int(r.attention) < 0 else ("●".repeat(int(r.attention)) if int(r.attention) > 0 else "none")
-	col.add_child(g._label("Regime grip %s  ·  Eyes: %s" % [_bar(int(d.control)), eyes], 20, g.C_INK_SOFT, true))
-	var op := Campaign.next_op(s, id)
-	if op != "":
-		col.add_child(g._label("Operation: %s (not run yet). A rally needs it." % str(Data.mission(op).get("name", op)), 20, g.C_INK_SOFT, true))
-	elif int(d.support) >= Campaign.READY_AT:
-		col.add_child(g._label("Ready. Call the rally.", 20, g.C_STAMP, true))
-	var key: String = def.get("key", "")
-	if key != "":
-		col.add_child(g._label("%s: %s" % [str(Data.recruit(key).get("name", key)), recruit_status(s, key)], 20, g.C_INK_SOFT, true))
-	return card
-
-
-static func recruit_status(s, id: String) -> String:
-	var r: Dictionary = Campaign.rec(s, id)
-	match str(r.get("state", "")):
-		"unmet":
-			return "you haven't met"
-		"met":
-			return "met, not with you yet" + (" (you know their secret)" if Campaign.knows(s, id) else "")
-		"ally":
-			var how: String = {"trust": "trusts you", "leverage": "under your thumb", "lie": "believes your promise"}.get(str(r.path), "with you")
-			var strain: int = Campaign.strain_of(s, id)
-			return "with you (%s)%s" % [how, "" if strain <= 0 else " · %s" % Campaign.strain_word(strain)]
-		_:
-			return "gone"
-
-
-# ---------- pickers: where, who, how ----------
-
-static func pick_target(g, entry: Dictionary) -> void:
-	var s = g.s
-	var a: String = entry.action
-	var spec: Dictionary = Campaign.ACTIONS.get(a, {})
-	if spec.get("zone", false):
-		var box: VBoxContainer = g._overlay_box(str(Text.action_info(a, true).get("zone", "Where?")))
-		for id in Campaign.targets(s, a):
-			var d: Dictionary = s.districts[id]
-			var r: Dictionary = Campaign.reading(s, id)
-			var title: String = Data.district(id).name
-			var desc := "%s (%s)" % [r.label, r.certainty]
-			if a == "op":
-				var def: Dictionary = Data.mission(Campaign.next_op(s, id))
-				title = "%s · %s" % [str(def.get("name", "")), title]
-				desc = "About %d guards this week. %s leads it; up to %d go, whoever isn't on another job." % [
-					Campaign.mission_guards(s, id, def), str(s.operatives[int(entry.op)].name), Campaign.SQUAD_MAX]
-				if bool(def.get("final", false)):
-					# The rule, always shown (never the hidden number): Ready or occupier.
-					desc += " This is the takeover: if %s isn't Ready once the march has landed (Support %d, the march adds %d), you hold it as an occupier, and the Ledger calls that a coup." % [
-						str(Data.district(id).name), Campaign.READY_AT, int(def.get("reward", {}).get("support", 15))]
-			elif a == "rally" and int(d.control) > Campaign.RALLY_CONTROL:
-				desc += " · No operation behind it yet: it will be crushed."
-			elif a == "seize":
-				desc += " · Taken by force. It stays cold, and it goes in the Ledger."
-			box.add_child(g._card_button(title, desc, func(): _after_zone(g, entry, id)))
-		box.add_child(g._overlay_cancel())
-		return
-	if spec.get("who", false):
-		var box: VBoxContainer = g._overlay_box("Who?")
-		var pool: Array = Campaign.meetable(s) if a == "meet" else Campaign.confessable(s)
-		for id in pool:
-			var c: Dictionary = Data.recruit(id)
-			var title := "%s · %s" % [str(c.name), str(Data.district(c.home).get("name", ""))]
-			var desc := "%s (%s)" % [str(c.get("line", "")), recruit_status(s, id)]
-			if a == "meet" and Campaign.is_ally(s, id):   # an uneasy ally: an hour of listening eases it
-				title = "Sit down with %s" % str(c.get("short", c.name))
-				desc = "%s is %s. Won't stand for: %s. An hour of listening takes the edge off." % [str(c.get("short", c.name)),
-					Campaign.strain_word(Campaign.strain_of(s, id)), ", ".join((c.get("breaks_with", []) as Array).map(func(m): return str(Data.row("ledger", "methods", str(m)).get("title", m))))]
-			box.add_child(g._card_button(title, desc, func(): _after_who(g, entry, id)))
-		box.add_child(g._overlay_cancel())
-		return
-	g._commit(entry, "")
-
+# ---------- how? (after who, on the district pages) ----------
 
 static func _after_zone(g, entry: Dictionary, id: String) -> void:
 	g._close_overlay()
 	entry.zone = id
 	if entry.action == "expose" and g.s.act >= 2:
-		var box: VBoxContainer = g._overlay_box("How?")
+		var box: VBoxContainer = g.DistrictPage.poster_box(g, "How?")
 		for c in Text.EXPOSE_CHOICES:
-			box.add_child(g._card_button(c.title, c.desc, func(): g._commit(entry, c.id)))
-		box.add_child(g._overlay_cancel())
+			box.add_child(g.DistrictPage.poster_choice(g, c.title, c.desc, func(): g._commit(entry, c.id)))
+		box.add_child(g.DistrictPage.poster_button(g, "Cancel", g._close_overlay, false))
 		return
 	g._commit(entry, "")
 
@@ -239,7 +69,7 @@ static func _after_who(g, entry: Dictionary, id: String) -> void:
 	var talk_node: String = "talk" if id == "teodor" else id + "_talk"
 	if entry.action == "meet" and Campaign.rec(s, id).state == "met" and not Story.has_node(talk_node):
 		var name: String = Data.recruit(id).get("name", id)
-		var box: VBoxContainer = g._overlay_box("How do you come at %s?" % name)
+		var box: VBoxContainer = g.DistrictPage.poster_box(g, "How do you come at %s?" % name)
 		for c in Text.MEET_CHOICES:
 			if c.get("needs_secret", false) and not Campaign.knows(s, id):
 				continue
@@ -247,8 +77,8 @@ static func _after_who(g, entry: Dictionary, id: String) -> void:
 			if c.id == "honest":
 				# No hidden math: say whether the honest way would work today, and what it takes.
 				desc += " " + ("They've seen enough: they'd say yes." if Campaign.trust_ok(s, id) else "Not yet. It takes: %s." % Campaign.trust_hint(id))
-			box.add_child(g._card_button(c.title, desc, func(): g._commit(entry, c.id)))
-		box.add_child(g._overlay_cancel())
+			box.add_child(g.DistrictPage.poster_choice(g, c.title, desc, func(): g._commit(entry, c.id)))
+		box.add_child(g.DistrictPage.poster_button(g, "Cancel", g._close_overlay, false))
 		return
 	g._commit(entry, "")
 
@@ -848,20 +678,6 @@ static func _start(g) -> void:
 
 
 # ---------- lessons, the Ledger row, story stills ----------
-
-## The note pinned over this week's assignments: the one idea the game is teaching now (null when none).
-static func lesson_note(g) -> Control:
-	var id: String = Campaign.lesson(g.s)
-	if id == "" or not Text.LESSONS.has(id):
-		return null
-	var note: PanelContainer = Poster.card(Poster.CREAM, Poster.RED)
-	note.name = "lesson"
-	var v: VBoxContainer = g._vbox(2)
-	note.add_child(v)
-	v.add_child(Poster.title(str(Text.LESSONS[id].title), 22, Poster.RED, Color(0, 0, 0, 0)))
-	v.add_child(g._label(str(Text.LESSONS[id].text), 20, Poster.BLACK, true))
-	return note
-
 
 ## The Ledger on the weekly report: one stamp per shortcut taken so far. Corruption itself stays hidden.
 static func ledger_row(g) -> Control:

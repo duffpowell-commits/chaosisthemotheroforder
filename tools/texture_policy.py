@@ -32,6 +32,9 @@ POLICY = [
     ("assets/ui/dossier/*", 0.85, 0),
     ("assets/ui/woodcut/*", 0.9, 0),
     ("assets/ui/opening/*", 0.85, 0),
+    ("assets/ui/districts/faces/*", 0.9, 0),   # one-ink faces for the district pages
+    ("assets/ui/districts/city_id.png", None, 0),   # a map of numbers, not a picture: lossy would change which district is which
+    ("assets/ui/districts/*", 0.8, 0),         # the twelve districts and the city map (Dec 22)
     ("assets/ui/story/*", 0.82, 0),            # ending art and story stills shown in game (NOOT)
     ("assets/props/*", 0.85, 512),
     ("assets/painted/brush.png", 0.9, 0),      # brush strokes, tiled over everything painted
@@ -77,7 +80,7 @@ def main():
     off = 0
     for imp, rel, txt in textures():
         p = policy_for(rel)
-        if p is None:
+        if p is None or p[0] is None:
             continue
         new = want(txt, *p)
         if new != txt:

@@ -74,7 +74,7 @@ func _touch_scan(name: String) -> void:
 				touch_bad.append("%s: button '%s' is %dx%d" % [name, str(btn.name) if btn.get("text") == null or str(btn.text) == "" else str(btn.text).left(24), int(sz.x), int(sz.y)])
 		for l in (r as Node).find_children("*", "Label", true, false):
 			var lab := l as Label
-			if lab.is_visible_in_tree() and lab.text.strip_edges() != "" and lab.get_theme_font_size("font_size") < MIN_TEXT:
+			if lab.is_visible_in_tree() and lab.text.strip_edges() != "" and not lab.has_meta("scenery") and lab.get_theme_font_size("font_size") < MIN_TEXT:
 				touch_bad.append("%s: text '%s' is %d px" % [name, lab.text.left(24), lab.get_theme_font_size("font_size")])
 
 
@@ -161,32 +161,33 @@ func _run() -> void:
 	g._start_planning()
 	await _frames(3)
 	expect(g.where == "city", "PLAN WEEK opens the city planner")
-	var cards: int = g.screen.find_children("district_*", "PanelContainer", true, false).size()
-	expect(cards == 4, "four districts are open in Act 1 (%d cards)" % cards)
-	await _shot("city_planner")
-	# Pick a job: action, then district.
+	var cards: int = g.screen.find_children("go_*", "Button", true, false).size()
+	expect(cards == 4 and g.screen.find_children("shut_*", "", true, false).size() == 8, "four places on the map can be opened in Act 1, eight can't yet (%d)" % cards)
+	await _shot("city_map")
+	# Go somewhere, pick a job, pick who.
 	var op: int = g.s.ready_operatives()[0]
-	g._pick_action(op)
-	await _frames(3)
-	expect(g.overlay != null, "the action picker opens")
-	await _shot("city_actions")
-	g._after_action(op, "aid")
-	await _frames(3)
-	expect(g.overlay != null, "aid asks where")
-	await _shot("city_pick_district")
 	var target: String = Campaign.targets(g.s, "aid")[0]
 	g.s.supplies = maxi(g.s.supplies, 4)
-	Screens._after_zone(g, {"action": "aid", "op": op, "zone": "", "choice": "", "who": ""}, target)
+	(g.screen.find_child("go_" + target, true, false) as Button).pressed.emit()
+	await _frames(3)
+	expect(g.where == "district " + target, "a tap on the map opens the place (%s)" % g.where)
+	await _shot("city_district")
+	(g.screen.find_child("job_aid", true, false) as Button).pressed.emit()
+	await _frames(3)
+	expect(g.overlay != null, "a job asks who goes")
+	await _shot("city_who_goes")
+	(g.overlay.find_child("who_%d" % op, true, false) as Button).pressed.emit()
 	await _frames(3)
 	expect(g.plan.has(op) and g.plan[op].zone == target, "the job is on the plan: %s" % g.entry_label(g.plan.get(op, {"action": "aid"})))
 	# Someone to see: who, then how.
 	var who: String = Campaign.meetable(g.s)[0]
 	Campaign.rec(g.s, who)["state"] = "met"
 	var op2: int = g.s.ready_operatives()[1]
-	Screens.pick_target(g, {"action": "meet", "op": op2, "zone": "", "choice": "", "who": ""})
-	await _frames(3)
-	expect(g.overlay != null, "see someone asks who")
-	Screens._after_who(g, {"action": "meet", "op": op2, "zone": "", "choice": "", "who": ""}, who)
+	g.DistrictPage.open(g, str(Data.recruit(who).home))
+	await _frames(2)
+	(g.screen.find_child("job_meet_" + who, true, false) as Button).pressed.emit()
+	await _frames(2)
+	(g.overlay.find_child("who_%d" % op2, true, false) as Button).pressed.emit()
 	await _frames(3)
 	expect(g.overlay == null and g.plan.has(op2) and g.plan[op2].who == who, "someone with a written scene goes straight on the plan: the scene asks how")
 	g._end_week()
@@ -201,7 +202,7 @@ func _run() -> void:
 	expect(g.where.begins_with("still") and g.s.flags.get("still_city", false), "then a story still (%s)" % g.where)
 	await _shot("story_still")
 	await _past_stills(g)
-	expect(g.where == "report" and g.s.week > 0, "END WEEK resolves the city week and shows the report")
+	expect(g.where == "report" and g.s.week > 0, "END THE WEEK resolves the city week and shows the report")
 	expect(g.screen.find_child("ledger", true, false) != null, "the report carries the Ledger row")
 	await _shot("city_report")
 	# An event card.
@@ -227,18 +228,21 @@ func _run() -> void:
 	var week0: int = g.s.week
 	var ready: Array = g.s.ready_operatives()
 	var lead_op: int = ready[ready.size() - 1]   # the last on the roster is the one assigned (review round 1, finding 3)
-	# The picker names who leads and how many go.
-	Screens.pick_target(g, {"action": "op", "op": lead_op, "zone": "", "choice": "", "who": ""})
+	# The sheet says how many guards, that whoever you pick leads, and how many go.
+	g.DistrictPage.open(g, district)
+	await _frames(2)
+	(g.screen.find_child("job_op", true, false) as Button).pressed.emit()
 	await _frames(3)
 	var said := ""
 	for b in g.overlay.find_children("*", "Button", true, false):
 		said += str((b as Button).text) + " "
 	for l in g.overlay.find_children("*", "Label", true, false):
 		said += str((l as Label).text) + " "
-	expect(said.contains(str(g.s.operatives[lead_op].name) + " leads it") and said.contains("up to 6 go"), "the op picker says who leads and that six go at most")
+	expect(g.overlay.find_child("who_%d" % lead_op, true, false) != null and said.contains("Whoever you pick leads it") and said.contains("up to 6 go"), "the sheet says whoever you pick leads it and that six go at most")
 	await _shot("op_picker_lead")
-	g._close_overlay()
-	g.plan = {lead_op: {"action": "op", "op": lead_op, "zone": district, "choice": "", "who": ""}}
+	(g.overlay.find_child("who_%d" % lead_op, true, false) as Button).pressed.emit()
+	await _frames(3)
+	expect(g.plan.has(lead_op) and g.plan[lead_op].action == "op" and g.plan[lead_op].zone == district, "the last on the roster is sent to lead it")
 	g._resolve(g.plan.values())
 	await _frames(12)
 	var t = current_scene
@@ -285,7 +289,7 @@ func _run() -> void:
 		Screens.city(g)
 		await _frames(3)
 		var bar := g.screen.find_child("top_bar", true, false) as Control
-		var last: Control = bar.get_child(bar.get_child_count() - 1) if bar != null else null
+		var last: Control = bar.find_child("what_you_have", true, false) as Control if bar != null else null
 		expect(last != null and last.get_global_rect().end.x <= root.get_visible_rect().size.x - 8.0, "the top strip fits with two-digit numbers and the longest Heat word (ends at %d of %d)" % [
 			int(last.get_global_rect().end.x) if last != null else -1, int(root.get_visible_rect().size.x)])
 		g.s.heat = 2
@@ -316,9 +320,13 @@ func _run() -> void:
 			o.out_weeks = 0
 		var sit_op: int = g.s.ready_operatives()[0]
 		g.plan = {}
-		Screens.pick_target(g, {"action": "meet", "op": sit_op, "zone": "", "choice": "", "who": ""})
+		g.DistrictPage.open(g, "chapel_hill")
+		await _frames(2)
+		var sit := g.screen.find_child("job_meet_corvina", true, false) as Button
+		expect(sit != null and sit.tooltip_text.begins_with("Sit down"), "Chapel Hill offers a sit-down with an uneasy ally")
+		if sit != null:
+			sit.pressed.emit()
 		await _frames(3)
-		expect(g.overlay != null and "corvina" in Campaign.meetable(g.s), "see someone offers a sit-down with an uneasy ally")
 		await _shot("sitdown_picker")
 		Screens._after_who(g, {"action": "meet", "op": sit_op, "zone": "", "choice": "", "who": ""}, "corvina")
 		await _frames(2)
