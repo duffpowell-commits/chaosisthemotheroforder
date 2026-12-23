@@ -13,27 +13,35 @@ const pw = require('playwright-core');
   const cdp = await c.newCDPSession(p);
   const tap = async (x, y, ms) => { await p.touchscreen.tap(x, y); await p.waitForTimeout(ms); };
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
-  // The left half of the page only: a button stays lit after a finger leaves it, so the buttons themselves are out of the picture.
-  const look = async () => (await p.screenshot({ timeout: 60000, clip: { x: 0, y: 0, width: 300, height: 390 } })).toString('base64');
+  // Only the two cards under the tabs: a button stays lit after a finger leaves it, so the buttons are out of the picture.
+  const look = async () => (await p.screenshot({ timeout: 60000, clip: { x: 14, y: 136, width: 268, height: 190 } })).toString('base64');
   await tap(202, 311, 2500); await tap(580, 354, 5000); await tap(600, 25, 4000);   // NEW GAME, BEGIN, SKIP
   let ok = true;
   const say = (good, what) => { ok = ok && good; console.log((good ? 'ok   ' : 'FAIL ') + what); };
   const calm = await look();
   await p.waitForTimeout(800);
   say(await look() === calm, 'the week page stands still, so a changed picture means something was pressed');
-  const teodor = { x: 157, y: 348 }, job = { x: 525, y: 192 }, end = { x: 475, y: 351 };
-  for (const [name, pts] of [["Teodor's card", [teodor]], ['Assign a job', [job]], ['END WEEK', [end]], ['two of them at once', [job, teodor]]]) {
+  const feed = { x: 450, y: 60 }, depot = { x: 229, y: 115 }, end = { x: 575, y: 360 }, beside = { x: 8, y: 200 };
+  const takenBack = async (name, pts, was) => {
     await touch('touchStart', pts.map((q, id) => ({ ...q, id })));
     await p.waitForTimeout(250);
     await touch('touchCancel', []);
     await p.waitForTimeout(1200);
-    say(await look() === calm, 'a touch taken back on ' + name + ' presses nothing');
-  }
-  await tap(157, 348, 1200);
-  const hint = await look();
-  say(hint !== calm, "an ordinary tap on Teodor's card still answers");
-  await tap(525, 192, 1500);
-  say(await look() !== hint, 'and one on Assign a job');
+    say(await look() === was, 'a touch taken back on ' + name + ' presses nothing');
+  };
+  await takenBack('FEED PEOPLE', [feed], calm);
+  await takenBack('FREIGHT DEPOT', [depot], calm);
+  await takenBack('END THE WEEK', [end], calm);
+  await takenBack('two of them at once', [feed, depot], calm);
+  await tap(depot.x, depot.y, 1200);
+  const other = await look();
+  say(other !== calm, 'an ordinary tap on FREIGHT DEPOT still turns the page to it');
+  await tap(feed.x, feed.y, 1500);
+  const sheet = await look();
+  say(sheet !== other, 'and one on the first job opens its sheet');
+  await takenBack('the dark beside the sheet', [beside], sheet);
+  await tap(beside.x, beside.y, 1500);
+  say(await look() === other, 'and a tap there still closes it');
   console.log(ok ? 'WEB CANCEL PASS' : 'WEB CANCEL FAIL');
   await b.close();
   process.exit(ok ? 0 : 1);

@@ -1,0 +1,15 @@
+{
+ "_note": "One dry line per job per district, under its name on the job card. First drafts (Dec 22, 2026), for the writing lane.",
+ "rail_yards": {"aid": "Night shift eats at three.", "expose": "Freight carries paper too.", "listen": "Sound travels between the stacks.", "recruit": "Everyone here can lift.", "op": "One hut, north end.", "meet": "He's up at two in the morning.", "see_teodor": "He's up at two in the morning.", "signal_box": "One hut, north end.", "strike": "Nobody tells them to. They just stop.", "scavenge": "Finders, mostly.", "lay_low": "Curtains, soup, cards."},
+ "saltmarket": {"aid": "Leave it under the fish.", "expose": "Between the prices.", "listen": "Buy something. Then listen.", "recruit": "They already haggle.", "op": "Every debt in one drawer.", "meet": "She can spare six minutes."},
+ "lantern_row": {"aid": "Soup at six. Bring a bowl.", "expose": "Over the dean's notices.", "listen": "Three bars, one rumor.", "recruit": "Nobody has class on Friday.", "op": "Four thousand walkers. One road.", "meet": "You get thirty seconds."},
+ "harbor_gate": {"aid": "Marked as ship's biscuits.", "expose": "On the ferry, both sides.", "listen": "Dockers talk at the rope.", "recruit": "Somebody always missed the boat.", "op": "Hold the line at the gate.", "meet": "He writes things down."},
+ "foundry_flats": {"aid": "Between the two whistles.", "expose": "Behind the time clock.", "listen": "Shout, or wait for the break.", "recruit": "Bring gloves. They have some.", "op": "Nobody crosses."},
+ "chapel_hill": {"aid": "The line starts at the chapel.", "expose": "Inside the hymn books.", "listen": "The confessional is taken.", "recruit": "After the second reading.", "op": "One book they can't have.", "meet": "She'll hand you an apron."},
+ "brightwater": {"aid": "They have caterers.", "expose": "Somebody will complain.", "listen": "Try the staff entrance.", "recruit": "The gardeners know everything.", "op": "One pool house, every camera.", "meet": "You're not on the guest list."},
+ "exchange": {"aid": "The cleaners skip lunch.", "expose": "Printed on the back of receipts.", "listen": "Ride the lift all day.", "recruit": "An intern can count.", "op": "The brass plaque is a clue."},
+ "northgate": {"aid": "The cadets are hungry too.", "expose": "Under every wiper.", "listen": "From across the road.", "recruit": "Ask who hates the hours.", "op": "One board sends every van."},
+ "broadcast_hill": {"aid": "Up the steps, by hand.", "expose": "Where the cameras don't point.", "listen": "Everyone has an aerial.", "recruit": "Half the hill fixes radios.", "op": "One desk, the whole country."},
+ "kell": {"aid": "For the ones who wait outside.", "expose": "Names, not slogans.", "listen": "Ask the visitors' queue.", "recruit": "Someone they love is inside.", "op": "One lock for the whole wing."},
+ "continuity_square": {"aid": "Ministry clerks get thin too.", "expose": "On the plinth, by dawn.", "listen": "Feed the pigeons. Wait.", "recruit": "Look for the tired ones.", "op": "Everyone's coming."}
+}

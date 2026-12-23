@@ -19,7 +19,7 @@ const FightSave = preload("res://scripts/fight_save.gd")
 const Sfx = preload("res://scripts/audio.gd")
 const SettingsSheet = preload("res://scripts/ui/settings_sheet.gd")
 const PlayStats = preload("res://scripts/stats.gd")
-const SwipeLists = preload("res://scripts/swipe.gd")
+const DistrictPage = preload("res://scripts/ui/district_page.gd")
 
 const SAVE_PATH := "user://run.save"
 ## The week's half-made plan, saved when the app loses focus or the back button leaves
@@ -40,19 +40,11 @@ const C_INK := Color("1b1714")
 const C_RED := Color("c8372d")
 const C_GOOD := Color("6fa36b")
 # Ledger action picker (Nov 25): darker paper for tiles, stamp red = movement red.
-const C_PAPER_DARK := Color("ddd2b8")
 const C_INK_SOFT := Color("4a423a")
 const C_STAMP := Color("c8261c")   # poster red (was the dossier's 9e1a14)
 const TYPE_FONT := preload("res://assets/fonts/SpecialElite-Regular.ttf")
 const SYMBOLS_FONT := preload("res://assets/fonts/symbols_dejavu.ttf")
 const ACTION_ICON := "res://assets/ui/woodcut/icons/display/%s.png"  # 128 px copies
-const ACTION_ICONS := {
-	"aid": "action_aid", "expose": "action_expose", "recruit": "action_recruit",
-	"scavenge": "action_scavenge", "listen": "action_listen", "lay_low": "action_lay_low",
-	"diversion": "action_diversion", "signal_box": "tool_radio_call", "rally": "res_legitimacy",
-	"seize": "res_heat", "see_teodor": "action_see_teodor", "strike": "action_see_teodor",
-	"confess": "action_see_teodor", "meet": "res_people", "op": "tool_radio_call", "safehouse": "action_lay_low",
-}
 const DOSSIER := "res://assets/ui/dossier/%s.png"
 const INK_SHADER := preload("res://shaders/ui_ink_stamp.gdshader")
 const ROUND_SHADER := preload("res://shaders/ui_round_icon.gdshader")
@@ -62,9 +54,6 @@ const OP_FACES := {
 	"Kesh": "res://assets/portraits/kesh_suspicious_warm.png",
 	"Teodor": "res://assets/portraits/teodor_guarded_warm.png",
 }
-const TEODOR_FACE := "res://assets/portraits/teodor_guarded_warm.png"
-const STORY_ACTIONS := ["see_teodor", "strike", "confess"]
-const RISKY_ACTIONS := ["scavenge", "diversion", "signal_box", "rally", "seize", "op"]
 
 var s: RunState
 var plan := {}  # operative index -> plan entry
@@ -83,6 +72,8 @@ var dlg_subject := ""    # whose scene it is, by name
 var dlg_tint := Color.WHITE
 var on_title := false
 var where := ""  # which screen is up, for bug reports
+var place := ""       # the district whose page is open ("" = the city map)
+var zone := "dorms"   # the side of the Rail Yards being worked, in the weeks before the city opens
 var left_from := ""  # the run screen the player backed out of to reach the title
 
 
@@ -112,6 +103,7 @@ func _ready() -> void:
 		screen.add_theme_constant_override("margin_" + side, 20)
 	add_child(screen)
 	_set_backdrop(0.0)
+	get_window().size_changed.connect(_reshape)
 	if "--shots" in OS.get_cmdline_user_args():
 		_take_shots.call_deferred()
 	elif Engine.has_meta("mission") and Engine.get_meta("mission").has("result"):
@@ -226,76 +218,7 @@ func show_district() -> void:
 	if s.phase != "yards":
 		Screens.route(self)   # the city, an event card, an act card, the Republic or the ending
 		return
-	where = "district"
-	Sfx.fx("paper")
-	_clear()
-	_set_backdrop(_liberation())
-	var col := _page()
-	col.add_child(_top_bar())
-	var body := _hbox(22)
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(body)
-	# Left: the two zones as case-file cards, and Teodor's tag. It scrolls when big text needs more than the page.
-	var zsc := _page_scroll()
-	zsc.size_flags_stretch_ratio = 1.0
-	body.add_child(zsc)
-	var zones := _vbox(14)
-	zones.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	zones.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	zsc.add_child(zones)
-	for zone in Rules.ZONES:
-		zones.add_child(_on_desk(_zone_card(zone), zone, true))
-	zones.add_child(_on_desk(_teodor_line(), "teodor_tag"))
-	# Right: this week's assignments.
-	var pcol := _vbox(10)
-	pcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pcol.size_flags_stretch_ratio = 1.15
-	body.add_child(pcol)
-	var head := _hbox(12)
-	pcol.add_child(head)
-	head.add_child(_stamp("ASSIGNMENTS", C_INK, 24, -2.0))
-	var hint := _typed("Up to 3 jobs. Everyone else rests.", 20, C_INK_SOFT, true)
-	head.add_child(hint)
-	# Everything between the heading and END WEEK scrolls, whatever is in it, so END WEEK is always on the
-	# screen. (The lesson note and the street photo together used to push it off the bottom on a new game.)
-	var sc := _page_scroll()
-	pcol.add_child(sc)
-	var list := _vbox(10)
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.add_child(list)
-	var note := Screens.lesson_note(self)   # the Rail Yards teach one idea a week
-	if note != null:
-		list.add_child(note)
-	var used := plan.size()
-	var rows_n := s.ready_operatives().size()
-	for o in s.operatives:
-		if not o.dead and o.out_weeks > 0:
-			rows_n += 1
-	var rows := _vbox(10)
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_child(rows)
-	for i in s.ready_operatives():
-		rows.add_child(_operative_row(i, used))
-	for i in range(s.operatives.size()):
-		var o: Dictionary = s.operatives[i]
-		if not o.dead and o.out_weeks > 0:
-			rows.add_child(_typed("%s: out for %d more week%s" % [o.name, o.out_weeks, "" if o.out_weeks == 1 else "s"], 20, C_INK_SOFT))
-	if rows_n <= 3 and note == null:   # the street photo only when there is room to spare for it
-		list.add_child(_on_desk(_street_photo(), "street_photo", true, 1.2))
-	message = _typed("", 20, C_STAMP)
-	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	pcol.add_child(message)
-	pcol.add_child(_ink_button("END WEEK %d  ▶" % s.week, _end_week, true))
-
-
-## A column of the page that scrolls up and down when its content is taller than the page.
-func _page_scroll() -> ScrollContainer:
-	var sc := ScrollContainer.new()
-	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	return sc
+	DistrictPage.open(self, "rail_yards")
 
 
 func show_report() -> void:
@@ -370,9 +293,14 @@ func show_dialogue(node: String, on_done: Callable) -> void:
 	_dialogue_step()
 
 
+## Who set the meeting up, when it wasn't you ("" otherwise). Vig, Dec 22: Mara was sent and the page said AGENT: YOU.
+var dlg_with := ""
+
+
 func _dialogue_step() -> void:
 	var ev: Dictionary = dlg_runner.next()
 	if ev.type == "end":
+		dlg_with = ""
 		dlg_done.call(dlg_runner.vars)
 		return
 	_clear()
@@ -397,7 +325,9 @@ func _dialogue_step() -> void:
 		left.add_child(_spacer(10))
 		var me := _hbox(10)
 		me.add_child(_polaroid(load(face_of("You")), Vector2(110, 110), 3.0))
-		me.add_child(_typed("AGENT:\nYOU", 20, C_INK_SOFT))
+		var in_room := _typed("TALKING:\nYOU" + ("\n%s GOT YOU IN" % dlg_with.to_upper() if dlg_with not in ["", "You"] else ""), 20, C_INK_SOFT)
+		in_room.name = "in_room"
+		me.add_child(in_room)
 		left.add_child(me)
 		row.add_child(left)
 	# Right: the transcript card.
@@ -584,6 +514,7 @@ func _continue_run() -> void:
 
 func _start_planning() -> void:
 	plan.clear()
+	place = ""   # a new week starts on the map
 	show_district()
 
 
@@ -681,6 +612,8 @@ func _play_scenes(scenes: Array, entries: Array, done: Callable) -> void:
 		done.call()
 		return
 	var scene: Dictionary = scenes.pop_front()
+	# The talks are yours whoever was sent (every one is written for You), so the page says who got you in the room.
+	dlg_with = str(s.operatives[int(entries[scene.entry].op)].name) if scene.has("entry") else ""
 	show_dialogue(scene.node, func(vars: Dictionary):
 		if scene.has("entry") and vars.has("choice"):
 			entries[scene.entry].choice = str(vars.choice)
@@ -775,161 +708,6 @@ func _fix_ints(v):
 
 
 # ---------- picking an action ----------
-
-func _pick_action(op: int) -> void:
-	var who: Dictionary = s.operatives[op]
-	var list := _ledger_box()
-	# What the other operatives already use this week: their actions get a
-	# PLANNED stamp and their costs come off what's left to spend.
-	var planned := {}
-	var cash_left: int = s.cash
-	var sup_left: int = s.supplies
-	for k in plan:
-		if k == op:
-			continue
-		var pa: String = plan[k].action
-		planned[pa] = planned.get(pa, 0) + 1
-		cash_left -= int(cost_of(pa).cash)
-		sup_left -= int(cost_of(pa).supplies)
-	# Header: the red week stamp, who it's for, and Cancel (no row lost at the bottom).
-	# Case-file header: the operative's photo taped on, the week stamp, a typed
-	# file line, a faded CONFIDENTIAL stamp, and CLOSE.
-	var head := _hbox(16)
-	list.add_child(head)
-	var face: String = face_of(who.name)
-	if face != "":
-		head.add_child(_polaroid(load(face), Vector2(62, 62), -4.0))
-	var titles := _vbox(0)
-	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(titles)
-	titles.add_child(_stamp("WEEK %d · ORDERS" % s.week, C_STAMP, 30, -2.0))
-	var for_lbl := _label(("FILE 07 · RAIL YARDS CELL" if in_yards() else "PORT VARGA CELL") + " · FOR: " + ("YOU" if who.is_you else who.name.to_upper()), 20, C_INK_SOFT)
-	for_lbl.add_theme_font_override("font", TYPE_FONT)
-	titles.add_child(for_lbl)
-	var conf := _stamp("CONFIDENTIAL", C_STAMP, 24, 6.0)
-	conf.modulate = Color(1, 1, 1, 0.55)
-	head.add_child(conf)
-	# Cancel as a red ink "close file" stamp you tap.
-	var cancel := _ink_button("✕  CLOSE", _close_overlay, false)
-	cancel.custom_minimum_size = Vector2(170, 64)
-	cancel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(cancel)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 11)
-	list.add_child(grid)
-	var story: Array[String] = []
-	for a in Campaign.available_actions(s):
-		if a in STORY_ACTIONS and in_yards():
-			story.append(a)
-		else:
-			grid.add_child(_on_desk(_action_tile(a, op, planned.get(a, 0), cash_left, sup_left), a))
-	# Story beats look different from chores: a full-width card with the face.
-	for a in story:
-		list.add_child(_on_desk(_action_tile(a, op, planned.get(a, 0), cash_left, sup_left, true), a))
-
-
-## One action on the ledger: woodcut icon (or Teodor's face), typewriter title,
-## a short line, effect chips, and stamps for RISK / PLANNED / can't afford.
-func _action_tile(a: String, op: int, n_planned: int, cash_left: int, sup_left: int, story := false) -> Button:
-	var info: Dictionary = Text.action_info(a, not in_yards())
-	var card: Dictionary = Text.action_card(a, not in_yards())
-	var cost: Dictionary = cost_of(a)
-	var b := Button.new()
-	b.custom_minimum_size = Vector2(0, 108 if story else 100)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# An index card (a manila folder card for story beats) on the desk.
-	var paper_tex: Texture2D = load(DOSSIER % ("manila" if story else "card"))
-	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var sb := StyleBoxTexture.new()
-		sb.texture = paper_tex
-		sb.set_texture_margin_all(26)
-		sb.set_content_margin_all(0)
-		sb.modulate_color = Color(0.86, 0.84, 0.8) if st == "pressed" else (Color(1, 0.97, 0.93) if st in ["hover", "focus"] else Color.WHITE)
-		b.add_theme_stylebox_override(st, sb)
-	b.pressed.connect(func(): _after_action(op, a))
-	var pad := MarginContainer.new()
-	pad.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right", "top", "bottom"]:
-		pad.add_theme_constant_override("margin_" + side, 10)
-	b.add_child(pad)
-	var row := _hbox(12)
-	pad.add_child(row)
-	if story:
-		row.add_child(_polaroid(load(TEODOR_FACE), Vector2(78, 78), -3.0))
-	else:
-		var pic := TextureRect.new()
-		pic.texture = load(ACTION_ICON % ACTION_ICONS.get(a, "res_people"))
-		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		pic.custom_minimum_size = Vector2(80, 80)
-		pic.material = _round_mat()
-		row.add_child(pic)
-	var col := _vbox(2)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_child(col)
-	# Title row: typewriter title, then what it costs (ink tag with the resource icon).
-	var title_row := _hbox(10)
-	col.add_child(title_row)
-	var title := _label(info.title, 26, C_INK)
-	title.add_theme_font_override("font", TYPE_FONT)
-	title_row.add_child(title)
-	if cost.cash > 0:
-		title_row.add_child(_chip("%d cash" % cost.cash, "cost", "res_cash"))
-	if cost.supplies > 0:
-		title_row.add_child(_chip("%d supplies" % cost.supplies, "cost", "res_supplies"))
-	if int(cost.get("parts", 0)) > 0:
-		title_row.add_child(_chip("%d parts" % int(cost.parts), "cost", "res_parts"))
-	var line := _label(card.line, 20, C_INK_SOFT)
-	line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	line.clip_text = true
-	col.add_child(line)
-	# Chips wrap onto a second line when text is LARGE/HUGE (Settings) instead of running off.
-	var chips := HFlowContainer.new()
-	chips.add_theme_constant_override("h_separation", 6)
-	chips.add_theme_constant_override("v_separation", 4)
-	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for fx in card.fx:
-		chips.add_child(_chip(fx[0], fx[1]))
-	if chips.get_child_count() > 0:
-		col.add_child(chips)
-	_mouse_through(pad)
-	# The card grows with its text (big TEXT SIZE), never clips the heat/fail chips.
-	var base_h: float = b.custom_minimum_size.y
-	var fit := func(): b.custom_minimum_size.y = maxf(base_h, pad.get_combined_minimum_size().y)
-	pad.minimum_size_changed.connect(fit)
-	fit.call_deferred()
-	# Stamps in the top-right corner, stacked.
-	var stamps: Array = []
-	if a in RISKY_ACTIONS:
-		stamps.append(["RISK", C_STAMP])
-	if n_planned > 0:
-		stamps.append(["PLANNED" + (" ×%d" % n_planned if n_planned > 1 else ""), C_INK])
-	var broke := ""
-	if int(cost.cash) > cash_left:
-		broke = "NO CASH"
-	elif int(cost.supplies) > sup_left:
-		broke = "NO SUPPLIES"
-	elif int(cost.get("parts", 0)) > s.parts:
-		broke = "NO PARTS"
-	if broke != "":
-		stamps.append([broke, C_INK])
-		b.disabled = true
-		pad.modulate = Color(1, 1, 1, 0.45)
-	for i in stamps.size():
-		var st := _stamp(stamps[i][0], stamps[i][1], 20, -7.0 + 4.0 * i)
-		st.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		st.anchor_left = 1.0
-		st.anchor_right = 1.0
-		st.offset_left = -st.custom_minimum_size.x - 10
-		st.offset_right = -10
-		st.offset_top = 6 + 40 * i
-		st.offset_bottom = st.offset_top + st.custom_minimum_size.y
-		b.add_child(st)
-	return b
-
 
 ## Effect chip: green +good, red heat with the flame icon, red-outlined bad,
 ## ink cost tag with the resource icon, ink-outlined info. Colour is never the
@@ -1074,42 +852,6 @@ func _mouse_through(n: Node) -> void:
 		_mouse_through(c)
 
 
-## The action picker's sheet: a full-screen ledger page on paper. Scrolls only
-## if a late week has more actions than fit, with a "more" hint at the bottom.
-func _ledger_box() -> VBoxContainer:
-	_close_overlay()
-	overlay = Control.new()
-	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(overlay)
-	# The graffiti wall, then the carried stack of pages on it.
-	_wall_and_sheets(overlay)
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right"]:
-		margin.add_theme_constant_override("margin_" + side, 58)
-	margin.add_theme_constant_override("margin_top", 26)
-	margin.add_theme_constant_override("margin_bottom", 18)
-	overlay.add_child(margin)
-	var v := _vbox(0)
-	margin.add_child(v)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	v.add_child(scroll)
-	var box := _vbox(10)
-	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(box)
-	var more := _label("▼  more below  ▼", 20, C_STAMP)
-	more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	more.visible = false
-	v.add_child(more)
-	var bar := scroll.get_v_scroll_bar()
-	var upd := func(): more.visible = bar.max_value - bar.page > bar.value + 4.0
-	bar.changed.connect(upd)
-	bar.value_changed.connect(func(_v): upd.call())
-	return box
-
-
 ## Lays a card on the desk: a soft shadow under it, a paper clip on top, and a
 ## small crooked tilt that's the same every time for the same action. The holder
 ## takes the grid slot because containers reset a child's rotation.
@@ -1165,7 +907,6 @@ func _on_desk(card: Control, key: String, fill_v := false, max_tilt := 3.5) -> C
 	return holder
 
 
-
 ## Behind every dossier page: the graffiti wall, then a dog-eared stack of carried
 ## sheets, each a little crooked (Duff, Nov 25: "too boring", "more worn ... often carried").
 func _wall_and_sheets(parent: Control) -> void:
@@ -1213,35 +954,6 @@ func _page() -> VBoxContainer:
 	var col := _vbox(14)
 	margin.add_child(col)
 	return col
-
-
-## A surveillance print of the Rail Yards pinned to the file: the street render,
-## regime fading into liberated as the district turns (the old full-screen backdrop).
-func _street_photo() -> Control:
-	var frame := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("f4f1ea")
-	sb.set_content_margin_all(7)
-	sb.content_margin_bottom = 4
-	frame.add_theme_stylebox_override("panel", sb)
-	var v := _vbox(2)
-	frame.add_child(v)
-	var photo := Control.new()
-	photo.custom_minimum_size = Vector2(0, 110)
-	photo.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	photo.clip_contents = true
-	v.add_child(photo)
-	var lib := _liberation()
-	for pair in [["res://assets/ui/backdrop_regime.png", 1.0], ["res://assets/ui/backdrop_liberated.png", lib]]:
-		var t := TextureRect.new()
-		t.texture = load(pair[0])
-		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		t.set_anchors_preset(Control.PRESET_FULL_RECT)
-		t.modulate.a = pair[1]
-		photo.add_child(t)
-	v.add_child(_typed("RAIL YARDS · SURVEILLANCE · WK %d" % s.week, 20, C_INK_SOFT))
-	return frame
 
 
 ## A woodcut frame with something written into its blank screen (the TV studio or
@@ -1329,37 +1041,6 @@ func _round_mat() -> ShaderMaterial:
 	return m
 
 
-func _after_action(op: int, a: String) -> void:
-	_close_overlay()
-	var entry := {"action": a, "op": op, "zone": "", "choice": ""}
-	if not in_yards():
-		entry["who"] = ""
-		Screens.pick_target(self, entry)   # a district, a person, then how
-		return
-	if Rules.ACTIONS[a].zone:
-		var box := _overlay_box(Text.ACTIONS[a].get("zone", "Where?"))
-		for zone in Rules.ZONES:
-			var r := Rules.reading(s, zone)
-			box.add_child(_card_button(Text.ZONE_NAMES[zone], "%s (%s)" % [r.label, r.certainty],
-				func(): _after_zone(entry, zone)))
-		box.add_child(_overlay_cancel())
-		return
-	_after_zone(entry, "")
-
-
-func _after_zone(entry: Dictionary, zone: String) -> void:
-	_close_overlay()
-	entry.zone = zone
-	var needs_choice: bool = Text.CHOICES.has(entry.action)
-	if needs_choice:
-		var box := _overlay_box("How?")
-		for c in Text.CHOICES[entry.action]:
-			box.add_child(_card_button(c.title, c.desc, func(): _commit(entry, c.id)))
-		box.add_child(_overlay_cancel())
-		return
-	_commit(entry, "")
-
-
 func _commit(entry: Dictionary, choice: String) -> void:
 	_close_overlay()
 	entry.choice = choice
@@ -1371,123 +1052,11 @@ func _commit(entry: Dictionary, choice: String) -> void:
 		message.text = err
 		return
 	plan = trial
+	_save_plan()   # on disk now: a killed app says no goodbye
 	show_district()
 
 
 # ---------- widgets ----------
-
-func _top_bar() -> Control:
-	# Case-file header: week stamp + file line, then the cell's resources as
-	# typed tags with their woodcut icons; heat on label-maker tape.
-	var row := _hbox(18 if in_yards() else 12)
-	row.name = "top_bar"
-	row.add_child(_stamp("WEEK %d / %d" % [s.week, RunState.MAX_WEEKS] if in_yards() else "WEEK %d · ACT %d" % [s.week, s.act], C_STAMP, 30, -2.0))
-	# In the city the strip is full (two-digit numbers, a long Heat word): the file line gives its room up (M6:
-	# "LEGIT. 17" ran off the right edge at 1280x720). The planner's own heading already says PORT VARGA.
-	var file := _typed("FILE 07" if in_yards() else "", 20, C_INK_SOFT)
-	file.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(file)
-	var heat_kind := "good" if s.heat < 3 else "heat"
-	row.add_child(_chip("HEAT %d · %s" % [s.heat, Text.heat_label(s.heat)], heat_kind, "res_heat"))
-	for st in [["res_cash", "CASH", s.cash], ["res_supplies", "SUPPLIES", s.supplies],
-			["res_parts", "PARTS", s.parts], ["res_legitimacy", "LEGIT.", s.legitimacy]]:
-		var h := _hbox(5)
-		var ic := TextureRect.new()
-		ic.texture = load(ACTION_ICON % st[0])
-		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ic.custom_minimum_size = Vector2(30, 30)
-		ic.material = _round_mat()
-		h.add_child(ic)
-		var v := _typed("%s %d" % [st[1], st[2]], 20, C_INK)
-		v.add_theme_font_size_override("font_size", 20)  # the strip stays one line at any TEXT SIZE
-		h.add_child(v)
-		row.add_child(h)
-	file.add_theme_font_size_override("font_size", 20)
-	return row
-
-
-func _zone_card(zone: String) -> Control:
-	var r := Rules.reading(s, zone)
-	var card := _paper_panel("card")
-	var col := _vbox(4)
-	card.add_child(col)
-	var top := _hbox(10)
-	col.add_child(top)
-	var name_l := _typed(Text.ZONE_NAMES[zone].to_upper(), 26, C_INK)
-	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(name_l)
-	top.add_child(_stamp(r.certainty.to_upper(), C_STAMP if r.certainty == "Rumor" else C_INK, 20, 4.0))
-	col.add_child(_label("Mood: %s" % r.label, 22, C_INK))
-	# Support (8.5 pass): the number the jobs move ("+10 Support"). Known once you've listened.
-	var z: Dictionary = s.zones[zone]
-	if r.certainty == "Rumor":
-		col.add_child(_label("Support: ?/100 (Listen to see it)", 20, C_INK_SOFT))
-	else:
-		var v := int(z.sentiment) if r.certainty == "Confirmed" else roundi(int(z.sentiment) / 5.0) * 5
-		var bars := clampi(roundi(v / 10.0), 0, 10)
-		col.add_child(_label("Support: %s %s%d/100 · Ready at %d" % ["▮".repeat(bars) + "▯".repeat(10 - bars), "" if r.certainty == "Confirmed" else "~", v, Rules.READY_AT], 20, C_INK))
-	var eyes := "unknown (Listen to find out)" if int(r.attention) < 0 else ("●".repeat(int(r.attention)) if int(r.attention) > 0 else "none")
-	col.add_child(_label("Regime eyes: %s" % eyes, 20, C_INK_SOFT))
-	return card
-
-
-func _teodor_line() -> Control:
-	var tag := _paper_panel("manila")
-	var h := _hbox(12)
-	tag.add_child(h)
-	var face := TextureRect.new()
-	face.texture = load(_portrait_for("TEODOR"))
-	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	face.custom_minimum_size = Vector2(52, 52)
-	h.add_child(face)
-	var l := _typed("TEODOR, dock foreman: %s" % _teodor_status(), 20, C_INK, true)
-	h.add_child(l)
-	# It looks like a card, so a tap answers (Blitzo, build 75): one line on how to reach him, in the tag itself.
-	teodor_tag = tag
-	teodor_hint = ""
-	tag.mouse_filter = Control.MOUSE_FILTER_STOP
-	tag.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	# But only a tap: a swipe that began on it is scrolling the page (Codex, Dec 22). Buttons get that from Godot; a card has
-	# to watch the finger itself, on the screen, because the card moves with the page. Each finger is watched on its own, or
-	# a second one landing here would turn the first one's swipe back into a tap. Past SLACK is where the page starts to move.
-	var began := {}   # finger (or -1, the mouse) -> where it came down, or INF once it has strayed
-	tag.gui_input.connect(func(ev: InputEvent):
-		if not (ev is InputEventMouse or ev is InputEventScreenTouch or ev is InputEventScreenDrag):
-			return
-		var who: int = -1 if ev is InputEventMouse else ev.index
-		var at: Vector2 = tag.get_global_transform() * ev.position
-		if ev.is_pressed():
-			began[who] = at
-		elif began.has(who) and at.distance_to(began[who]) > SwipeLists.SLACK + 0.01:
-			began[who] = Vector2.INF
-		var tapped: bool = began.get(who, Vector2.INF).is_finite() and not ev.is_canceled()
-		if not tapped:
-			return
-		if (ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) \
-				or (ev is InputEventScreenTouch and not ev.pressed):
-			teodor_hint = _teodor_hint()
-			l.text = "TEODOR, dock foreman: %s\n%s" % [_teodor_status(), teodor_hint]
-			Sfx.fx("paper", -10.0))
-	return tag
-
-
-var teodor_tag: Control   # the desk's Teodor card (tests tap it)
-var teodor_hint := ""
-
-
-func _teodor_hint() -> String:
-	match String(s.teodor.state):
-		"unmet":
-			return "Assign a job › See Teodor to meet him at the Freight Depot."
-		"met":
-			return "Assign a job › See Teodor again. What you say decides how he joins."
-		"ally":
-			return "He's with you. His night shift moves your crates."
-		_:
-			return "He's gone. Nobody at the depot will say where."
-
 
 func _teodor_status() -> String:
 	var t: Dictionary = s.teodor
@@ -1502,52 +1071,13 @@ func _teodor_status() -> String:
 			return "gone"
 
 
-func _operative_row(i: int, used: int) -> Control:
-	var o: Dictionary = s.operatives[i]
-	var row := _hbox(12)
-	var face: String = face_of(o.name)
-	var pic := TextureRect.new()
-	pic.texture = load(face if face != "" else ACTION_ICON % "res_people")
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	pic.custom_minimum_size = Vector2(56, 56)
-	if face == "":
-		pic.material = _round_mat()
-	else:
-		pic.modulate = _tint_for(o.name)
-	row.add_child(pic)
-	var cls: String = Campaign.cls_of(s, i)
-	var name_lbl := _typed(o.name.to_upper() + ("\n" + cls if cls != "" and not in_yards() else ""), 20 if not in_yards() else 22, C_INK)
-	name_lbl.custom_minimum_size = Vector2(110, 0)
-	row.add_child(name_lbl)
-	if plan.has(i):
-		var e: Dictionary = plan[i]
-		var txt: String = entry_label(e)
-		var b := _button(txt, func(): _pick_action(i), 0)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		_paper_button(b, "card")
-		var ic: String = ACTION_ICONS.get(e.action, "")
-		if ic != "":
-			b.icon = load(ACTION_ICON % ic)
-			b.expand_icon = false
-			b.add_theme_constant_override("icon_max_width", 40)
-		row.add_child(b)
-		# Labelled, not a bare ✕ (Blitzo, build 76: "couldn't find a way to unplan it").
-		var x := _ink_button("✕ Clear", func(): plan.erase(i); _save_plan(); show_district(), false)
-		x.name = "clear_job"
-		x.custom_minimum_size = Vector2(128, 64)
-		x.tooltip_text = "Take this job off the plan"
-		row.add_child(x)
-	else:
-		var b := _button("Assign a job  ▶" if used < Campaign.max_actions(s) else "Resting", func(): _pick_action(i), 0)
-		b.disabled = used >= Campaign.max_actions(s)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		_paper_button(b, "manila")
-		row.add_child(b)
-	return row
+## The district pages fill the window, so they are laid out again when it changes shape.
+func _reshape() -> void:
+	var page := screen.get_node_or_null("page")
+	if page == null or page.shape == DistrictPage.canvas_for(get_window(), true):
+		return
+	_close_overlay()
+	DistrictPage.open(self, page.id, false)
 
 
 ## A cast member's portrait: Yours follows the look you chose; recruits use their stand-in.
@@ -1589,24 +1119,18 @@ func zone_name(z: String) -> String:
 
 ## A planned job in a few words, for its row on the assignments list.
 func entry_label(e: Dictionary) -> String:
-	var txt: String = Text.action_info(e.action, not in_yards()).title
-	if e.action == "op" and e.get("zone", "") != "":
-		txt = str(Data.mission(Campaign.next_op(s, e.zone)).get("name", txt))
+	var who_name := str(Data.recruit(e.who).get("short", Data.recruit(e.who).get("name", e.who))) if e.get("who", "") != "" else ("Teodor" if e.action == "confess" else "")   # a yards plan names nobody: there is only him
+	var txt: String = str(Text.JOBS.get(e.action, {"title": e.action}).title).replace("%s", who_name)
+	if e.action == "op":
+		txt = str(Data.mission(Campaign.next_op(s, e.zone)).get("name", "The operation"))
 	if e.get("zone", "") != "":
 		txt += " · " + zone_name(e.zone)
-	if e.get("who", "") != "":
-		txt += " · " + str(Data.recruit(e.who).get("name", e.who))
+	if e.get("who", "") != "" and Campaign.is_ally(s, e.who) and e.action == "meet":
+		txt = "Sit down with " + who_name
 	var how: String = {"honest": "the truth", "blackmail": "leverage", "lie": "a promise", "around": "small talk", "fabricate": "forged"}.get(e.get("choice", ""), "")
 	if how != "":
 		txt += " · " + how
 	return txt
-
-
-func _stat(title: String, value: String, col := C_FG) -> Control:
-	var v := _vbox(0)
-	v.add_child(_label(title, 13, C_MUTED))
-	v.add_child(_label(value, 21, col))
-	return v
 
 
 func _overlay_box(title: String) -> VBoxContainer:
@@ -1733,6 +1257,7 @@ func _spacer(h: int) -> Control:
 
 func _clear() -> void:
 	_close_overlay()
+	DistrictPage.fit_canvas(get_window(), false)
 	on_title = false
 	for side in ["left", "right", "top", "bottom"]:
 		screen.add_theme_constant_override("margin_" + side, 20)
@@ -1799,8 +1324,9 @@ func _take_shots() -> void:
 		plan[e.op] = e
 	show_district()
 	await _snap(dir + "/2_district.png")
-	_pick_action(s.ready_operatives()[0])
-	await _snap(dir + "/3_pick_action.png")
+	var page := screen.get_node("page")
+	page.sheet(page.jobs[0])
+	await _snap(dir + "/3_who_goes.png")
 	_close_overlay()
 	_end_week()
 	if dlg_runner != null:

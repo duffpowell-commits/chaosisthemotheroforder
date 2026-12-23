@@ -105,6 +105,35 @@ static func heat_label(heat: int) -> String:
 	return "Quiet"
 
 
+# ---------- the district pages (Dec 22, 2026) ----------
+
+## What a job is called on a district's page and on the city map. title: its card. short: its small button.
+## fx: what it does. say: the longer line on the page where you pick who goes. %s in a title is a name.
+const JOBS := {
+	"aid": {"title": "Feed people", "short": "Feed", "fx": "+10 support", "say": "Food and medicine. Quiet, unless they stop you."},
+	"expose": {"title": "Paper the walls", "short": "Posters", "fx": "+8 support, +1 heat", "say": "Show people what was done to them. It also earns 1 legitimacy."},
+	"listen": {"title": "Listen in", "short": "Listen", "fx": "Learn what they think", "say": "Find out how they really feel and where the patrols are. Do it twice and you learn what someone here is hiding."},
+	"recruit": {"title": "Find people", "short": "Recruit", "fx": "+1 of us, +1 heat", "say": "New hands for the cell. Two of them if this place already likes you."},
+	"diversion": {"title": "Light a signal fire", "short": "Decoy", "fx": "Pulls patrols here, +1 heat", "say": "A fake protest drags two patrols here and off everywhere else. If it goes wrong, whoever lit it is arrested."},
+	"scavenge": {"title": "Scavenge", "short": "Scavenge", "fx": "Cash, supplies or parts", "say": "Go through the scrapyards. Sometimes they get stopped on the way back."},
+	"lay_low": {"title": "Lay low", "short": "Lay low", "fx": "-3 heat", "say": "Keep everyone quiet for a week."},
+	"safehouse": {"title": "Set up a bolt hole", "short": "Bolt hole", "fx": "Survive one raid", "say": "A flat nobody knows. If they come for you at heat 9, they come for the wrong door. Once."},
+	"meet": {"title": "Meet %s", "short": "%s", "fx": "What you say goes in the Ledger", "say": "%s could bring this place with them."},
+	"see_teodor": {"title": "Meet Teodor", "short": "Teodor", "fx": "What you say matters", "say": "The night foreman at the depot. He could stop every crane in the yards."},
+	"confess": {"title": "Tell %s the truth", "short": "The truth", "fx": "They might walk", "say": "The promise was never real. They might stay. They might not."},
+	"strike": {"title": "Call the strike", "short": "Strike", "fx": "+20 at the depot, +2 heat", "say": "Teodor stops the cranes. One patrol fewer for two weeks."},
+	"signal_box": {"title": "The Signal Box", "short": "Signal Box", "fx": "A real fight", "say": "Get in, air the raid footage, get out."},
+	"op": {"title": "%s", "short": "Operation", "fx": "A real fight", "say": "Win it and their hold here breaks."},
+	"rally": {"title": "Call the rally", "short": "Rally", "fx": "This place goes free", "say": "Fill the streets."},
+	"seize": {"title": "Take it by force", "short": "Force", "fx": "Yours now. They'll hate it.", "say": "You hold it like an occupier. It stays cold, and it goes in the Ledger."},
+}
+
+
+## A few words for a district page: how a place feels about you, said about the people in it.
+static func mood_line(label: String) -> String:
+	return "They're " + label.to_lower() if not " or " in label else label + "?"
+
+
 # ---------- the whole city (NOOT M1) ----------
 
 ## City-phase wording for the action picker. Anything not here falls back to ACTIONS / ACTION_CARDS above.
@@ -208,11 +237,11 @@ const STILLS := {
 
 ## The Rail Yards teach one idea a week; the city and the coalition get one note each (Campaign.lesson).
 const LESSONS := {
-	"yards_1": {"title": "Week 1 · people first", "text": "A district moves when its people do. Send someone on an Aid run, someone to Listen, and go and see the foreman at the depot. One job per person, three a week."},
-	"yards_2": {"title": "Week 2 · they notice", "text": "Posters win Support and Legitimacy, and Heat. At Heat 9 they come for you; Lay low brings it down. The Signal Box op is open too: whoever you assign leads it, and up to six who are not on a job go with it."},
-	"yards_3": {"title": "Week 3 · look over there", "text": "The regime only has so many eyes. A Signal Fire pulls them into one zone and off the other. Both zones Ready, footage aired: call the rally."},
-	"city_1": {"title": "The city", "text": "Every district wants the same three things: Support (aid, posters), its operation run, then a rally. Each one also has a person who could bring it with them. Listen twice and you learn what they hide."},
-	"act_2": {"title": "The coalition", "text": "Four jobs a week now. Allies ask for promises and envoys offer deals. Each ally has things they won't stand for: do them and they grow uneasy, then leave. See someone lets you sit down with them first."},
+	"yards_1": {"title": "Week 1 · people first", "text": "A place moves when its people do. Feed them, listen in, and go and meet the foreman. Tap a job, then tap who goes. One job each, three a week."},
+	"yards_2": {"title": "Week 2 · they notice", "text": "Posters win support and legitimacy, and heat. At heat 9 they come for you. Lay low brings it down. The Signal Box is open too: whoever you send leads it, and anyone without a job goes along."},
+	"yards_3": {"title": "Week 3 · look over there", "text": "They only have so many patrols. A signal fire pulls them to one side of the yards and off the other. Once both sides are ready and the footage has aired, call the rally."},
+	"city_1": {"title": "The city", "text": "Tap a place to go there. Each one takes the same three things: support, its operation, then a rally. Most have someone who could bring the place with them. Listen twice and you learn what they hide."},
+	"act_2": {"title": "The coalition", "text": "Four jobs a week now. Allies ask for promises and envoys offer deals. Each ally has things they won't stand for: do them and they grow uneasy, then leave. Sit down with them before it comes to that."},
 	"act_3": {"title": "The last two", "text": "Kell and Continuity Square. Take the Square and it is over, and then it starts: seven articles, and every one either gives power away or keeps it."},
 }
 
