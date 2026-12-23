@@ -300,7 +300,8 @@ the M4 rules, so the older rule tests still mean what they meant.
   arrests everyone of yours still on the street. Waves of police arrive every turn (`wave_n`, `wave_until`).
   Missions: The Customs Gate and The Foundry Picket (strikes), The Lantern Row March and The Square (marches),
   the Signal Box and Dead Air (broadcasts), six more "work the objective" operations.
-- **The comic look**: `scripts/cel.gd` (toon-banded light on every surface, ink hulls on characters and props),
+- **The comic look** (history: the painted look replaced it, Duff, Dec 22, 2026, `docs/painted-look.md`. Fights whose yard
+  isn't painted yet still run on it): `scripts/cel.gd` (toon-banded light on every surface, ink hulls on characters and props),
   `cel_steps` in the grade shader, flat road, brighter even light, the district's tint from data/city.json.
   Lite mode (GRAPHICS LOW) drops the ink hulls. A guard who comes over is respawned with a face (helmet off).
 - **Bot**: `scripts/tactics/mission_bot.gd` plays all three kinds. `tools/mission_table.gd` balances stealth
