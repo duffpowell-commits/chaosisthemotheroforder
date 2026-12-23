@@ -1414,6 +1414,7 @@ static func _place_tag(r: Rect2, placed: Array[Rect2], dir: int) -> Rect2:
 
 func _process(delta: float) -> void:
 	super(delta)
+	_lift_shade()
 	_keep_coach_clear()
 	_keep_tip_clear()
 	if overlay:
@@ -2098,7 +2099,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if (brief_panel != null and brief_panel.visible) or (regime_panel != null and regime_panel.visible):
 		_close_card()   # a tap on the map closes the card; it doesn't also move someone
 		return
-	if Time.get_ticks_msec() - card_closed_ms < CARD_TAP_GUARD_MS or Engine.get_process_frames() - card_closed_frame <= CARD_TAP_GUARD_FRAMES:
+	if _card_just_closed():
 		return  # the rest of a double tap on Go lands here: don't move or deselect anyone (iPhone web, Nov 30)
 	_coach_done_soft()
 	var o := cam.project_ray_origin(at)
@@ -3154,19 +3155,48 @@ func _coach_done_soft() -> void:
 
 # ---------- cards: mission brief, regime turn, leave check (8.5 pass, Nov 26) ----------
 
-## While a card is up, nothing behind it can be touched. Vig (Dec 22) tapped beside the first brief: OVERWATCH and LEAVE
-## answered through it, and two of the squad had walked out before GO.
+## While a card is up, nothing behind it answers. Vig (Dec 22) tapped beside the first brief: OVERWATCH and LEAVE
+## answered through it, and two of the squad had walked out before GO. The shade stops fingers, and where the card
+## was it stays a moment longer, for the second half of a double tap on Go. _hold_hud stops the rest (Codex, Dec 22): a finger that was
+## already on a button when the card came up, and a keyboard or a controller.
 var card_shade: ColorRect
+
+
+func _hold_hud(hold: bool) -> void:
+	for c in hud_layer.get_children():
+		if not c is Control or c == card_shade or c == brief_panel:
+			continue
+		if hold:
+			c.propagate_notification(Control.NOTIFICATION_SCROLL_BEGIN)   # how Godot itself makes a button forget a press
+		c.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if hold else Control.FOCUS_BEHAVIOR_INHERITED
+	var on := get_viewport().gui_get_focus_owner()
+	if hold and on != null and hud_layer.is_ancestor_of(on):
+		on.release_focus()
+
+
+func _card_just_closed() -> bool:
+	return Time.get_ticks_msec() - card_closed_ms < CARD_TAP_GUARD_MS or Engine.get_process_frames() - card_closed_frame <= CARD_TAP_GUARD_FRAMES
+
+
+## The card has gone and so has its moment: the fight answers again.
+func _lift_shade() -> void:
+	if card_shade != null and brief_panel == null and regime_panel == null and not _card_just_closed():
+		card_shade.queue_free()
+		card_shade = null
+		_hold_hud(false)
 
 
 func _show_card(title: String, body: String, buttons: Array, wide := 640) -> PanelContainer:
 	_close_card()
+	if card_shade != null:
+		card_shade.free()
 	card_shade = ColorRect.new()
 	card_shade.name = "card_shade"
 	card_shade.color = Color(0.0, 0.0, 0.02, 0.35)
 	card_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	card_shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	hud_layer.add_child(card_shade)
+	_hold_hud(true)
 	var p := PanelContainer.new()
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -3205,6 +3235,7 @@ func _show_card(title: String, body: String, buttons: Array, wide := 640) -> Pan
 	# One-button cards (brief, regime turn): a tap anywhere on the card does what the button does.
 	if buttons.size() == 1:
 		p.gui_input.connect(_card_touch.bind(p, once.bind(buttons[0][1]), true))
+	(row.get_child(0) as Button).grab_focus(true)   # Enter presses the card, not what's behind it; no ring until a key is used
 	brief_panel = p
 	return p
 
@@ -3226,10 +3257,12 @@ func _card_touch(ev: InputEvent, ctl: Control, act: Callable, whole := false) ->
 
 
 func _close_card() -> void:
-	if card_shade != null and is_instance_valid(card_shade):
-		card_shade.queue_free()
-		card_shade.visible = false
-	card_shade = null
+	if card_shade != null and brief_panel != null and is_instance_valid(brief_panel):
+		var was := brief_panel.get_global_rect()
+		card_shade.color.a = 0.0
+		card_shade.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		card_shade.position = was.position
+		card_shade.size = was.size
 	for p in [brief_panel, regime_panel]:
 		if p != null and is_instance_valid(p):
 			p.queue_free()

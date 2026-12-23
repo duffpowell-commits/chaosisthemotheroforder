@@ -674,13 +674,14 @@ func _cards_hold_the_floor() -> void:
 				await _finger(spots[name], true)
 				await _finger(spots[name], false)
 				await _frames(2)
-				if JSON.stringify(t.battle.to_dict()) != before or t.selected != who or paused or t.busy or t.sneaking or not is_instance_valid(up) or up.is_queued_for_deletion():
+				if JSON.stringify(t.battle.to_dict()) != before or t.selected != who or t.aimed != null or t.tool_mode != "" or paused or t.busy or t.sneaking or not is_instance_valid(up) or up.is_queued_for_deletion():
 					broke = str(name)
 					break
 			expect(tried > 4 and broke == "", "text size %d: %d places behind %s, all touched, and nothing happened%s" % [size, tried, card, "" if broke == "" else " until %s" % broke])
 			t._set_paused(false)
 			t._close_card()
 			await create_timer(0.7).timeout
+		await _cards_hold_other_ways(t, size)
 		var over: Button = t.acts.find_child("act_Overwatch", true, false)
 		expect(await _touch(t, "", over) and t.battle.units.any(func(u): return u.overwatch), "text size %d: with the card gone, OVERWATCH answers" % size)
 		# The first hint covers nobody, and makes way while a guard is tapped.
@@ -727,6 +728,111 @@ func _cards_hold_the_floor() -> void:
 	st.save_settings()
 
 
+## Codex, Dec 22: the ways past the shade that a fresh tap doesn't try. A finger already on a button when the card comes up,
+## a thumb resting on the screen while another finger taps Go, the second half of a double tap on Go, and the keyboard.
+func _cards_hold_other_ways(t, size: int) -> void:
+	var state := func() -> String:
+		return str([JSON.stringify(t.battle.to_dict()), t.selected, t.aimed, t.tool_mode, t.sneaking, t.busy, paused])
+	var behind: Array = t.hud_layer.find_children("*", "BaseButton", true, false).filter(func(b): return b.is_visible_in_tree() and not b.disabled)
+	var names: Array = behind.map(func(b): return b.name)
+	var was: String = state.call()
+	var broke := []
+	for i in range(behind.size()):
+		var at: Vector2 = behind[i].get_global_rect().get_center()
+		# Down on the button, then the card comes up, then the finger lifts.
+		await _put_finger(0, at, true)
+		t._show_card("A question", "Under a finger.", [["Go", func(): t._close_card()]])
+		await _frames(2)
+		await _put_finger(0, at, false)
+		await _frames(2)
+		if state.call() != was or t.brief_panel == null:
+			broke.append("%s, held down when the card came up" % names[i])
+		# Enter and Space, with that button asked to take the keyboard. They may press the card's Go, never the button.
+		for key in [KEY_ENTER, KEY_SPACE]:
+			behind[i].grab_focus()
+			if behind[i].has_focus():
+				broke.append("%s took the keyboard" % names[i])
+			await _press(key)
+		if state.call() != was:
+			broke.append("%s, by keyboard" % names[i])
+		# A thumb rests over the button, another finger taps Go, and the thumb lifts.
+		t._show_card("A question", "Under a thumb.", [["Go", func(): t._close_card()]])
+		await _frames(2)
+		if t.brief_panel != null:
+			var go: Vector2 = t.brief_panel.find_children("*", "BaseButton", true, false)[0].get_global_rect().get_center()
+			if not t.brief_panel.get_global_rect().has_point(at):
+				await _put_finger(0, at, true)
+				await _put_finger(1, go, true)
+				await _put_finger(1, go, false)
+				if t.brief_panel != null:
+					broke.append("Go, which a second finger couldn't press")
+				await _put_finger(0, at, false)
+			else:
+				await _finger(go, true)
+				await _finger(go, false)
+			behind[i].grab_focus()
+			await _press(KEY_ENTER)
+			if state.call() != was:
+				broke.append("%s, right after Go" % names[i])
+		await create_timer(0.55).timeout
+		await _frames(2)
+		if state.call() != was or not is_instance_valid(behind[i]):
+			break
+	expect(behind.size() > 4 and broke.is_empty(), "text size %d: %d buttons behind a card, held, typed at and let go of after Go, and nothing happened%s" % [size, behind.size(), "" if broke.is_empty() else ": but " + str(broke)])
+	# A double tap on Go, with a button of the fight's right under it. The second tap is still the card's; a later one isn't.
+	var hits := [0]
+	var under := Button.new()
+	under.pressed.connect(func(): hits[0] += 1)
+	t.hud_layer.add_child(under)
+	t.hud_layer.move_child(under, 0)
+	t._show_card("A question", "Tapped twice.", [["Go", func(): t._close_card()]])
+	await _frames(2)
+	var spot: Rect2 = t.brief_panel.find_children("*", "BaseButton", true, false)[0].get_global_rect()
+	under.position = spot.position
+	under.size = spot.size
+	for tap in 2:
+		await _finger(spot.get_center(), true)
+		await _finger(spot.get_center(), false)
+	expect(t.brief_panel == null and hits[0] == 0 and state.call() == was, "text size %d: a double tap on Go presses nothing under it" % size)
+	await create_timer(0.55).timeout
+	await _frames(2)
+	await _finger(spot.get_center(), true)
+	await _finger(spot.get_center(), false)
+	expect(hits[0] == 1, "text size %d: a moment later that button answers" % size)
+	under.free()
+	# The card itself still answers the keyboard, and the fight does once the card has gone.
+	t._show_card("A question", "By keyboard.", [["Go", func(): t._close_card()]])
+	await _frames(2)
+	await _press(KEY_ENTER)
+	expect(t.brief_panel == null and state.call() == was, "text size %d: Enter presses the card's own button" % size)
+	await create_timer(0.55).timeout
+	await _frames(2)
+	t.end_btn.grab_focus()
+	expect(t.end_btn.has_focus(), "text size %d: and END TURN takes the keyboard again" % size)
+	t.end_btn.release_focus()
+
+
+func _put_finger(index: int, at: Vector2, down: bool) -> void:
+	var t := InputEventScreenTouch.new()
+	t.index = index
+	t.pressed = down
+	t.position = root.get_final_transform() * at
+	Input.parse_input_event(t)
+	Input.flush_buffered_events()
+	await process_frame
+
+
+func _press(key: Key) -> void:
+	for down in [true, false]:
+		var k := InputEventKey.new()
+		k.keycode = key
+		k.physical_keycode = key
+		k.pressed = down
+		Input.parse_input_event(k)
+		Input.flush_buffered_events()
+		await process_frame
+
+
 func _touch_first_weeks() -> void:
 	var st = root.get_node("Settings")
 	for size in range(st.TEXT_SCALES.size()):
@@ -759,6 +865,7 @@ func _touch_first_weeks() -> void:
 		ok = await _touch(t.brief_panel, "GO")
 		await _frames(3)
 		expect(ok and (t.brief_panel == null or not is_instance_valid(t.brief_panel) or t.brief_panel.is_queued_for_deletion() or not t.brief_panel.visible), "touch, text size %d: Go closes the brief" % size)
+		await create_timer(0.5).timeout   # LEAVE sits where the brief was, and for a moment a tap there is still the brief's
 		# Everyone walks straight back out: they start on the south edge.
 		for i in range(8):
 			if t.battle.is_over():
