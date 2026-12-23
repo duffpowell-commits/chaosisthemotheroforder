@@ -110,6 +110,12 @@ func _run() -> void:
 	await create_timer(0.15, true, false, true).timeout
 	expect(float((f._edge.material as ShaderMaterial).get_shader_parameter("amount")) > 0.1, "alarm pulses the screen edge red")
 	await create_timer(1.8, true, false, true).timeout
+	# Gun smoke is plain grey quads. In a browser Godot's particles came out green, cyan and black (Dec 23).
+	f.muzzle_smoke(t.world_root, Vector3(0, 1, 0))
+	var smoke = t.world_root.find_child("muzzle_smoke", true, false)
+	expect(smoke != null and smoke.get_child_count() == f.PUFFS and smoke.get_children().all(func(q): return q is MeshInstance3D), "gun smoke is quads, not particles")
+	await create_timer(f.PUFF_S + 0.4).timeout
+	expect(not is_instance_valid(smoke), "and it clears away")
 	# Buttons click; End turn types.
 	await create_timer(0.1).timeout
 	n = a.heard.size()
