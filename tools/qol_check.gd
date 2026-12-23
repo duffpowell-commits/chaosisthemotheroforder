@@ -1215,23 +1215,49 @@ func _taken_back() -> void:
 	g.new_opts = {"tutorial": false}
 	g._new_run()
 	await _frames(3)
+	# Week 1's page first, then the city map (Codex, Dec 23: only the map was tried). Each button on a fresh page: touched and
+	# taken back, nothing may change, the words on the screen included, since some buttons only answer in words. Then an
+	# ordinary tap has to change something, or the first half proves nothing.
+	var state := func() -> Array:
+		var words := g.find_children("*", "Label", true, false).filter(func(l): return l.is_visible_in_tree()).map(func(l): return l.text)
+		return [g.where, g.s.week, g.overlay != null, JSON.stringify(g.plan), words, g.find_children("*", "Control", true, false).size()]
+	for look in [["the Rail Yards", ["zone_dorms", "zone_depot", "job_aid", "job_see_teodor", "job_listen", "end_week"]], ["the city map", ["go_rail_yards", "person_0", "end_week"]]]:
+		var names := []
+		var pressed := []
+		var deaf := []
+		var i := 0
+		while true:
+			g._new_run()
+			await _frames(2)
+			if look[0] == "the city map":
+				g.DistrictPage.open(g, "")
+			await _frames(3)
+			var all: Array = g.screen.find_children("*", "BaseButton", true, false).filter(func(x): return x.is_visible_in_tree() and not x.disabled and _shown(x).has_point(x.get_global_rect().get_center()))
+			if i >= all.size():
+				break
+			var name := str(all[i].name)
+			var at: Vector2 = all[i].get_global_rect().get_center()
+			var was: Array = state.call()
+			names.append(name)
+			await _point(0, at, true)
+			await _point(0, at, false, false, true)
+			await _frames(3)
+			if state.call() != was:
+				pressed.append(name)
+			else:
+				await _finger(at, true)
+				await _finger(at, false)
+				await _frames(3)
+				if state.call() == was:
+					deaf.append(name)
+			i += 1
+		var missing: Array = look[1].filter(func(n): return not n in names)
+		expect(missing.is_empty() and pressed.is_empty(), "%s: a touch taken back presses none of %s%s" % [look[0], names, "" if missing.is_empty() and pressed.is_empty() else " but pressed %s, missing %s" % [pressed, missing]])
+		expect(deaf.all(func(n): return n == "zone_dorms"), "%s: and an ordinary tap on each does something (the zone you're looking at aside)%s" % [look[0], "" if deaf.is_empty() else ": quiet " + str(deaf)])
+	g._new_run()
+	await _frames(2)
 	g.DistrictPage.open(g, "")
 	await _frames(3)
-	var spots := {}
-	for b: BaseButton in g.screen.find_children("*", "BaseButton", true, false):
-		if b.is_visible_in_tree() and not b.disabled and _shown(b).has_point(b.get_global_rect().get_center()):
-			spots[b] = b.get_global_rect().get_center()
-	var was := [g.where, g.s.week, g.overlay, JSON.stringify(g.plan), g.screen]
-	var broke := []
-	for b in spots:
-		var name := str(b.name)
-		await _point(0, spots[b], true)
-		await _point(0, spots[b], false, false, true)
-		await _frames(2)
-		if [g.where, g.s.week, g.overlay, JSON.stringify(g.plan), g.screen] != was:
-			broke.append(name)
-			break
-	expect(spots.size() > 3 and broke.is_empty(), "%d buttons on the first page, each touched and taken back, and nothing happened%s" % [spots.size(), "" if broke.is_empty() else " until " + str(broke)])
 	for sheet in ["a job's", "a small"]:
 		if sheet == "a small":
 			g._overlay_box("What came of it")
