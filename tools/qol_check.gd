@@ -7,6 +7,7 @@ extends SceneTree
 const RunState = preload("res://scripts/sim/run_state.gd")
 const Rules = preload("res://scripts/sim/rules.gd")
 const ScreenFit = preload("res://tools/screen_fit.gd")
+const Swipe = preload("res://scripts/swipe.gd")
 
 var ok := true
 
@@ -758,6 +759,51 @@ func _swipe_edges() -> void:
 		await _frames(3)
 		# A list inside a sheet. The sheet itself fits, so only the list ever scrolls; two that both did would fight over the finger.
 		expect(await _swipe_all(g, g.overlay, "text size %d: the endings" % size) == 1, "text size %d: the endings' list runs past its sheet, and the sheet fits the screen" % size)
+	# A touch the phone takes back presses no button either. (That a browser tells the game so: tools/web_cancel_check.js.)
+	change_scene_to_file("res://scenes/game.tscn")
+	await _frames(4)
+	current_scene.new_opts = {"tutorial": false}
+	current_scene._new_run()
+	await _frames(3)
+	var job := _button(current_scene, "Assign a job").get_global_rect().get_center()
+	await _point(0, job, true)
+	await _point(0, job, false, false, true)
+	await _frames(3)
+	expect(current_scene.overlay == null, "a touch the phone takes back leaves Assign a job unpressed")
+	await _finger(job, true)
+	await _finger(job, false)
+	await _frames(3)
+	expect(current_scene.overlay != null, "and a tap on it still opens the jobs")
+	# Beside a small sheet a tap means Cancel; a touch taken back there means nothing.
+	current_scene._overlay_box("Recruit where?")
+	await _frames(3)
+	await _point(0, Vector2(30, 360), true)
+	await _point(0, Vector2(30, 360), false, false, true)
+	await _frames(3)
+	expect(current_scene.overlay != null, "a touch the phone takes back beside a sheet leaves it open")
+	await _finger(Vector2(30, 360), true)
+	await _finger(Vector2(30, 360), false)
+	await _frames(3)
+	expect(current_scene.overlay == null, "and a tap there still closes it")
+	var lift := InputEventScreenTouch.new()
+	lift.index = 3
+	var click := InputEventMouseButton.new()
+	click.device = InputEvent.DEVICE_ID_EMULATION
+	expect(Swipe.lifted(lift) == 3 and Swipe.lifted(click) == -1 and Swipe.lifted(InputEventMouseButton.new()) == Swipe.NOT_A_LIFT and Swipe.lifted(InputEventScreenDrag.new()) == Swipe.NOT_A_LIFT, "only lifted fingers, and the clicks made out of them, are looked up")
+	# The fight's own cards take a tap anywhere on them, as a touch or as the click made out of it.
+	var fight = load("res://scripts/tactics/tactical.gd")
+	var hits := [0]
+	var card := Control.new()
+	root.add_child(card)
+	var watcher = fight.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	for taken in [true, false]:
+		for ev in [click, lift]:
+			ev.canceled = taken
+			watcher._card_touch(ev, card, func(): hits[0] += 1, true)
+		expect(hits[0] == (0 if taken else 2), "a touch %s on a fight's card %s" % (["the phone takes back", "presses nothing"] if taken else ["lifted", "presses it"]))
+	watcher.free()
+	card.queue_free()
 	st.values = st.DEFAULTS.duplicate()
 	st.save_settings()
 	edges_done = true

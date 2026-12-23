@@ -1619,6 +1619,8 @@ func _overlay_box(title: String) -> VBoxContainer:
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	# A tap outside the sheet is a Cancel (Blitzo, build 75: "Recruit where?" stayed open). Every caller adds Cancel.
 	dim.gui_input.connect(func(ev: InputEvent):
+		if ev.is_canceled():
+			return   # the phone took the touch back
 		if (ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) \
 				or (ev is InputEventScreenTouch and not ev.pressed):
 			_close_overlay())
