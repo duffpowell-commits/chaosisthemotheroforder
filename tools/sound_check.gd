@@ -125,7 +125,11 @@ func _run() -> void:
 	var gm = current_scene
 	expect(a.now_playing() == ["music_dossier", ""], "desk: dossier music, no rain (%s)" % str(a.now_playing()))
 	gm._new_run()
-	await create_timer(0.1).timeout   # the same clip twice inside 40 ms plays once (audio.gd), and a fast machine is that fast
+	# The same clip twice inside 40 ms plays once (audio.gd), and a fast machine is that fast. Counted on the clock: a scene
+	# timer counts the slow frame it was started in too, so it was over in 8 ms (Dec 23, GitHub's build 124).
+	var then := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - then < 100:
+		await process_frame
 	n = a.heard.size()
 	gm.show_district()
 	expect(_heard(a, "paper", n), "a new screen turns paper")
