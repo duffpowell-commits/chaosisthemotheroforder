@@ -8,6 +8,7 @@ const RunState = preload("res://scripts/sim/run_state.gd")
 const Rules = preload("res://scripts/sim/rules.gd")
 const Campaign = preload("res://scripts/sim/campaign.gd")
 const ScreenFit = preload("res://tools/screen_fit.gd")
+const Swipe = preload("res://scripts/swipe.gd")
 
 var ok := true
 
@@ -17,6 +18,7 @@ var bug_done := false
 var fight_done := false
 var reach_done := false
 var weeks_done := 0
+var taken_done := false
 
 
 func _init() -> void:
@@ -110,6 +112,8 @@ func _run() -> void:
 	await _plan_survives_a_dead_app()
 	await _who_is_talking()
 	await _swipe_lists()
+	await _taken_back()
+	expect(taken_done, "taken-back touch checks ran to the end")
 	await _touch_first_weeks()
 	await _reach_checks()
 	expect(reach_done, "reach checks ran to the end")
@@ -774,32 +778,121 @@ func _swipe_lists() -> void:
 	page.sheet(page.jobs[0])
 	await _frames(2)
 	lists += await _swipe_all(g, g.overlay, "who goes, with twelve people")
-	# A thumb that wobbles is still a tap.
-	for sc: ScrollContainer in g.overlay.find_children("*", "ScrollContainer", true, false):
-		sc.scroll_vertical = 0
-	await _frames(2)
-	var b: BaseButton = g.overlay.find_child("who_0", true, false)
-	var at := b.get_global_rect().get_center()
-	await _finger(at, true)
-	for i in 3:
-		var d := InputEventScreenDrag.new()
-		d.position = root.get_final_transform() * (at + Vector2(0, -2.0 * (i + 1)))
-		d.relative = root.get_final_transform().basis_xform(Vector2(0, -2))
-		Input.parse_input_event(d)
-		Input.flush_buffered_events()
-		await process_frame
-	await _finger(at + Vector2(0, -6), false)
-	await _frames(2)
-	expect(g.plan.has(0), "a tap that wobbles six pixels still sends You")
+	# A thumb that wobbles is still a tap; one that travels 20 px is scrolling (14 is the line, Swipe.SLACK).
+	for case in [[20, false], [10, true]]:
+		for sc: ScrollContainer in g.overlay.find_children("*", "ScrollContainer", true, false):
+			sc.scroll_vertical = 0
+		await _frames(2)
+		var b: BaseButton = g.overlay.find_child("who_0", true, false)
+		var at := b.get_global_rect().get_center()
+		await _finger(at, true)
+		for i in 5:
+			var d := InputEventScreenDrag.new()
+			d.position = root.get_final_transform() * (at + Vector2(0, -case[0] * (i + 1) / 5.0))
+			d.relative = root.get_final_transform().basis_xform(Vector2(0, -case[0] / 5.0))
+			Input.parse_input_event(d)
+			Input.flush_buffered_events()
+			await process_frame
+		await _finger(at + Vector2(0, -case[0]), false)
+		await _frames(2)
+		expect(g.plan.has(0) == case[1], "a finger that moves %d px on your face %s" % [case[0], "still sends You" if case[1] else "sends nobody"])
 	for i in 14:
 		s.report.append("A long week, line %d. Somebody stood in a doorway and somebody else remembered it." % i)
 	g._close_overlay()
 	g.show_report()
 	await _frames(2)
 	lists += await _swipe_all(g, g.screen, "a long week's report")
-	expect(lists == 3, "the long lists were all there to swipe (%d)" % lists)
+	# A list inside a sheet: the sheet itself fits, so only the list scrolls and nothing fights over the finger.
+	g.show_title()
+	await _frames(2)
+	g.Screens.endings_seen(g)
+	await _frames(3)
+	lists += await _swipe_all(g, g.overlay, "the endings")
+	expect(lists == 4, "the long lists were all there to swipe (%d)" % lists)
 	st.values = st.DEFAULTS.duplicate()
 	st.save_settings()
+
+
+## A touch the phone takes back (a swipe from the edge, a call coming in) presses nothing: not a button on a page, not the
+## dark beside a sheet, not a fight's card. (That a browser tells the game so: tools/web_cancel_check.js.)
+func _taken_back() -> void:
+	var st = root.get_node("Settings")
+	change_scene_to_file("res://scenes/game.tscn")
+	await _frames(4)
+	var g = current_scene
+	g.new_opts = {"tutorial": false}
+	g._new_run()
+	await _frames(3)
+	g.DistrictPage.open(g, "")
+	await _frames(3)
+	var spots := {}
+	for b: BaseButton in g.screen.find_children("*", "BaseButton", true, false):
+		if b.is_visible_in_tree() and not b.disabled and _shown(b).has_point(b.get_global_rect().get_center()):
+			spots[b] = b.get_global_rect().get_center()
+	var was := [g.where, g.s.week, g.overlay, JSON.stringify(g.plan), g.screen]
+	var broke := []
+	for b in spots:
+		var name := str(b.name)
+		await _point(0, spots[b], true)
+		await _point(0, spots[b], false, false, true)
+		await _frames(2)
+		if [g.where, g.s.week, g.overlay, JSON.stringify(g.plan), g.screen] != was:
+			broke.append(name)
+			break
+	expect(spots.size() > 3 and broke.is_empty(), "%d buttons on the first page, each touched and taken back, and nothing happened%s" % [spots.size(), "" if broke.is_empty() else " until " + str(broke)])
+	for sheet in ["a job's", "a small"]:
+		if sheet == "a small":
+			g._overlay_box("What came of it")
+		else:
+			var page = g.screen.get_node("page")
+			page.sheet(page.jobs[0])
+		await _frames(3)
+		var beside := Vector2(20, 360)
+		await _point(0, beside, true)
+		await _point(0, beside, false, false, true)
+		await _frames(3)
+		expect(g.overlay != null, "a touch the phone takes back beside %s sheet leaves it open" % sheet)
+		await _finger(beside, true)
+		await _finger(beside, false)
+		await _frames(3)
+		expect(g.overlay == null, "and a tap beside %s sheet still closes it" % sheet)
+	var lift := InputEventScreenTouch.new()
+	lift.index = 3
+	var click := InputEventMouseButton.new()
+	click.device = InputEvent.DEVICE_ID_EMULATION
+	expect(Swipe.lifted(lift) == 3 and Swipe.lifted(click) == -1 and Swipe.lifted(InputEventMouseButton.new()) == Swipe.NOT_A_LIFT and Swipe.lifted(InputEventScreenDrag.new()) == Swipe.NOT_A_LIFT, "only lifted fingers, and the clicks made out of them, are looked up")
+	# The fight's own cards take a tap anywhere on them, as a touch or as the click made out of it.
+	var fight = load("res://scripts/tactics/tactical.gd")
+	var hits := [0]
+	var card := Control.new()
+	root.add_child(card)
+	var watcher = fight.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	for taken in [true, false]:
+		for ev in [click, lift]:
+			ev.canceled = taken
+			watcher._card_touch(ev, card, func(): hits[0] += 1, true)
+		expect(hits[0] == (0 if taken else 2), "a touch %s on a fight's card %s" % (["the phone takes back", "presses nothing"] if taken else ["lifted", "presses it"]))
+	watcher.free()
+	card.queue_free()
+	st.values = st.DEFAULTS.duplicate()
+	st.save_settings()
+	taken_done = true
+
+
+func _point(index: int, at: Vector2, down: bool, moved := false, taken_back := false) -> void:
+	var e: InputEvent
+	if moved:
+		e = InputEventScreenDrag.new()
+	else:
+		e = InputEventScreenTouch.new()
+		e.pressed = down
+		e.canceled = taken_back
+	e.index = index
+	e.position = root.get_final_transform() * at
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+	await process_frame
 
 
 func _swipe_all(g, from: Node, what: String) -> int:
@@ -825,5 +918,14 @@ func _swipe_all(g, from: Node, what: String) -> int:
 					return n
 				if sc.scroll_vertical <= 0:
 					stuck.append(str(Vector2i(spot)))
+				sc.scroll_vertical = 100
+				await _frames(2)
+				var down := sc.scroll_vertical
+				await _swipe(spot, minf(140.0, box.size.y * 0.4))
+				if not is_instance_valid(sc) or g.where != where or g.overlay != over or JSON.stringify(g.plan) != planned:
+					expect(false, "%s: a swipe down from %s pressed something" % [what, spot])
+					return n
+				if sc.scroll_vertical >= down:
+					stuck.append(str(Vector2i(spot)) + " down")
 		expect(stuck.is_empty(), "%s: a swipe scrolls from anywhere on it (stuck from %d of 12: %s)" % [what, stuck.size(), ", ".join(stuck)])
 	return n
