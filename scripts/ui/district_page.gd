@@ -697,6 +697,8 @@ static func _dim(game) -> void:
 	dim.color = Color(0, 0, 0, 0.62)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.gui_input.connect(func(ev: InputEvent):
+		if ev.is_canceled():
+			return   # the phone took the touch back
 		if (ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) \
 				or (ev is InputEventScreenTouch and not ev.pressed):
 			game._close_overlay())

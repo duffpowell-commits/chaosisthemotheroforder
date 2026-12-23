@@ -3254,7 +3254,7 @@ func _card_touch(ev: InputEvent, ctl: Control, act: Callable, whole := false) ->
 	var up := false
 	if ev is InputEventScreenTouch and not ev.pressed and not ev.canceled:
 		up = whole or Rect2(Vector2.ZERO, ctl.size).grow(8).has_point(ev.position)
-	elif whole and ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+	elif whole and ev is InputEventMouseButton and not ev.pressed and not ev.canceled and ev.button_index == MOUSE_BUTTON_LEFT:
 		up = true
 	if up:
 		ctl.accept_event()
