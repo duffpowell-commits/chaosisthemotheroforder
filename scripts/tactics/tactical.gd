@@ -2175,6 +2175,8 @@ func _move_selected(p: Vector2i, sneak: bool) -> void:
 func _on_sneak_toggle() -> void:
 	_coach_done()
 	sneaking = not sneaking
+	if sneaking:
+		aimed = null   # his reach was drawn over the very ground SNEAK is there to show
 	_refresh()
 
 
@@ -3094,19 +3096,42 @@ func _build_coach(ui: CanvasLayer) -> void:
 	tw.tween_property(coach, "modulate:a", 1.0, 0.7)
 
 
-## The coach pill sits low in the middle, over ground nobody stands on yet (at the top it covered a guard); if a goal
-## marker is there, it goes under that, or over it when there is no room.
+## The coach pill sits low in the middle, over ground nobody stands on yet (at the top it covered a guard). If somebody or
+## a goal marker is there, it takes the nearest free spot; while a guard is tapped it is not what matters, and it's gone.
+var _coach_looked := 0
+var _coach_view := Vector2.ZERO
+
+
 func _keep_coach_clear() -> void:
-	if coach == null or not is_instance_valid(coach) or not coach.visible or battle == null:
+	if coach == null or not is_instance_valid(coach) or battle == null:
 		return
-	var home_y := get_viewport().get_visible_rect().size.y - BOTTOM_H - coach.size.y - 8.0
-	var r := Rect2(coach.global_position.x, home_y, coach.size.x, coach.size.y)
-	for m in goal_marker_rects():
-		if r.grow(4).intersects(m):
-			var under: float = m.end.y + 6.0
-			home_y = under if under + coach.size.y < get_viewport().get_visible_rect().size.y - 122.0 else m.position.y - coach.size.y - 8.0
-			r.position.y = home_y
-	coach.global_position.y = home_y
+	coach.visible = aimed == null
+	var view := get_viewport().get_visible_rect().size
+	if not coach.visible or (Time.get_ticks_msec() - _coach_looked < 150 and view == _coach_view):
+		return
+	_coach_looked = Time.get_ticks_msec()
+	if view == _coach_view and _tip_hides(Rect2(coach.position, coach.size), coach) == 0:
+		return
+	_coach_view = view
+	var home := Vector2((view.x - coach.size.x) / 2.0, view.y - BOTTOM_H - coach.size.y - 8.0)
+	coach.position = _clear_spot(coach.size, home, coach)[0]
+
+
+## Where a box of this size hides the least, and nearest to `home` among those: [where, how much it hides].
+func _clear_spot(box: Vector2, home: Vector2, me: Control) -> Array:
+	var view := get_viewport().get_visible_rect().size
+	var best := home
+	var least := _tip_hides(Rect2(home, box), me) as float
+	var y := TOP_H + 8.0
+	while y < view.y - box.y - 16.0:
+		for x in range(20, int(view.x - box.x - 20.0), 40):
+			var at := Vector2(x, y)
+			var cost := _tip_hides(Rect2(at, box), me) + at.distance_to(home) / 5000.0
+			if cost < least:
+				least = cost
+				best = at
+		y += 24.0
+	return [best, least]
 
 
 ## The first move teaches it: the hint goes, for good.
@@ -3387,16 +3412,10 @@ func _place_tip() -> void:
 	for shape in [20.0, 13.0]:   # two lines or so; or a narrow note, where the yard is crowded
 		var wide := minf(size * shape, line)
 		var box := Vector2(wide, font.get_multiline_string_size(tip_label.text, HORIZONTAL_ALIGNMENT_LEFT, wide, size).y) + pad
-		var home := Vector2((view.x - box.x) / 2.0, TOP_H + 8.0)
-		var y := home.y
-		while y < view.y - box.y - 16.0:
-			for x in range(20, int(view.x - box.x - 20.0), 40):
-				var at := Rect2(Vector2(x, y), box)
-				var cost := _tip_hides(at) + at.position.distance_to(home) / 5000.0
-				if cost < least:
-					least = cost
-					best = at
-			y += 24.0
+		var found := _clear_spot(box, Vector2((view.x - box.x) / 2.0, TOP_H + 8.0), tip_label)
+		if found[1] < least:
+			least = found[1]
+			best = Rect2(found[0], box)
 		if least < 1.0:
 			break
 	tip_label.position = best.position
@@ -3413,12 +3432,15 @@ func _keep_tip_clear() -> void:
 	if Time.get_ticks_msec() - _tip_looked < 150:
 		return
 	_tip_looked = Time.get_ticks_msec()
-	if _tip_hides(Rect2(tip_label.position, tip_label.size)) > 0:
+	if _tip_hides(Rect2(tip_label.position, tip_label.size), tip_label) > 0:
 		_place_tip()
 
 
-func _tip_hides(at: Rect2) -> int:
+func _tip_hides(at: Rect2, me: Control = null) -> int:
 	var n := 0
+	for other in [tip_label, coach]:   # the two of them, off each other
+		if other != null and is_instance_valid(other) and other != me and other.visible and other.modulate.a > 0.3 and at.intersects(other.get_global_rect()):
+			n += 20
 	if aimed != null and at.intersects(_with_tag(aimed)):
 		n += 100
 	for b in column.get_children():

@@ -683,6 +683,22 @@ func _cards_hold_the_floor() -> void:
 			await create_timer(0.7).timeout
 		var over: Button = t.acts.find_child("act_Overwatch", true, false)
 		expect(await _touch(t, "", over) and t.battle.units.any(func(u): return u.overwatch), "text size %d: with the card gone, OVERWATCH answers" % size)
+		# The first hint covers nobody, and makes way while a guard is tapped.
+		if t.coach == null:
+			DirAccess.remove_absolute(t.COACH_FILE)
+			t._build_coach(t.hud_layer)
+		await create_timer(0.4).timeout
+		var pill: Rect2 = t.coach.get_global_rect()
+		var stood_on: Array = t.battle.units.filter(func(u): return u.alive() and not u.escaped and pill.intersects(t._with_tag(u))).map(func(u): return u.name)
+		expect(t.coach.visible and stood_on.is_empty() and root.get_visible_rect().encloses(pill), "text size %d: the first hint covers nobody %s" % [size, stood_on])
+		var fresh = t.battle.alive_units("us").filter(func(u): return u.ap == 2)[0]
+		t.selected = fresh
+		t.aimed = t.battle.alive_units("regime")[0]
+		t._refresh()
+		await create_timer(0.3).timeout
+		expect(not t.coach.visible, "text size %d: and it goes while a guard is tapped" % size)
+		# The tip says "Tap Sneak and the red crosses show": they have to, with that guard still tapped.
+		expect(await _touch(t, "", t.acts.find_child("act_Sneak", true, false)) and t.sneaking and t.aimed == null and t.C_SNEAK in t.tile_fill.values(), "text size %d: SNEAK shows the sneaking ground, not the tapped guard's reach" % size)
 		# What the tip says and what the button says are the same distance.
 		var g = t.battle.alive_units("regime").filter(func(x): return x.wavering)[0]
 		var you = t.battle.units.filter(func(x): return x.is_you)[0]
