@@ -2236,12 +2236,17 @@ func _on_leave() -> void:
 	_do_leave()
 
 
+## "You", "You and Kesh", "You, Mara and Kesh".
+static func _and(names: Array) -> String:
+	return str(names[0]) if names.size() == 1 else ", ".join(names.slice(0, -1)) + " and " + str(names[-1])
+
+
 ## 8.5 pass: the last one standing leaving ends the fight and abandons whoever is down. Ask first.
 func _confirm_leave(downed: Array) -> void:
 	# The brief promises that nobody dies the first time, so this must not say they're lost.
 	var fate := "down. This first time, somebody goes back in for them" if battle.rescue else "down and will be left behind"
 	_show_card("LEAVE THEM?", ("%s %s " + fate + ". Leaving now ends the fight.") % [
-		", ".join(downed.map(func(o): return o.name)), "is" if downed.size() == 1 and not downed[0].is_you else "are"],
+		_and(downed.map(func(o): return o.name)), "is" if downed.size() == 1 and not downed[0].is_you else "are"],
 		[["Stay", func(): _close_card()], ["Leave anyway", func(): _close_card(); _do_leave()]])
 
 
@@ -3257,8 +3262,9 @@ func _card_touch(ev: InputEvent, ctl: Control, act: Callable, whole := false) ->
 
 
 func _close_card() -> void:
-	if card_shade != null and brief_panel != null and is_instance_valid(brief_panel):
-		var was := brief_panel.get_global_rect()
+	var card := brief_panel if brief_panel != null else regime_panel
+	if card_shade != null and card != null and is_instance_valid(card):
+		var was := card.get_global_rect()
 		card_shade.color.a = 0.0
 		card_shade.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		card_shade.position = was.position
