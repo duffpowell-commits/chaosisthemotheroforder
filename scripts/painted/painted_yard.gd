@@ -147,6 +147,18 @@ func dress(n: Node3D, regime: bool, tint: Color) -> void:
 	shade.extra_cull_margin = 4.0   # it lies further out than the body it is made of
 	skin.get_parent().add_child(shade)
 	shade.skeleton = NodePath("..")
+	# And a third time, flat blue or red, only where a container hides them: five guards have to be five guards.
+	var ghost := MeshInstance3D.new()
+	ghost.name = "ghost"
+	ghost.mesh = shade.mesh
+	ghost.skin = skin.skin
+	ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var gh := ShaderMaterial.new()
+	gh.shader = load("res://shaders/painted/ghost.gdshader")
+	gh.set_shader_parameter("side", Vector3(0.42, 0.68, 1.0) if regime else Vector3(0.93, 0.33, 0.24))
+	ghost.material_override = gh
+	skin.get_parent().add_child(ghost)
+	ghost.skeleton = NodePath("..")
 	people[n] = {"kind": str(b.get_meta("kind")), "skin": skin, "mat": m, "cast": c, "at": Vector3.INF, "look": Vector3.ZERO}
 	_weigh(people[n])
 

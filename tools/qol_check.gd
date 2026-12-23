@@ -163,6 +163,9 @@ func _settings_checks() -> void:
 	g._fight_now()
 	await _frames(20)
 	var t = current_scene
+	var bodies: Array = t.world_root.find_children("body", "MeshInstance3D", true, false)
+	var ghosts: Array = t.world_root.find_children("ghost", "MeshInstance3D", true, false)
+	expect(bodies.size() == t.battle.units.size() and ghosts.size() == bodies.size(), "everybody in the painted yard has a shape for behind a container (%d of %d)" % [ghosts.size(), bodies.size()])
 	expect(is_equal_approx(t.get_viewport().scaling_3d_scale, 0.75) and t.painted.low and t.painted.yard_node.mesh.resource_path.ends_with("yard_low.res") and t.rain.amount == 500, "LOW GRAPHICS: 75% 3D, the light yard, less rain")
 	st.set_value("low_graphics", false)
 	await _frames(2)
@@ -557,11 +560,35 @@ func _tips_uncover() -> void:
 			await create_timer(0.8).timeout
 			var tip: Rect2 = t.tip_label.get_global_rect()
 			var over: bool = tip.intersects(t._with_tag(g)) or not root.get_visible_rect().encloses(tip)
+			for mine in t.battle.alive_units("us"):
+				over = over or tip.intersects(t._with_tag(mine))
 			for b in t.column.get_children():
 				over = over or tip.intersects(b.get_global_rect())
 			if over:
 				hidden.append("%s under %s" % [g.name, tip])
 		expect(hidden.is_empty(), "text size %d, %dx%d: the tip leaves the guard it is about and the shot buttons in sight %s" % [look[0], look[1].x, look[1].y, hidden])
+		# You beside the box with everything on offer (six tiles, so two rows) and a guard tapped: his card covers no tile.
+		var you = t.battle.alive_units("us")[0]
+		for d in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, 0), Vector2i(-1, 0)]:
+			if t.battle.standable(t.battle.box + d):
+				you.pos = t.battle.box + d
+				break
+		you.ap = 2
+		t.selected = you
+		t.aimed = t.battle.alive_units("regime")[0]
+		t._refresh()
+		await _frames(3)
+		var tiles: Array = t.acts.get_children()
+		var cards: Array = t.column.get_children()
+		var clash := []
+		for a in tiles:
+			for c in cards:
+				if a.get_global_rect().intersects(c.get_global_rect()):
+					clash.append(a.name)
+		for c in tiles + cards:
+			if not root.get_visible_rect().encloses(c.get_global_rect()):
+				clash.append("%s off the screen" % c.name)
+		expect(tiles.size() > 4 and cards.size() > 0 and clash.is_empty(), "text size %d, %dx%d: %d actions and a guard's card, and none covers another %s" % [look[0], look[1].x, look[1].y, tiles.size(), clash])
 		if look[0] == 0:
 			# Leaving people behind: the first fight promises nobody dies, so its card says so too.
 			for first in [true, false]:
@@ -570,6 +597,25 @@ func _tips_uncover() -> void:
 				var says: String = "\n".join(t.brief_panel.find_children("*", "Label", true, false).map(func(l): return l.text))
 				expect(says.contains("You are down") and not says.contains("%s") and says.contains("goes back in" if first else "left behind"), "the leave card tells the truth (first fight %s): %s" % [first, says.replace("\n", " / ")])
 				t._close_card()
+	# Lantern Row at HUGE on a wide phone: a guard's name lay across THE MARCH'S NERVE.
+	root.size = Vector2i(1688, 780)
+	st.set_value("text_size", 2)
+	var crew := []
+	for i in 4:
+		crew.append({"name": ["You", "Mara", "Kesh", "Teodor"][i], "op": i, "is_you": i == 0, "cls": ["talker", "medic", "scout", "steward"][i]})
+	Engine.set_meta("mission", {"params": {"mission": "lantern_march", "guards": 6, "extra_pct": 100, "wave_n": 2, "legitimacy": 2, "seed": 4, "squad": crew}})
+	change_scene_to_file("res://scenes/tactical.tscn")
+	await _frames(20)
+	current_scene._close_card()
+	await _frames(5)
+	await _frames(3)
+	var on_top := []
+	for r in current_scene.drawn_tags:
+		for hud in [current_scene.goal_btn, current_scene.top_label, current_scene.meter_label, current_scene.pause_btn]:
+			if hud.is_visible_in_tree() and r.intersects(hud.get_global_rect()):
+				on_top.append(r)
+	expect(current_scene.meter_label.text != "" and current_scene.drawn_tags.size() > 4 and on_top.is_empty(), "Lantern Row at HUGE: no name lies on what is written along the top %s" % [on_top])
+	Engine.remove_meta("mission")
 	root.size = was
 	st.values = st.DEFAULTS.duplicate()
 	st.save_settings()

@@ -32,6 +32,7 @@ const C_GOOD := Color("7fbf7a")
 # Chalk on the ground: a line round where you can go, and hardly any fill (it used to be a wash of blue over the yard).
 const C_MOVE := Color(0.96, 0.90, 0.74, 0.045)
 const C_SNEAK := Color(0.62, 0.74, 1.0, 0.07)
+const C_SPOTTED := Color(1.0, 0.22, 0.14, 0.30)   # sneaking there gets you noticed: red, and crossed out
 const C_EXIT := Color(0.45, 0.85, 0.45, 0.20)
 # J1 readability. Team colours live in the 2D overlay (above the grade, which
 # drains 3D colour to 7%): red rings for the movement, cold blue for the regime.
@@ -943,7 +944,7 @@ func _refresh_tiles() -> void:
 	elif selected != null and ours:
 		if sneaking:
 			for p in battle.sneak_reach(selected):
-				tile_fill[p] = C_SNEAK
+				tile_fill[p] = C_SNEAK if battle.sneak_spotters(selected, p).is_empty() else C_SPOTTED
 		else:
 			for p in battle.reachable(selected, selected.ap):
 				tile_fill[p] = C_MOVE
@@ -951,7 +952,7 @@ func _refresh_tiles() -> void:
 		tile_fill[selected.pos] = Color(1.0, 0.85, 0.5, 0.05)
 	if aimed != null:
 		tile_fill[aimed.pos] = Color(1.0, 0.25, 0.15, 0.30)
-	marks.mesh = GroundMarks.mesh(tile_fill, _exit_line() + _edge_lines() + _cover_lines(), _ground)
+	marks.mesh = GroundMarks.mesh(tile_fill, _exit_line() + _edge_lines() + _cover_lines() + _spotted_lines(), _ground)
 	overlay.queue_redraw()
 
 
@@ -964,6 +965,7 @@ func _refresh_column() -> void:
 	if busy or battle.is_over() or battle.side != Battle.US or selected == null:
 		return
 	var u = selected
+	column.offset_bottom = -BOTTOM_H + 12
 	if battle.mission and tool_mode != "":
 		_tool_column(u)
 		return
@@ -1045,6 +1047,14 @@ func _refresh_column() -> void:
 	var shoot := FightHud.choice(title, notes, true, warn, _on_shoot, AIM_W)
 	shoot.disabled = c <= 0 or u.ap < 1
 	column.add_child(shoot)
+	_lift_column()
+
+
+## The card for a tapped guard reaches out over the action tiles beside END TURN. When those need a second row, the
+## card sits above that row, or it would cover the last tile in it.
+func _lift_column() -> void:
+	var rows := ceili(acts.get_child_count() / 4.0)
+	column.offset_bottom = -BOTTOM_H + 12 - maxi(rows - 1, 0) * (FightHud.TILE.y + 8.0)
 
 
 ## Tool targeting overlay: valid targets faint, the chosen 3x3 strong; lights
@@ -1603,6 +1613,17 @@ func _cover_lines() -> Array:
 	return out
 
 
+## A chalk cross on each tile where a patrol would notice someone sneaking: the torch only says where he looks.
+func _spotted_lines() -> Array:
+	var out := []
+	for p in tile_fill:
+		if tile_fill[p] == C_SPOTTED:
+			var c := to_world(p) + Vector3(0, _ground(p) + 0.03, 0)
+			for d in [Vector3(0.2, 0, 0.2), Vector3(0.2, 0, -0.2)]:
+				out.append([c - d, c + d, Color(1.0, 0.36, 0.26, 0.95), 0.06])
+	return out
+
+
 ## Smoke: soft grey puffs over each cloud's 3x3, drawn above the grid.
 func _draw_smoke() -> void:
 	if not battle.mission:
@@ -1626,7 +1647,7 @@ func _update_rings() -> void:
 		if not unit_nodes.has(u):
 			continue
 		if not ring_nodes.has(u):
-			ring_nodes[u] = [GroundMarks.node(world_root), ""]
+			ring_nodes[u] = [GroundMarks.node(world_root, 0.5), ""]
 		var n: MeshInstance3D = ring_nodes[u][0]
 		n.visible = u.alive() and unit_nodes[u].visible
 		if not n.visible:
@@ -1643,8 +1664,9 @@ func _update_rings() -> void:
 			n.rotation.y = atan2(-u.facing.x, -u.facing.y)
 
 
-## Every guard carries a torch (painted yards): light on the ground where he looks. For a patrol it reaches as far as he
-## catches someone sneaking, so the lit ground is the ground to stay off. Out cold, running or on a fake call: no light.
+## Every guard carries a torch (painted yards): light on the ground where he looks, about as far as a patrol catches someone
+## sneaking. It is his facing, not the rule: he also notices whoever is right beside him, behind his back too. The red
+## crosses while you sneak (_spotted_lines) are the rule. Out cold, running or on a fake call: no light.
 func _update_beams() -> void:
 	if battle == null or painted == null:
 		return
@@ -1742,6 +1764,9 @@ func _draw_tags() -> void:
 		placed.append(coach.get_global_rect())   # the pill draws over tags; keep them out from under it
 	if log_label.text != "":
 		placed.append(Rect2(log_label.global_position, Vector2(330, log_label.size.y)))
+	for hud in [goal_btn, top_label, meter_label, noise, pause_btn, tip_label]:   # nor under what is written along the top
+		if hud != null and is_instance_valid(hud) and hud.is_visible_in_tree() and hud.modulate.a > 0.3 and not (hud is Label and hud.text == ""):
+			placed.append(hud.get_global_rect())
 	var h := TAG_SIZE + 4.0
 	for e in entries:
 		var u = e[0]
@@ -3180,7 +3205,7 @@ func _show_brief() -> void:
 		if battle.nonviolent:
 			text += "Police here use batons: a hit takes a heart, and at none you are dragged off (arrested, not dead). Stand next to one of yours and they hit less often. Taking a policeman down takes your whole turn. Fire one shot and the rifles come out."
 		else:
-			text += "Guards marked ? are on patrol and haven't seen you. Sneak and they only spot you from %d tiles; none of them sees behind his back (the wedge on his ring shows where he looks). " % Battle.HIDDEN_SIGHT \
+			text += "Guards marked ? are on patrol and haven't seen you. Sneak and they only spot you from %d tiles, or right next to them behind their backs. Red crosses are the tiles where they'd notice you. " % Battle.HIDDEN_SIGHT \
 				+ "A guard who spots you shouts, and shoots next turn. Shots make noise; at %d the alarm brings %d more." % [Battle.NOISE_MAX, battle.reinforcements]
 		var kinds := {}
 		for g in battle.alive_units(Battle.REGIME):
@@ -3195,7 +3220,7 @@ func _show_brief() -> void:
 		return
 	var body := "1. Get one of yours next to the signal box (UPLOAD HERE) and Upload. Two uploads, one per turn, air the footage.\n" \
 		+ "2. Then get out: anyone on the south edge (EXIT) can Leave.\n\n" \
-		+ "Guards marked ? are on patrol and haven't seen you. Sneak and they only spot you from %d tiles. " % Battle.HIDDEN_SIGHT \
+		+ "Guards marked ? are on patrol and haven't seen you. Tap Sneak: red crosses are the tiles where they'd notice you (%d tiles in front, 1 behind). " % Battle.HIDDEN_SIGHT \
 		+ "A guard who spots you shouts, and shoots next turn. Shots make noise; at %d the alarm brings %d more." % [Battle.NOISE_MAX, battle.reinforcements] \
 		+ ("\n\nThis first time, anyone who goes down gets carried home hurt. After this they die." if battle.rescue else "")
 	_show_card("THE SIGNAL BOX", body, [["Go", func(): _close_card(); cam_goal = Vector3.INF; _frame_camera()]], 700)
@@ -3256,7 +3281,7 @@ func _show_regime_turn(lines: Array) -> void:
 # ---------- one-time tips (8.5 pass): ?, Wavering, ALARM, nerve ----------
 
 const TIPS := {
-	"patrol": "? = on patrol: he hasn't seen you. Sneaking, he only spots you from 2 tiles.",
+	"patrol": "? = on patrol: he hasn't seen you. Tap Sneak and the red crosses show where he'd notice you.",
 	"waver": "Wavering: he's close to switching sides. Get You within 3 and Persuade.",
 	"alarm": "ALARM: more guards are coming. Finish the upload or get out.",
 	"nerve": "◆ = nerve. Hits and fallen partners drain it; at none he runs or gives up.",
@@ -3301,11 +3326,7 @@ func _show_tip(key: String) -> void:
 	cfg.save(COACH_FILE)
 	if tip_label == null or not is_instance_valid(tip_label):
 		tip_label = _hud_label("", 21, C_FG)
-		tip_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
-		tip_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-		tip_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-		tip_label.offset_top = TOP_H + 8
-		tip_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		tip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tip_label.add_theme_color_override("font_color", Poster.BLACK)
 		tip_label.add_theme_stylebox_override("normal", FightHud.box(Poster.CREAM, Poster.BLACK, 3, 0.0, 8))
 		tip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3321,24 +3342,32 @@ func _show_tip(key: String) -> void:
 	tw.tween_property(tip_label, "modulate:a", 0.0, 0.6)
 
 
-## The tip sits under the top bar unless that hides something: first the guard it is about, with his name and nerve over
-## his head, then the shot buttons, anyone else and the log. Then it goes to the nearest height that hides the least.
+## The tip sits in the middle under the top bar unless that hides something: first the guard it is about, with his name and
+## nerve over his head, then the shot buttons, then anyone else, the notes along the edges and the log. Then it goes to
+## the nearest place that hides the least.
 func _place_tip() -> void:
 	if tip_label == null or not tip_label.visible:
 		return
 	var view := get_viewport().get_visible_rect().size
-	var box := tip_label.get_combined_minimum_size()
-	var top := float(TOP_H + 8)
-	var best := top
+	var size := tip_label.get_theme_font_size("font_size")
+	var font := tip_label.get_theme_font("font")
+	var pad := tip_label.get_theme_stylebox("normal").get_minimum_size()
+	var wide := minf(size * 20.0, font.get_string_size(tip_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 4.0)
+	var box := Vector2(wide, font.get_multiline_string_size(tip_label.text, HORIZONTAL_ALIGNMENT_LEFT, wide, size).y) + pad
+	var home := Vector2((view.x - box.x) / 2.0, TOP_H + 8.0)
+	var best := home
 	var least := INF
-	var y := top
+	var y := home.y
 	while y < end_btn.get_global_rect().position.y - box.y - 8.0:
-		var hides := _tip_hides(Rect2(Vector2((view.x - box.x) / 2.0, y), box))
-		if hides < least:
-			least = hides
-			best = y
+		for x in range(20, int(view.x - box.x - 20.0), 40):
+			var at := Vector2(x, y)
+			var cost := _tip_hides(Rect2(at, box)) + at.distance_to(home) / 5000.0
+			if cost < least:
+				least = cost
+				best = at
 		y += 24.0
-	tip_label.position.y = best
+	tip_label.position = best
+	tip_label.size = box
 
 
 func _tip_hides(at: Rect2) -> int:
@@ -3351,6 +3380,12 @@ func _tip_hides(at: Rect2) -> int:
 	for g in battle.alive_units(Battle.REGIME) + battle.alive_units(Battle.US):
 		if at.intersects(_with_tag(g)):
 			n += 10
+	for r in goal_marker_rects() + ([squad_row.get_global_rect().grow(30), goal_btn.get_global_rect(), top_label.get_global_rect(), noise.get_global_rect(), pause_btn.get_global_rect()] as Array[Rect2]):
+		if at.intersects(r):
+			n += 5
+	for a in acts.get_children():
+		if a is Control and at.intersects(a.get_global_rect()):
+			n += 5
 	if log_label.visible and log_label.text != "" and at.intersects(log_label.get_global_rect()):
 		n += 1
 	return n
@@ -3360,7 +3395,7 @@ func _tip_hides(at: Rect2) -> int:
 func _with_tag(u) -> Rect2:
 	var foot := cam.unproject_position(to_world(u.pos) + Vector3(0, _ground(u.pos), 0))
 	var head := cam.unproject_position(to_world(u.pos) + Vector3(0, _ground(u.pos) + 1.9, 0))
-	return Rect2(foot, Vector2.ZERO).expand(head).grow_individual(40, 60, 40, 0)
+	return Rect2(foot, Vector2.ZERO).expand(head).grow_individual(40, 60, 70 if u.side == Battle.US and aimed != null else 40, 0)   # his odds are written beside them
 
 
 ## 8.5 pass renders: docs/renders/8_5/ (brief, cover marks + goal markers, regime turn card, a tip).

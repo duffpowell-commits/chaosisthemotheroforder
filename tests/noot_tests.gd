@@ -634,6 +634,27 @@ func test_facing_a_patrol_does_not_see_behind_him() -> void:
 	check(Battle.dir_to(Vector2i(2, 2), Vector2i(3, 9)) == Vector2i.DOWN and Battle.dir_to(Vector2i(2, 2), Vector2i(2, 2)) == Vector2i.ZERO, "the longer axis wins")
 
 
+## Codex and Vig, Dec 22: the torch shows a cone in front of a guard, but he also notices whoever is right behind him. The
+## crosses while you sneak have to be the rule itself: beside, behind, scouts and smoke.
+func test_the_sneaking_crosses_are_what_he_would_notice() -> void:
+	var b = deep_yard()
+	var g = guard(b, "G", Vector2i(6, 6), "", Vector2i.UP)
+	var u = ours(b, "A", Vector2i(1, 15))
+	var says := func(who, p: Vector2i) -> bool: return not b.sneak_spotters(who, p).is_empty()
+	check(says.call(u, Vector2i(6, 4)) and not says.call(u, Vector2i(6, 3)), "in front: two tiles, not three")
+	check(says.call(u, Vector2i(6, 7)) and not says.call(u, Vector2i(6, 8)), "behind his back: one tile, not two")
+	check(says.call(u, Vector2i(8, 6)), "beside him, outside his torch: two tiles")
+	check(u.pos == Vector2i(1, 15) and not u.hidden, "asking moves nobody")
+	var sc = ours(b, "S", Vector2i(2, 15))
+	sc.cls = "scout"
+	check(not says.call(sc, Vector2i(6, 4)) and says.call(sc, Vector2i(6, 5)), "a scout gets one tile closer")
+	b.smokes.append([Vector2i(6, 4), 2])
+	check(not says.call(u, Vector2i(6, 4)), "smoke covers it")
+	b.smokes.clear()
+	g.state = Battle.ALERT
+	check(not says.call(u, Vector2i(6, 4)), "a guard who has seen you isn't one to sneak past")
+
+
 func test_facing_a_shot_in_the_back_is_easier() -> void:
 	var b = deep_yard()
 	var g = guard(b, "G", Vector2i(6, 6), "", Vector2i.UP)

@@ -2,25 +2,28 @@ extends RefCounted
 ## Everything chalked on the ground of a fight, as real geometry lying on it, so bodies and cover hide it properly
 ## (it used to be drawn over the picture in 2D and painted across people). A faint second pass shows what is behind things.
 
-static var _mat: ShaderMaterial
+static var _mats := {}
 
 
-static func material() -> ShaderMaterial:
-	if _mat == null:
-		_mat = ShaderMaterial.new()
-		_mat.shader = load("res://shaders/painted/marks.gdshader")
-		_mat.set_shader_parameter("brush", load("res://assets/painted/brush.png"))
+## `through`: how strongly it shows through whatever stands in front of it. The ground lines barely, somebody's ring clearly.
+static func material(through := 0.12) -> ShaderMaterial:
+	if not _mats.has(through):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/painted/marks.gdshader")
+		m.set_shader_parameter("brush", load("res://assets/painted/brush.png"))
 		var h := ShaderMaterial.new()
 		h.shader = load("res://shaders/painted/marks_hidden.gdshader")
 		h.set_shader_parameter("brush", load("res://assets/painted/brush.png"))
-		_mat.next_pass = h
-	return _mat
+		h.set_shader_parameter("through", through)
+		m.next_pass = h
+		_mats[through] = m
+	return _mats[through]
 
 
-static func node(parent: Node3D) -> MeshInstance3D:
+static func node(parent: Node3D, through := 0.12) -> MeshInstance3D:
 	var n := MeshInstance3D.new()
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	n.material_override = material()
+	n.material_override = material(through)
 	parent.add_child(n)
 	return n
 

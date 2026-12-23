@@ -24,8 +24,9 @@ Big shapes carry the colour. The ground stays dull so people stand out.
 ## People
 1. They are the same five models as before. Nobody was redesigned: the fight wears lighter copies (`tools/painted/cast.py`).
 2. You should know who is who by outline and one colour: Teodor's white straps, your red scarf, Kesh's cap.
-3. Guards are blue-grey with a cold edge, and each carries a torch. Its light on the ground is where he looks, about as far as he catches someone sneaking, so the lit ground is the ground to stay off. No faces: the helmet rule holds.
-4. A shadow is their own body laid on the ground, away from the nearest lamp.
+3. Guards are blue-grey with a cold edge, and each carries a torch. Its light on the ground is where he looks. It is not the whole rule: he also notices whoever is right behind him. Tap Sneak and red crosses mark each tile where a patrol would notice that person now. No faces: the helmet rule holds.
+4. Behind a container a person is a flat shape, blue for theirs and red for ours, with their ring. It uses the shadow's light body.
+5. A shadow is their own body laid on the ground, away from the nearest lamp.
 
 ## On the ground and on the screen
 1. Where you can go is a chalk line round the area, with almost no fill. It lies under people's feet, never across them.
