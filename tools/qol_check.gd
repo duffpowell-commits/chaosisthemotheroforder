@@ -712,7 +712,7 @@ func _swipe_edges() -> void:
 		expect(await _swipe_all(g, g.screen, "text size %d: the week's page" % size) >= 1, "text size %d: the week's page runs past the screen" % size)
 		expect(g.teodor_hint == "", "text size %d: none of those swipes turned Teodor's hint on" % size)
 		for case in [["a 60 px swipe up", [-60], 0, false], ["a 60 px swipe down", [60], 100, false], ["up 60 and back again", [-60, 60], 0, false],
-				["a 20 px swipe", [-20], 0, false], ["a 10 px wobble", [-10], 0, true], ["a still tap", [], 0, true]]:
+				["a 20 px swipe", [-20], 0, false], ["a 13 px wobble", [-13], 0, true], ["a 10 px wobble", [-10], 0, true], ["a still tap", [], 0, true]]:
 			g.teodor_hint = ""
 			sc.scroll_vertical = 0
 			await _frames(2)
@@ -722,6 +722,31 @@ func _swipe_edges() -> void:
 			var most: int = await _drag(g.teodor_tag.get_global_rect().get_center(), case[1], sc)
 			expect((g.teodor_hint != "") == case[3], "text size %d: %s on Teodor's card %s" % [size, case[0], "is a tap" if case[3] else "is not a tap"])
 			expect((most > 0) != case[3], "text size %d: %s on Teodor's card moves the page %d px (from %d)" % [size, case[0], most, from])
+		# The page starts to move past 14 px, and that is where a tap ends too: 14 is a tap, 16 is a swipe. And a second finger landing on the card doesn't turn the first one's swipe into a tap.
+		for px in [14, 16]:
+			g.teodor_hint = ""
+			sc.scroll_vertical = 0
+			await _frames(2)
+			var went: int = await _drag(g.teodor_tag.get_global_rect().get_center(), [-px], sc)
+			expect((g.teodor_hint != "") == (px == 14) and (went > 0) == (px == 16), "text size %d: %d px on the card %s" % [size, px, "is still a tap, and the page stays" if px == 14 else "is a swipe, and the page moves"])
+		g.teodor_hint = ""
+		sc.scroll_vertical = 0
+		await _frames(2)
+		var on_card: Vector2 = g.teodor_tag.get_global_rect().get_center()
+		await _point(0, on_card, true)
+		for i in 6:
+			await _point(0, on_card + Vector2(0, -10.0 * (i + 1)), true, true)
+		await _point(1, g.teodor_tag.get_global_rect().get_center() + Vector2(60, 0), true)
+		await _point(0, on_card + Vector2(0, -60), false)
+		expect(g.teodor_hint == "", "text size %d: a second finger on the card leaves the first finger's swipe a swipe" % size)
+		await _point(1, g.teodor_tag.get_global_rect().get_center() + Vector2(60, 0), false, false, true)
+		await create_timer(0.4).timeout
+		expect(g.teodor_hint == "", "text size %d: a touch the phone takes back is not a tap" % size)
+		sc.scroll_vertical = 0
+		await _frames(2)
+		await _finger(g.teodor_tag.get_global_rect().get_center(), true)
+		await _finger(g.teodor_tag.get_global_rect().get_center(), false)
+		expect(g.teodor_hint != "", "text size %d: and the next plain tap on the card still answers" % size)
 		expect(await _touch(g, "END WEEK") and await _touch_to(func(): return g.where == "report"), "text size %d: on to the report" % size)
 		for list in g.screen.find_children("*", "ScrollContainer", true, false):
 			_too_long(list.get_child(0).get_child(0))
@@ -736,6 +761,22 @@ func _swipe_edges() -> void:
 	st.values = st.DEFAULTS.duplicate()
 	st.save_settings()
 	edges_done = true
+
+
+## One of several fingers: down, moved or up, or taken back by the phone.
+func _point(index: int, at: Vector2, down: bool, moved := false, taken_back := false) -> void:
+	var e: InputEvent
+	if moved:
+		e = InputEventScreenDrag.new()
+	else:
+		e = InputEventScreenTouch.new()
+		e.pressed = down
+		e.canceled = taken_back
+	e.index = index
+	e.position = root.get_final_transform() * at
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+	await process_frame
 
 
 ## Makes the list something sits in longer than the screen, and hands that list back.

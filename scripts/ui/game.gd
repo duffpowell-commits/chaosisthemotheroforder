@@ -1450,19 +1450,20 @@ func _teodor_line() -> Control:
 	tag.mouse_filter = Control.MOUSE_FILTER_STOP
 	tag.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	# But only a tap: a swipe that began on it is scrolling the page (Codex, Dec 22). Buttons get that from Godot; a card has
-	# to watch the finger itself, on the screen, because the card moves with the page.
-	var began := [Vector2.INF]
-	var strayed := [false]
+	# to watch the finger itself, on the screen, because the card moves with the page. Each finger is watched on its own, or
+	# a second one landing here would turn the first one's swipe back into a tap. Past SLACK is where the page starts to move.
+	var began := {}   # finger (or -1, the mouse) -> where it came down, or INF once it has strayed
 	tag.gui_input.connect(func(ev: InputEvent):
 		if not (ev is InputEventMouse or ev is InputEventScreenTouch or ev is InputEventScreenDrag):
 			return
+		var who: int = -1 if ev is InputEventMouse else ev.index
 		var at: Vector2 = tag.get_global_transform() * ev.position
 		if ev.is_pressed():
-			began[0] = at
-			strayed[0] = false
-		elif at.distance_to(began[0]) >= SwipeLists.SLACK:
-			strayed[0] = true
-		if strayed[0]:
+			began[who] = at
+		elif began.has(who) and at.distance_to(began[who]) > SwipeLists.SLACK + 0.01:
+			began[who] = Vector2.INF
+		var tapped: bool = began.get(who, Vector2.INF).is_finite() and not ev.is_canceled()
+		if not tapped:
 			return
 		if (ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) \
 				or (ev is InputEventScreenTouch and not ev.pressed):
