@@ -856,6 +856,11 @@ func _short_name(u) -> String:
 	return str(c.get("short", u.name))
 
 
+## Sneaking, but a guard who is already looking for the squad has them in reach: he can shoot, so they aren't hidden.
+func _given_away(u) -> bool:
+	return battle.mission and battle.alive_units(Battle.REGIME).any(func(g): return g.state != Battle.PATROL and battle._can_target(g, u))
+
+
 func _refresh_units() -> void:
 	for u in battle.units:
 		if unit_nodes.has(u) and u.defected and not unit_nodes[u].get_meta("defected", false):
@@ -881,7 +886,7 @@ func _refresh_units() -> void:
 		if u.side == Battle.US:
 			text = _short_name(u)   # hearts and moves are on their face, bottom left
 			col = C_ACCENT if u == selected else C_FG
-			if u.hidden:
+			if u.hidden and not _given_away(u):
 				text += " (hidden)"
 			if u.overwatch:
 				text += " ◎"
@@ -1410,6 +1415,7 @@ static func _place_tag(r: Rect2, placed: Array[Rect2], dir: int) -> Rect2:
 func _process(delta: float) -> void:
 	super(delta)
 	_keep_coach_clear()
+	_keep_tip_clear()
 	if overlay:
 		overlay.queue_redraw()  # rings and tags follow units while they tween
 		top_overlay.queue_redraw()
@@ -3123,8 +3129,19 @@ func _coach_done_soft() -> void:
 
 # ---------- cards: mission brief, regime turn, leave check (8.5 pass, Nov 26) ----------
 
+## While a card is up, nothing behind it can be touched. Vig (Dec 22) tapped beside the first brief: OVERWATCH and LEAVE
+## answered through it, and two of the squad had walked out before GO.
+var card_shade: ColorRect
+
+
 func _show_card(title: String, body: String, buttons: Array, wide := 640) -> PanelContainer:
 	_close_card()
+	card_shade = ColorRect.new()
+	card_shade.name = "card_shade"
+	card_shade.color = Color(0.0, 0.0, 0.02, 0.35)
+	card_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	card_shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	hud_layer.add_child(card_shade)
 	var p := PanelContainer.new()
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -3184,6 +3201,10 @@ func _card_touch(ev: InputEvent, ctl: Control, act: Callable, whole := false) ->
 
 
 func _close_card() -> void:
+	if card_shade != null and is_instance_valid(card_shade):
+		card_shade.queue_free()
+		card_shade.visible = false
+	card_shade = null
 	for p in [brief_panel, regime_panel]:
 		if p != null and is_instance_valid(p):
 			p.queue_free()
@@ -3282,7 +3303,7 @@ func _show_regime_turn(lines: Array) -> void:
 
 const TIPS := {
 	"patrol": "? = on patrol: he hasn't seen you. Tap Sneak and the red crosses show where he'd notice you.",
-	"waver": "Wavering: he's close to switching sides. Get You within 3 and Persuade.",
+	"waver": "Wavering: he's close to switching sides. Get You within %d and Persuade.",
 	"alarm": "ALARM: more guards are coming. Finish the upload or get out.",
 	"nerve": "◆ = nerve. Hits and fallen partners drain it; at none he runs or gives up.",
 	"fox": "A three-eyed fox, sprayed on the steel. Somebody in this yard is on your side.",
@@ -3318,6 +3339,12 @@ func _tip_seen(key: String) -> bool:
 	return tip_seen.get(key, false)
 
 
+## How close You have to be to talk a guard over, the same number the greyed-out Persuade gives.
+func _persuade_reach() -> int:
+	var talks: bool = battle.units.any(func(u): return u.is_you and u.cls == "talker")
+	return Battle.PERSUADE_RANGE + (1 if talks else 0)
+
+
 func _show_tip(key: String) -> void:
 	tip_seen[key] = true
 	var cfg := ConfigFile.new()
@@ -3332,6 +3359,8 @@ func _show_tip(key: String) -> void:
 		tip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hud_layer.add_child(tip_label)
 	tip_label.text = TIPS[key]
+	if key == "waver":
+		tip_label.text = tip_label.text % _persuade_reach()
 	tip_label.visible = true
 	tip_label.modulate.a = 1.0
 	_place_tip()
@@ -3352,22 +3381,40 @@ func _place_tip() -> void:
 	var size := tip_label.get_theme_font_size("font_size")
 	var font := tip_label.get_theme_font("font")
 	var pad := tip_label.get_theme_stylebox("normal").get_minimum_size()
-	var wide := minf(size * 20.0, font.get_string_size(tip_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 4.0)
-	var box := Vector2(wide, font.get_multiline_string_size(tip_label.text, HORIZONTAL_ALIGNMENT_LEFT, wide, size).y) + pad
-	var home := Vector2((view.x - box.x) / 2.0, TOP_H + 8.0)
-	var best := home
+	var line := font.get_string_size(tip_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 4.0
+	var best := Rect2()
 	var least := INF
-	var y := home.y
-	while y < end_btn.get_global_rect().position.y - box.y - 8.0:
-		for x in range(20, int(view.x - box.x - 20.0), 40):
-			var at := Vector2(x, y)
-			var cost := _tip_hides(Rect2(at, box)) + at.distance_to(home) / 5000.0
-			if cost < least:
-				least = cost
-				best = at
-		y += 24.0
-	tip_label.position = best
-	tip_label.size = box
+	for shape in [20.0, 13.0]:   # two lines or so; or a narrow note, where the yard is crowded
+		var wide := minf(size * shape, line)
+		var box := Vector2(wide, font.get_multiline_string_size(tip_label.text, HORIZONTAL_ALIGNMENT_LEFT, wide, size).y) + pad
+		var home := Vector2((view.x - box.x) / 2.0, TOP_H + 8.0)
+		var y := home.y
+		while y < view.y - box.y - 16.0:
+			for x in range(20, int(view.x - box.x - 20.0), 40):
+				var at := Rect2(Vector2(x, y), box)
+				var cost := _tip_hides(at) + at.position.distance_to(home) / 5000.0
+				if cost < least:
+					least = cost
+					best = at
+			y += 24.0
+		if least < 1.0:
+			break
+	tip_label.position = best.position
+	tip_label.size = best.size
+
+
+## People walk and the camera follows them while a tip is up: it steps aside again, but only once it hides something.
+var _tip_looked := 0
+
+
+func _keep_tip_clear() -> void:
+	if tip_label == null or not is_instance_valid(tip_label) or not tip_label.visible or tip_label.modulate.a < 0.9:
+		return
+	if Time.get_ticks_msec() - _tip_looked < 150:
+		return
+	_tip_looked = Time.get_ticks_msec()
+	if _tip_hides(Rect2(tip_label.position, tip_label.size)) > 0:
+		_place_tip()
 
 
 func _tip_hides(at: Rect2) -> int:
@@ -3380,7 +3427,9 @@ func _tip_hides(at: Rect2) -> int:
 	for g in battle.alive_units(Battle.REGIME) + battle.alive_units(Battle.US):
 		if at.intersects(_with_tag(g)):
 			n += 10
-	for r in goal_marker_rects() + ([squad_row.get_global_rect().grow(30), goal_btn.get_global_rect(), top_label.get_global_rect(), noise.get_global_rect(), pause_btn.get_global_rect()] as Array[Rect2]):
+	if at.intersects(squad_row.get_global_rect().grow_individual(4, 34, 4, 16)):   # the faces, and the hearts over them
+		n += 40
+	for r in goal_marker_rects() + ([goal_btn.get_global_rect(), top_label.get_global_rect(), noise.get_global_rect(), pause_btn.get_global_rect()] as Array[Rect2]):
 		if at.intersects(r):
 			n += 5
 	for a in acts.get_children():
@@ -3393,8 +3442,9 @@ func _tip_hides(at: Rect2) -> int:
 
 ## Somebody's body on the screen, and the name over it.
 func _with_tag(u) -> Rect2:
-	var foot := cam.unproject_position(to_world(u.pos) + Vector3(0, _ground(u.pos), 0))
-	var head := cam.unproject_position(to_world(u.pos) + Vector3(0, _ground(u.pos) + 1.9, 0))
+	var stands: Vector3 = unit_nodes[u].global_position if unit_nodes.has(u) else to_world(u.pos) + Vector3(0, _ground(u.pos), 0)
+	var foot := cam.unproject_position(stands)
+	var head := cam.unproject_position(stands + Vector3(0, 1.9, 0))
 	return Rect2(foot, Vector2.ZERO).expand(head).grow_individual(40, 60, 70 if u.side == Battle.US and aimed != null else 40, 0)   # his odds are written beside them
 
 

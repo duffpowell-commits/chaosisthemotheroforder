@@ -112,6 +112,7 @@ func _run() -> void:
 	await _who_is_talking()
 	await _swipe_lists()
 	await _tips_uncover()
+	await _cards_hold_the_floor()
 	expect(tips_done, "tip checks ran to the end")
 	await _touch_first_weeks()
 	await _reach_checks()
@@ -562,11 +563,26 @@ func _tips_uncover() -> void:
 			var over: bool = tip.intersects(t._with_tag(g)) or not root.get_visible_rect().encloses(tip)
 			for mine in t.battle.alive_units("us"):
 				over = over or tip.intersects(t._with_tag(mine))
+			over = over or tip.intersects(t.squad_row.get_global_rect().grow_individual(0, 28, 0, 0))
 			for b in t.column.get_children():
 				over = over or tip.intersects(b.get_global_rect())
 			if over:
 				hidden.append("%s under %s" % [g.name, tip])
 		expect(hidden.is_empty(), "text size %d, %dx%d: the tip leaves the guard it is about and the shot buttons in sight %s" % [look[0], look[1].x, look[1].y, hidden])
+		# Somebody walks in under a tip that is already up: it steps aside for them too.
+		var walker = t.battle.alive_units("us")[0]
+		var put: Vector3 = t.unit_nodes[walker].position
+		var under := Vector3.INF
+		for x in range(t.Battle.W):
+			for y in range(t.Battle.H):
+				var there: Vector3 = t.to_world(Vector2i(x, y))
+				if t.tip_label.get_global_rect().grow(-12).has_point(t.cam.unproject_position(there + Vector3(0, 0.9, 0))):
+					under = there
+		if under != Vector3.INF:
+			t.unit_nodes[walker].position = under
+			await create_timer(0.5).timeout
+			expect(not t.tip_label.get_global_rect().intersects(t._with_tag(walker)), "text size %d, %dx%d: a tip steps aside for whoever walks under it" % [look[0], look[1].x, look[1].y])
+			t.unit_nodes[walker].position = put
 		# You beside the box with everything on offer (six tiles, so two rows) and a guard tapped: his card covers no tile.
 		var you = t.battle.alive_units("us")[0]
 		for d in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, 0), Vector2i(-1, 0)]:
@@ -620,6 +636,79 @@ func _tips_uncover() -> void:
 	st.values = st.DEFAULTS.duplicate()
 	st.save_settings()
 	tips_done = true
+
+
+## Vig, Dec 22, by touch: OVERWATCH and LEAVE answered from behind the first brief, and two of the squad had walked out
+## before GO. Every button on the fight screen gets a real finger while a card is up, and nothing may happen.
+func _cards_hold_the_floor() -> void:
+	var st = root.get_node("Settings")
+	for size in [0, 2]:
+		st.values = st.DEFAULTS.duplicate()
+		st.set_value("text_size", size)
+		change_scene_to_file("res://scenes/game.tscn")
+		await _frames(5)
+		current_scene._fight_now()
+		await _frames(20)
+		var t = current_scene
+		for card in ["the brief", "the regime's turn", "a question"]:
+			if card == "the regime's turn":
+				t._show_regime_turn(["Guard 1 hears something"])
+			elif card == "a question":
+				t._confirm_leave([t.battle.alive_units("us")[0]])
+			await _frames(3)
+			var up = t.brief_panel if t.brief_panel != null else t.regime_panel
+			var before := JSON.stringify(t.battle.to_dict())
+			var who = t.selected
+			var tried := 0
+			var broke := ""
+			var spots := {}
+			for b: BaseButton in t.hud_layer.find_children("*", "BaseButton", true, false):
+				if b.is_visible_in_tree() and not b.disabled and not up.is_ancestor_of(b):
+					spots[b.name] = b.get_global_rect().get_center()
+			for y in [0.3, 0.5, 0.7]:
+				spots["the yard at %s" % y] = root.get_visible_rect().size * Vector2(0.1, y)
+			for name in spots:
+				if up.get_global_rect().has_point(spots[name]):
+					continue
+				tried += 1
+				await _finger(spots[name], true)
+				await _finger(spots[name], false)
+				await _frames(2)
+				if JSON.stringify(t.battle.to_dict()) != before or t.selected != who or paused or t.busy or t.sneaking or not is_instance_valid(up) or up.is_queued_for_deletion():
+					broke = str(name)
+					break
+			expect(tried > 4 and broke == "", "text size %d: %d places behind %s, all touched, and nothing happened%s" % [size, tried, card, "" if broke == "" else " until %s" % broke])
+			t._set_paused(false)
+			t._close_card()
+			await create_timer(0.7).timeout
+		var over: Button = t.acts.find_child("act_Overwatch", true, false)
+		expect(await _touch(t, "", over) and t.battle.units.any(func(u): return u.overwatch), "text size %d: with the card gone, OVERWATCH answers" % size)
+		# What the tip says and what the button says are the same distance.
+		var g = t.battle.alive_units("regime").filter(func(x): return x.wavering)[0]
+		var you = t.battle.units.filter(func(x): return x.is_you)[0]
+		you.pos = Vector2i(0, t.Battle.H - 1)
+		t.selected = you
+		t.aimed = g
+		t._refresh()
+		t._show_tip("waver")
+		var says: Array = t.column.find_children("*", "Label", true, false).map(func(l): return l.text)
+		expect(says.has("Get within %d" % t._persuade_reach()) and t.tip_label.text.contains("within %d " % t._persuade_reach()), "text size %d: the tip and Persuade name the same distance (%s / %s)" % [size, t.tip_label.text, says])
+		# Sneaking in reach of a guard who is looking for you isn't hidden.
+		you.hidden = true
+		g.state = "patrol"
+		for x in t.battle.alive_units("regime"):
+			x.state = "patrol"
+		t._refresh_units()
+		var calm: String = t.unit_tags[you][0]
+		you.pos = g.pos + Vector2i(0, 3) if t.battle.line_of_sight(g.pos, g.pos + Vector2i(0, 3)) else you.pos
+		g.state = "alert"
+		t._refresh_units()
+		if t.battle._can_target(g, you):
+			expect(calm.contains("HIDDEN") and not t.unit_tags[you][0].contains("HIDDEN"), "text size %d: HIDDEN goes once a guard who's looking has you in reach (%s, then %s)" % [size, calm, t.unit_tags[you][0]])
+		else:
+			expect(false, "text size %d: the check never put You in his reach" % size)
+	st.values = st.DEFAULTS.duplicate()
+	st.save_settings()
 
 
 func _touch_first_weeks() -> void:
