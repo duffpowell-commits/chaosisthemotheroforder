@@ -3403,6 +3403,12 @@ func _persuade_reach() -> int:
 	return Battle.PERSUADE_RANGE + (1 if talks else 0)
 
 
+## A tip about a tapped guard belongs to him and to whoever was picked: tap someone else and it goes (Vig, Dec 22: the
+## Wavering tip was still up with Kesh picked and another guard tapped).
+var _tip_for := []
+var _tip_fade: Tween
+
+
 func _show_tip(key: String) -> void:
 	tip_seen[key] = true
 	var cfg := ConfigFile.new()
@@ -3421,12 +3427,15 @@ func _show_tip(key: String) -> void:
 		tip_label.text = tip_label.text % _persuade_reach()
 	tip_label.visible = true
 	tip_label.modulate.a = 1.0
+	_tip_for = [selected, aimed] if key in ["waver", "patrol", "nerve"] else []
 	_place_tip()
-	var tw := create_tween()
-	tw.tween_interval(0.6)
-	tw.tween_callback(_place_tip)   # the camera has settled on whoever was tapped
-	tw.tween_interval(6.4)
-	tw.tween_property(tip_label, "modulate:a", 0.0, 0.6)
+	if _tip_fade != null:
+		_tip_fade.kill()   # the last tip's clock would fade this one early
+	_tip_fade = create_tween()
+	_tip_fade.tween_interval(0.6)
+	_tip_fade.tween_callback(_place_tip)   # the camera has settled on whoever was tapped
+	_tip_fade.tween_interval(6.4)
+	_tip_fade.tween_property(tip_label, "modulate:a", 0.0, 0.6)
 
 
 ## The tip sits in the middle under the top bar unless that hides something: first the guard it is about, with his name and
@@ -3461,6 +3470,10 @@ var _tip_looked := 0
 
 func _keep_tip_clear() -> void:
 	if tip_label == null or not is_instance_valid(tip_label) or not tip_label.visible or tip_label.modulate.a < 0.9:
+		return
+	if not _tip_for.is_empty() and _tip_for != [selected, aimed]:
+		_tip_fade.kill()
+		tip_label.visible = false
 		return
 	if Time.get_ticks_msec() - _tip_looked < 150:
 		return

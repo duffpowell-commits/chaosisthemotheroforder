@@ -710,6 +710,21 @@ func _cards_hold_the_floor() -> void:
 		t._show_tip("waver")
 		var says: Array = t.column.find_children("*", "Label", true, false).map(func(l): return l.text)
 		expect(says.has("Get within %d" % t._persuade_reach()) and t.tip_label.text.contains("within %d " % t._persuade_reach()), "text size %d: the tip and Persuade name the same distance (%s / %s)" % [size, t.tip_label.text, says])
+		# That tip is about him and You: another guard, another of the squad or nobody tapped, and it goes.
+		var kesh = t.battle.alive_units("us").filter(func(x): return x != you)[0]
+		var other = t.battle.alive_units("regime").filter(func(x): return x != g)[0]
+		for to in [["another guard", you, other], ["another of the squad", kesh, g], ["nobody", you, null]]:
+			t.selected = you
+			t.aimed = g
+			t._show_tip("waver")
+			await create_timer(0.3).timeout
+			var up: bool = t.tip_label.visible
+			t.selected = to[1]
+			t.aimed = to[2]
+			await _frames(3)
+			expect(up and not t.tip_label.visible, "text size %d: the Wavering tip stays with him, and goes with %s picked" % [size, to[0]])
+		t.selected = you
+		t.aimed = g
 		# Sneaking in reach of a guard who is looking for you isn't hidden.
 		you.hidden = true
 		g.state = "patrol"
