@@ -66,7 +66,7 @@ const until = async (test, ms) => { for (const t = Date.now(); Date.now() - t < 
   await open();
   say(!/"op"/.test(await plan()), 'after a kill the job is still taken back');
   // The other way round: killed before the browser has copied it, you get the job back as it was, never half a save.
-  await tap(300, 311, 6000);                                                       // CONTINUE
+  await tap(203, 311, 6000);                                                       // CONTINUE
   await tap(450, 55, 2500); await tap(296, 150, 500);
   say(await until(async () => /"op":0/.test(await plan()), 20000), 'given again, and kept');
   const whole = await plan();
