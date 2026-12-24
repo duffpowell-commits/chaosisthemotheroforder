@@ -108,6 +108,8 @@ func _run() -> void:
 	expect(bug_done, "bug report checks ran to the end")
 	await _fight_save_checks()
 	expect(fight_done, "mid-fight save checks ran to the end")
+	await _saves_that_fail()
+	expect(fails_done, "failed save checks ran to the end")
 	await _desk_tap_checks()
 	await _fit_cases()
 	await _plan_survives_a_dead_app()
@@ -365,6 +367,63 @@ func _fight_save_checks() -> void:
 	await _frames(3)
 	expect(g.where == "district" and g.s.week == 2 and g.s.cash == 6, "Continue replays week 2 from planning, diversion not paid")
 	expect(g.plan.size() == 2 and g.plan.values().any(func(e): return e.action == "signal_box"), "the week's plan comes back")
+	# The same way out in a browser, where a dropped save is emptied instead of removed (scripts/saved_file.gd).
+	var SF = load("res://scripts/saved_file.gd")
+	SF.empties = true
+	g._resolve(g.plan.values())
+	await _frames(25)
+	t = current_scene
+	expect(FightSave.exists(), "browser: the replanned week launches its fight and saves it")
+	t._set_paused(true)
+	await _frames(2)
+	var out: Button = t.pause_layer.find_child("replan", true, false)
+	SF.breaks = ["open"]
+	out.pressed.emit()
+	await _frames(6)
+	expect(current_scene == t and paused and FightSave.exists() and out.text.begins_with("Couldn't"), "browser: if the fight can't be dropped you stay in it, and the button says so")
+	SF.breaks = []
+	out.pressed.emit()
+	await _frames(6)
+	g = current_scene
+	expect(FileAccess.file_exists("user://fight.save") and not FightSave.exists() and _has_button(g, "CONTINUE"), "browser: replan empties the saved fight; the title says CONTINUE")
+	g._continue_run()
+	await _frames(3)
+	expect(g.where == "district" and g.s.week == 2 and g.plan.size() == 2, "browser: Continue replays week 2 with its plan")
+	var disk := func() -> String: return FileAccess.get_file_as_string(g.PLAN_PATH)
+	var op := 0
+	for pair in [[g.plan.keys()[1], ["open", "short", "move"]], [g.plan.keys()[0], ["open", "move"]]]:   # two jobs down to one, then to none
+		op = pair[0]
+		var job := {"action": g.plan[op].action, "zone": g.plan[op].zone, "person": ""}
+		var given: String = disk.call()
+		for how in pair[1]:
+			SF.breaks = [how]
+			g.screen.get_node("page")._send(job, op, true)
+			await _frames(3)
+			expect(g.message.text == g.CANT_SAVE and g.plan.has(op) and disk.call() == given, "browser: a job that can't be taken back stays given, on the page and on disk (%d jobs, %s)" % [g.plan.size(), how])
+		g.screen.get_node("page")._send(job, op, true)
+		await _frames(3)
+		expect(g.message.text == "" and not g.plan.has(op) and disk.call() != given, "browser: the same tap works the next time")
+	expect(g.plan.is_empty() and not SF.has(g.PLAN_PATH), "browser: both jobs are taken back")
+	var entry := {"action": "aid", "op": op, "zone": "dorms"}
+	for how in ["open", "short", "move"]:
+		SF.breaks = [how]
+		g._commit(entry.duplicate(), "")
+		await _frames(3)
+		expect(g.message.text == g.CANT_SAVE and g.plan.is_empty() and not SF.has(g.PLAN_PATH), "browser: a job that can't be saved isn't given (%s)" % how)
+	g._commit(entry.duplicate(), "")
+	await _frames(3)
+	expect(g.message.text == "" and g.plan.has(op) and SF.has(g.PLAN_PATH), "browser: and the next try gives it")
+	g._continue_run()
+	await _frames(3)
+	expect(g.where == "district" and g.plan.has(op), "browser: Continue has it too")
+	var old := FileAccess.open(g.SAVE_PATH, FileAccess.WRITE)
+	old.store_string("a save from an older build")
+	old.close()
+	expect(not g._has_save() and FileAccess.get_file_as_string(g.SAVE_PATH) == "a save from an older build" and g.save_note.contains("older build"), "browser: an older build's save is left alone and never loaded")
+	g._new_run()
+	await _frames(3)
+	expect(g._has_save() and not SF.has(g.PLAN_PATH) and not FightSave.exists(), "browser: a new run takes its place")
+	SF.empties = OS.has_feature("web")
 	# Fight now (no run behind it) must never touch a run's saved fight.
 	var RS = load("res://scripts/sim/run_state.gd")
 	var keep = RS.create(5)
@@ -897,6 +956,116 @@ func _confirm_holds_its_words() -> void:
 		expect(tight.is_empty(), "text size %d: every Confirm holds its words%s" % [size, "" if tight.is_empty() else ", but not " + str(tight)])
 	st.values = st.DEFAULTS.duplicate()
 	st.save_settings()
+
+
+var fails_done := false
+
+
+## What's on disk belongs together: a run, its week's plan and its fight. When a write fails on the way from one to the next, all
+## three stay, Continue still works, and the game says so (Codex, Dec 23). Once the way phones save, once the way browsers do.
+func _saves_that_fail() -> void:
+	var SF = load("res://scripts/saved_file.gd")
+	var FightSave = load("res://scripts/fight_save.gd")
+	var read := func(p: String) -> String: return FileAccess.get_file_as_bytes(p).hex_encode() if SF.has(p) else ""
+	for web in [false, true]:
+		var on := "browser" if web else "phone"
+		SF.empties = web
+		SF.breaks = []
+		for how in ["open", "short", "move"]:
+			change_scene_to_file("res://scenes/game.tscn")
+			await _frames(5)
+			var g = current_scene
+			g.new_opts = {"tutorial": false}
+			g._new_run()
+			g.s.week = 2
+			g.s.cash = 6
+			g._save()
+			var ready: Array = g.s.ready_operatives()
+			g.plan = {ready[0]: {"action": "signal_box", "op": ready[0], "zone": "", "choice": ""}}
+			g._resolve(g.plan.values())
+			await _frames(25)
+			var t = current_scene
+			# Pausing and quitting.
+			var turn: String = read.call(FightSave.PATH)
+			t.battle.noise += 1
+			SF.breaks = [how]
+			t._set_paused(true)
+			await _frames(2)
+			var says: bool = t.pause_layer.find_child("not_kept", true, false) != null
+			SF.breaks = [how]
+			var quit: Button = t.pause_layer.find_child("quit", true, false)
+			quit.pressed.emit()
+			await _frames(4)
+			expect(says and current_scene == t and paused and quit.text.contains("Try again") and t.pause_layer.find_child("quit_anyway", true, false) != null
+				and read.call(FightSave.PATH) == turn, "%s, %s: a turn that can't be saved keeps you in the fight, and the last one is still there" % [on, how])
+			quit.pressed.emit()
+			await _frames(6)
+			g = current_scene
+			expect(g.on_title and _has_button(g, "CONTINUE FIGHT") and read.call(FightSave.PATH) != turn, "%s, %s: trying again saves it and quits" % [on, how])
+			g._continue_run()
+			await _frames(25)
+			t = current_scene
+			# Back to the week, with the result of the fight.
+			for u in t.battle.units:
+				if u.side == "us":
+					u.hp = 0
+					u.dead = true
+			t._on_end_turn()
+			for i in 200:   # the guards walk their round, then the result comes up and is saved
+				await _frames(2)
+				if t.result_panel.visible and not t.busy:
+					break
+			await _frames(4)
+			var before := [read.call(g_path("run")), read.call(g_path("plan")), read.call(FightSave.PATH)]
+			SF.breaks = [how]
+			t._return_to_run(t.battle.mission_result())
+			await _frames(10)
+			g = current_scene
+			expect(not g.run_kept and SF.breaks.is_empty() and "" not in before and before == [read.call(g_path("run")), read.call(g_path("plan")), read.call(FightSave.PATH)],
+				"%s, %s: if the week can't be saved, the run, its plan and its fight all stay" % [on, how])
+			change_scene_to_file("res://scenes/game.tscn")   # killed here
+			await _frames(5)
+			current_scene._continue_run()
+			await _frames(25)
+			t = current_scene
+			expect(t.scene_file_path.ends_with("tactical.tscn") and t.battle.is_over() and t.result_panel.visible, "%s, %s: and Continue is back at the fight's result" % [on, how])
+			# A new game on top of it.
+			change_scene_to_file("res://scenes/game.tscn")
+			await _frames(5)
+			g = current_scene
+			SF.breaks = [how]
+			g._new_run()
+			await _frames(3)
+			expect(before == [read.call(g_path("run")), read.call(g_path("plan")), read.call(FightSave.PATH)] and g.message.text == g.RUN_NOT_SAVED,
+				"%s, %s: a new game that can't be saved leaves the old one whole, and says so" % [on, how])
+			var op: int = g.s.ready_operatives()[0]
+			SF.breaks = [how]
+			g._commit({"action": "aid", "op": op, "zone": "dorms"}, "")
+			await _frames(3)
+			expect(g.plan.is_empty() and g.message.text == g.CANT_SAVE and read.call(g_path("plan")) == before[1], "%s, %s: its jobs don't land beside the old run" % [on, how])
+			g._commit({"action": "aid", "op": op, "zone": "dorms"}, "")
+			await _frames(3)
+			expect(g.run_kept and g.plan.has(op) and g.message.text == "" and read.call(g_path("run")) != before[0] and not FightSave.exists(),
+				"%s, %s: once it can be saved, the run and the job go in and the old fight goes" % [on, how])
+			# Back to the title.
+			SF.breaks = [how]
+			g._go_back()
+			await _frames(3)
+			var stayed: bool = not g.on_title and g.message.text == g.RUN_NOT_SAVED
+			g._go_back()
+			await _frames(3)
+			expect(stayed and g.on_title and g.run_kept and _has_button(g, "CONTINUE"), "%s, %s: Back stays when the run can't be saved, then leaves once it is" % [on, how])
+		# A save that can't be read isn't an old one.
+		var run: String = read.call(g_path("run"))
+		SF.breaks = ["read"]
+		expect(not current_scene._has_save() and read.call(g_path("run")) == run and current_scene.save_note.contains("can't be read"), on + ": a run that can't be read just now is left alone, and the title says that")
+		expect(current_scene._has_save(), on + ": and it's there the next time")
+	SF.empties = OS.has_feature("web")
+	fails_done = true
+
+
+func g_path(n: String) -> String:
+	return "user://%s.save" % n
 
 
 ## Nobody has got as far as playing the row beside the box by hand (Vig went down on the way, twice). So You are put there

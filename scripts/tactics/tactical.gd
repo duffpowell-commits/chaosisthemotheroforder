@@ -1928,7 +1928,7 @@ func _show_result() -> void:
 
 func _return_to_run(r: Dictionary) -> void:
 	if mission_meta.has("state"):
-		FightSave.clear()  # the week finishes now; the run save takes over (never on Fight now)
+		# The saved fight stays until the week's result is on disk (game.gd _after_resolve): killed now, you're back at this result.
 		mission_meta["result"] = r
 		Engine.set_meta("mission", mission_meta)
 	else:
@@ -2012,10 +2012,10 @@ func _exit_tree() -> void:
 
 
 ## Mid-fight save (scripts/fight_save.gd). Only fights a run launched; never under autoplay.
-func _save_fight() -> void:
+func _save_fight() -> bool:
 	if "--autoplay" in OS.get_cmdline_user_args() or battle == null:
-		return
-	FightSave.save(mission_meta, battle)
+		return true
+	return FightSave.save(mission_meta, battle)
 
 
 func _set_paused(on: bool) -> void:
@@ -2032,7 +2032,7 @@ func _set_paused(on: bool) -> void:
 	get_tree().paused = true
 	if feel:
 		feel.settle()
-	_save_fight()
+	var kept := _save_fight()
 	pause_layer = CanvasLayer.new()
 	pause_layer.layer = 20
 	pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -2050,6 +2050,11 @@ func _set_paused(on: bool) -> void:
 	var t := _hud_label("PAUSED", 40, C_FG)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(t)
+	if not kept:
+		var note := _hud_label("This turn isn't saved yet. Your phone may be full.", 22, C_FG)
+		note.name = "not_kept"
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(note)
 	var resume := _hud_button("Resume", func(): _set_paused(false))
 	resume.custom_minimum_size = Vector2(360, 72)
 	box.add_child(resume)
@@ -2058,6 +2063,7 @@ func _set_paused(on: bool) -> void:
 	box.add_child(settings)
 	var run := mission_meta.has("state")
 	var quit := _hud_button("Save and quit to title" if run else "Quit to title", _quit_fight)
+	quit.name = "quit"
 	quit.custom_minimum_size = Vector2(360, 72)
 	box.add_child(quit)
 	if run:
@@ -2071,14 +2077,36 @@ func _set_paused(on: bool) -> void:
 
 
 func _quit_fight() -> void:
-	_save_fight()  # Continue on the title picks the fight up at this turn
+	if not _save_fight():   # Continue on the title picks the fight up at this turn, so it has to be on disk before you leave
+		_quit_unsaved_offer()
+		return
+	_leave_fight()
+
+
+## The save didn't go through: you stay in the fight and can try again, or leave for the last turn that was saved.
+func _quit_unsaved_offer() -> void:
+	var quit: Button = pause_layer.find_child("quit", true, false) if pause_layer != null else null
+	if quit == null:
+		_leave_fight()   # nothing is on screen to answer
+		return
+	quit.text = "That didn't save. Try again"
+	if pause_layer.find_child("quit_anyway", true, false) == null:
+		var anyway := _hud_button("Quit to the last saved turn", _leave_fight)
+		anyway.name = "quit_anyway"
+		anyway.custom_minimum_size = Vector2(360, 72)
+		quit.add_sibling(anyway)
+
+
+func _leave_fight() -> void:
 	get_tree().paused = false
 	Engine.remove_meta("mission")
 	get_tree().change_scene_to_file("res://scenes/game.tscn")
 
 
 func _replan_week() -> void:
-	FightSave.clear()
+	if not FightSave.clear():   # leaving now would bring this fight straight back
+		(pause_layer.find_child("replan", true, false) as Button).text = "Couldn't drop the fight. Try again"
+		return
 	get_tree().paused = false
 	Engine.remove_meta("mission")
 	get_tree().change_scene_to_file("res://scenes/game.tscn")
