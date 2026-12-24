@@ -170,14 +170,15 @@ func show_title() -> void:
 	var box := _vbox(10)
 	box.anchor_right = 0.5
 	box.anchor_bottom = 1.0
-	box.offset_left = 36
+	box.offset_left = edge(36)
 	box.offset_top = 22
 	box.offset_right = 10
 	box.offset_bottom = -22
 	root.add_child(box)
 	var words := Config.TITLE.to_upper().split(" ")
 	var lines := "\n".join([" ".join(words.slice(0, 2)), " ".join(words.slice(2, 3)), " ".join(words.slice(3))]).strip_edges()
-	box.add_child(Poster.title(lines, 92, Poster.CREAM, Poster.RED))
+	var big := Poster.title(lines, 92, Poster.CREAM, Poster.RED)
+	box.add_child(big)
 	var place := Poster.band("Port Varga, Caldera · it starts in the Rail Yards", 24, Poster.RED, Poster.CREAM)
 	place.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	box.add_child(place)
@@ -206,6 +207,17 @@ func show_title() -> void:
 	box.add_child(_label("The movement shows faces. The regime never does.  ·  %s" % Config.version_label(), 18, Poster.CREAM_DARK, true))
 	if save_note != "":
 		box.add_child(_label(save_note, 20, Poster.CREAM_DARK, true))
+	_fit_title(box, big)
+
+
+## Big text, a second row of buttons or a save note pushed the last line off the bottom: the name gives up the room.
+func _fit_title(box: Control, big: Label) -> void:
+	await get_tree().process_frame
+	for px in [84, 76, 68, 60, 52, 44]:
+		if not is_instance_valid(big) or not box.is_inside_tree() or box.get_combined_minimum_size().y <= screen.size.y - 44.0:
+			return
+		big.add_theme_font_size_override("font_size", px)
+		big.add_theme_constant_override("line_spacing", -px / 8)
 
 
 ## Quick launch: the Signal Box with the core four and no run behind it (the result screen
@@ -976,8 +988,8 @@ func _page() -> VBoxContainer:
 	_wall_and_sheets(page)
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 58)
-	margin.add_theme_constant_override("margin_right", 58)
+	margin.add_theme_constant_override("margin_left", int(edge(58)))
+	margin.add_theme_constant_override("margin_right", int(edge(58)))
 	margin.add_theme_constant_override("margin_top", 24)
 	margin.add_theme_constant_override("margin_bottom", 20)
 	page.add_child(margin)
@@ -1296,11 +1308,18 @@ func _spacer(h: int) -> Control:
 	return c
 
 
+## `least` pixels in from the side, or clear of the phone's camera hole.
+func edge(least: float) -> float:
+	return DistrictPage.edge(get_window(), least)
+
+
 func _clear() -> void:
 	_close_overlay()
 	DistrictPage.fit_canvas(get_window(), false)
 	on_title = false
-	for side in ["left", "right", "top", "bottom"]:
+	for side in ["left", "right"]:
+		screen.add_theme_constant_override("margin_" + side, int(edge(20)))
+	for side in ["top", "bottom"]:
 		screen.add_theme_constant_override("margin_" + side, 20)
 	for c in screen.get_children():
 		screen.remove_child(c)

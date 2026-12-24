@@ -3,6 +3,15 @@
 Design decisions and idea intake, newest first. Build progress lives in `tasks/todo.md`
 and the CLAUDE.md handoff; this is the why behind them.
 
+## 2026-12-23: the other screens on long phones
+- **No black bars on any screen.** The painted fight's change (stretch aspect "expand") already filled every screen; now it's checked:
+  title, who are you, report, talk, act card, event, still, constitution, both endings and credits, on 16:9, a long phone and a tablet.
+- **Clear of the camera hole.** Those screens put words 20 to 58 px from the side, under the hole on a phone held sideways. Words and
+  buttons now start past it, on both sides (`DistrictPage.edge`). Pictures still run to the glass.
+- **The title fits.** With LARGE text on a 16:9 screen the version line fell off the bottom; the name now shrinks to make room.
+- **Credits:** the TITLE button's word was cream on cream, and the last line began with a stray colon. Both fixed.
+- **Check:** `_every_screen_fills` in `tools/qol_check.gd` (`-- wide` runs only that, in seconds).
+
 ## 2026-12-23: two fixes from Vig's play of the painted fight
 - **The fox's tip covered the defeat heading.** Tips go when the result comes up now, and no new one starts over it.
 - **Radio's Confirm ran its last line onto the button's edge** at 720x360. The button is tall enough for its words now.

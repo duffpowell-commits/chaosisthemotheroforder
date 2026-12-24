@@ -312,6 +312,7 @@ static func ending(g) -> void:
 	margin.anchor_bottom = 1.0
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 28)
+	margin.add_theme_constant_override("margin_left", int(g.edge(28)))
 	holder.add_child(margin)
 	var col: VBoxContainer = g._vbox(10)
 	margin.add_child(col)
@@ -376,7 +377,7 @@ static func standing_row(g) -> Control:
 	wrap.anchor_bottom = 1.0
 	wrap.offset_top = -176
 	wrap.offset_bottom = -14
-	wrap.offset_right = -18
+	wrap.offset_right = -g.edge(18)
 	wrap.add_theme_constant_override("separation", 6)
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if people.is_empty():
@@ -443,7 +444,7 @@ static func credits(g) -> void:
 			big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			col.add_child(big)
 		else:
-			var l: Label = g._label("%s:  %s" % [str(row[0]), str(row[1])], 20, g.C_PAPER, true)
+			var l: Label = g._label(str(row[1]) if str(row[0]) == "" else "%s:  %s" % [str(row[0]), str(row[1])], 20, g.C_PAPER, true)
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			col.add_child(l)
 	col.add_child(g._spacer(10))
@@ -456,7 +457,6 @@ static func credits(g) -> void:
 	row_b.add_child(again)
 	var title: Button = g._ink_button("TITLE", g.show_title, false)
 	title.custom_minimum_size.x = 200
-	title.add_theme_color_override("font_color", g.C_PAPER)
 	row_b.add_child(title)
 
 
@@ -581,7 +581,7 @@ static func new_game(g) -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right"]:
-		margin.add_theme_constant_override("margin_" + side, 28)
+		margin.add_theme_constant_override("margin_" + side, int(g.edge(28)))
 	margin.add_theme_constant_override("margin_top", 16)
 	margin.add_theme_constant_override("margin_bottom", 14)
 	root.add_child(margin)
@@ -732,8 +732,8 @@ static func play_stills(g, done: Callable) -> void:
 	row.anchor_right = 1.0
 	row.offset_top = -120
 	row.offset_bottom = -12
-	row.offset_left = 28
-	row.offset_right = -28
+	row.offset_left = g.edge(28)
+	row.offset_right = -g.edge(28)
 	holder.add_child(row)
 	var line: Label = g._label(str(info.line), 24, Poster.CREAM, true)
 	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER

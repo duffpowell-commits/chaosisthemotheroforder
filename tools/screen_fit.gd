@@ -7,8 +7,8 @@ extends RefCounted
 ## on the canvas and inside everything that clips it. "As far as it really goes" is the scroll bar's own range, and
 ## zero on an axis whose scrolling is switched off (Vig, Dec 22, 2026: the first version called any button in a list
 ## reachable as long as the list itself showed, so a button cut off inside a list that can't scroll passed).
-## A button too long for its list passes if a finger's width of it can be brought into view. The canvas is 1280x720 on
-## every phone (a longer phone gets black bars), so what changes a layout is the text size in Settings, not the phone.
+## A button too long for its list passes if a finger's width of it can be brought into view. What changes
+## a layout is the text size in Settings and the shape of the phone (a longer one gets a wider canvas, no black bars).
 ## Fixtures: cases() below, run by tools/qol_check.gd.
 
 const SLACK := 4.0       # px: cards lie a few degrees off square
