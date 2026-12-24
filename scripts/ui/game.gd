@@ -107,6 +107,12 @@ func _ready() -> void:
 	add_child(screen)
 	_set_backdrop(0.0)
 	get_window().size_changed.connect(_reshape)
+	var turned := Timer.new()   # turned round, a phone keeps its size and only the camera hole changes sides: nothing announces that
+	turned.wait_time = 0.4
+	turned.timeout.connect(_look_for_hole)
+	add_child(turned)
+	turned.start()
+	holes = DistrictPage.holes(get_window())
 	if "--shots" in OS.get_cmdline_user_args():
 		_take_shots.call_deferred()
 	elif Engine.has_meta("mission") and Engine.get_meta("mission").has("result"):
@@ -170,7 +176,7 @@ func show_title() -> void:
 	var box := _vbox(10)
 	box.anchor_right = 0.5
 	box.anchor_bottom = 1.0
-	box.offset_left = edge(36)
+	keep_clear(box, 36, ["left"])
 	box.offset_top = 22
 	box.offset_right = 10
 	box.offset_bottom = -22
@@ -182,7 +188,9 @@ func show_title() -> void:
 	var place := Poster.band("Port Varga, Caldera · it starts in the Rail Yards", 24, Poster.RED, Poster.CREAM)
 	place.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	box.add_child(place)
-	box.add_child(_label("Twelve districts. One government that doesn't let up. Then the hard part.", 20, Poster.CREAM, true))
+	var pitch := _label("Twelve districts. One government that doesn't let up. Then the hard part.", 20, Poster.CREAM, true)
+	pitch.name = "pitch"
+	box.add_child(pitch)
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 12)
 	row.add_theme_constant_override("v_separation", 10)
@@ -204,20 +212,35 @@ func show_title() -> void:
 		seen.name = "endings_button"
 		seen.custom_minimum_size.x = 190
 		row.add_child(seen)
-	box.add_child(_label("The movement shows faces. The regime never does.  ·  %s" % Config.version_label(), 18, Poster.CREAM_DARK, true))
+	var foot := _label("The movement shows faces. The regime never does.  ·  %s" % Config.version_label(), 18, Poster.CREAM_DARK, true)
+	foot.name = "version"
+	box.add_child(foot)
 	if save_note != "":
 		box.add_child(_label(save_note, 20, Poster.CREAM_DARK, true))
-	_fit_title(box, big)
+	title_parts = [box, big, pitch]
+	_fit_title()
 
 
-## Big text, a second row of buttons or a save note pushed the last line off the bottom: the name gives up the room.
-func _fit_title(box: Control, big: Label) -> void:
-	await get_tree().process_frame
-	for px in [84, 76, 68, 60, 52, 44]:
-		if not is_instance_valid(big) or not box.is_inside_tree() or box.get_combined_minimum_size().y <= screen.size.y - 44.0:
+## Big text, a second row of buttons or a save note can need more room than the page has: the name gives it up a step at
+## a time, then the line under it goes. Every button, the save note and the version always stay. Again when the window changes.
+var title_parts := []   # [the column, the name, the line under it]
+
+
+func _fit_title() -> void:
+	var mine := title_parts
+	var big: Label = mine[1]
+	mine[2].visible = true
+	for step in [92, 84, 76, 68, 60, 52, 44, 36, 0, 28]:
+		if step == 0:
+			mine[2].visible = false
+		else:
+			big.add_theme_font_size_override("font_size", step)
+			big.add_theme_constant_override("line_spacing", -step / 8)
+		await get_tree().process_frame   # wrapped lines only know their height once they have been laid out
+		if mine != title_parts or not is_instance_valid(big) or not mine[0].is_inside_tree():
 			return
-		big.add_theme_font_size_override("font_size", px)
-		big.add_theme_constant_override("line_spacing", -px / 8)
+		if mine[0].get_combined_minimum_size().y <= screen.size.y - 44.0:
+			return
 
 
 ## Quick launch: the Signal Box with the core four and no run behind it (the result screen
@@ -988,8 +1011,7 @@ func _page() -> VBoxContainer:
 	_wall_and_sheets(page)
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", int(edge(58)))
-	margin.add_theme_constant_override("margin_right", int(edge(58)))
+	keep_clear(margin, 58)
 	margin.add_theme_constant_override("margin_top", 24)
 	margin.add_theme_constant_override("margin_bottom", 20)
 	page.add_child(margin)
@@ -1124,10 +1146,27 @@ func _teodor_status() -> String:
 			return "gone"
 
 
-## The district pages fill the window, so they are laid out again when it changes shape.
+var holes := Vector2.ZERO   # what the phone took off the left and the right when the page was last laid out
+
+
+func _look_for_hole() -> void:
+	if not DistrictPage.holes(get_window()).is_equal_approx(holes):
+		_reshape()
+
+
+## The district pages fill the window, so they are laid out again when it changes shape. Every other page stretches by
+## itself; its sides are measured again, and the title is fitted again.
 func _reshape() -> void:
+	holes = DistrictPage.holes(get_window())
+	if opening != null:
+		opening.clear_hole()
+	for c in get_tree().get_nodes_in_group("keep_clear"):
+		if is_ancestor_of(c) and (c != screen or screen.get_theme_constant("margin_left") > 0):   # a page that fills the glass set it to 0
+			keep_clear(c, c.get_meta("keep_clear")[0], c.get_meta("keep_clear")[1])
+	if on_title:
+		_fit_title()
 	var page := screen.get_node_or_null("page")
-	if page == null or page.shape == DistrictPage.canvas_for(get_window(), true):
+	if page == null or page.shape == DistrictPage.canvas_for(get_window(), true) and page.hole.is_equal_approx(holes):
 		return
 	_close_overlay()
 	DistrictPage.open(self, page.id, false)
@@ -1313,12 +1352,24 @@ func edge(least: float) -> float:
 	return DistrictPage.edge(get_window(), least)
 
 
+## Keeps this clear of the camera hole on these sides, and again whenever the window changes: a container's margins, or
+## anything else's offsets.
+func keep_clear(c: Control, least: float, sides := ["left", "right"]) -> void:
+	c.set_meta("keep_clear", [least, sides])
+	c.add_to_group("keep_clear")
+	var e := edge(least)
+	for side in sides:
+		if c is MarginContainer:
+			c.add_theme_constant_override("margin_" + side, ceili(e))
+		else:
+			c.set("offset_" + side, e if side == "left" else -e)
+
+
 func _clear() -> void:
 	_close_overlay()
 	DistrictPage.fit_canvas(get_window(), false)
 	on_title = false
-	for side in ["left", "right"]:
-		screen.add_theme_constant_override("margin_" + side, int(edge(20)))
+	keep_clear(screen, 20)
 	for side in ["top", "bottom"]:
 		screen.add_theme_constant_override("margin_" + side, 20)
 	for c in screen.get_children():

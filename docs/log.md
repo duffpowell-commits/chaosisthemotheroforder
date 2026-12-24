@@ -14,11 +14,22 @@ and the CLAUDE.md handoff; this is the why behind them.
 - **The Permit Office and the Lantern Row March are painted** the way the Signal Box is: `tools/painted/places.py` builds each on its own
   map, `PaintedYard.PLACES` says which lamps and stones it has. Saltmarket: striped stalls, a fish van, a tin-roofed hall, the office
   with its lit records window. Lantern Row: student houses, paper lanterns, planted trees either side of the road, the union's columns.
-- **The march is people now**, not pins: a knot of painted students behind a NAMES banner, carrying lanterns up the road.
+- **The march is people now**, not pins: a knot of painted students behind a NAMES banner, carrying lanterns up the road. The crowd hid
+  that banner from where you look (Vig), so the people at the back hold the word up too, leaning toward you.
 - **Room:** the pole kit and the road barrier are slim copies (`tools/slim_models.gd`), 7.8 MB down to about half of one. The old
   street looks the same.
 - **The fox no longer hangs in the air** outside the Signal Box: a player's first fight could spray it where no wall stood.
+- **The fight keeps clear of the camera hole too:** the goal, the faces, the news, pause, END TURN, the action tiles, a guard's card and
+  the names over people move in past it, the same on both sides, and again when the phone is turned round. The view steps back with them,
+  so nobody who stood clear ends up under a button (Codex: about one squad layout in three did).
+- **The opening's state TV fills a long phone** (Vig: black sides on 931e99b). The picture grows to reach every side, unstretched, and the
+  raid sits in the set's own screen on every shape. The phone video after it stays narrow: it's a phone.
+- **A riot shield is painted** on a painted street; engine light turned it to chalk.
 - The baked light uses our own small ray tracer now (`tools/painted/rays.c`), so building a yard needs only numpy, pillow and gcc.
+
+## 2026-12-24: shields face front
+- **Riot shields and marksmen's rifles were on their backs.** The rules always counted a shield as in front of him; the picture had it behind.
+  They now sit where he looks.
 
 ## 2026-12-24: the app has its own icon
 - **Duff: "make the sun redder", then "Clearly red".** The cracked sun over the smoke from PR #40, with the sun recoloured to the
@@ -30,7 +41,11 @@ and the CLAUDE.md handoff; this is the why behind them.
   title, who are you, report, talk, act card, event, still, constitution, both endings and credits, on 16:9, a long phone and a tablet.
 - **Clear of the camera hole.** Those screens put words 20 to 58 px from the side, under the hole on a phone held sideways. Words and
   buttons now start past it, on both sides (`DistrictPage.edge`). Pictures still run to the glass.
-- **The title fits.** With LARGE text on a 16:9 screen the version line fell off the bottom; the name now shrinks to make room.
+- **The whole hole** (Codex, Dec 24): the first version stopped at 90 units, and a 50 px hole on an 844 px phone is 92. Pages now keep clear of all
+  of it, each side by its own depth on the district pages, and measure again when the window changes (`DistrictPage.holes`, `game.keep_clear`). Turning the phone round keeps its size and says nothing, so the page
+  looks for the hole itself, a couple of times a second.
+- **The title fits.** With LARGE text on a 16:9 screen the version line fell off the bottom; the name now shrinks to make room, and if a saved
+  fight, seen endings and a save note are all there on HUGE text, the line under the name goes too. Fitted again when the phone changes shape.
 - **Credits:** the TITLE button's word was cream on cream, and the last line began with a stray colon. Both fixed.
 - **Check:** `_every_screen_fills` in `tools/qol_check.gd` (`-- wide` runs only that, in seconds).
 

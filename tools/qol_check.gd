@@ -1219,63 +1219,246 @@ func _press(key: Key) -> void:
 		await process_frame
 
 
-## The screens that aren't a district page, on a long phone, a tablet and 16:9: no black bars, every button in reach,
-## and with a camera hole at the side, no word or button under it.
+## The screens that aren't a district page, on a long phone, a tablet and 16:9: no black bars, what the page is for in plain
+## sight, every button in reach, and with a camera hole at the side, no word or button under it. The holes are as deep as
+## phones make them, and deeper on one side (Codex, Dec 24: 50 px on an 844 px phone is 92 units, and the page stopped at 90).
 func _every_screen_fills() -> void:
 	var Page = load("res://scripts/ui/district_page.gd")
 	var Screens = load("res://scripts/ui/screens.gd")
-	var Policies = load("res://scripts/sim/policies.gd")
 	var st = root.get_node("Settings")
-	for look in [[1, Vector2i(1280, 720), 0.0], [1, Vector2i(2340, 1080), 0.0], [2, Vector2i(2340, 1080), 110.0], [1, Vector2i(1280, 960), 0.0]]:
+	for look in [[1, Vector2i(1280, 720), Vector2.ZERO], [1, Vector2i(2340, 1080), Vector2.ZERO], [2, Vector2i(2340, 1080), Vector2(110, 110)],
+			[2, Vector2i(844, 390), Vector2(50, 0)], [0, Vector2i(844, 390), Vector2(0, 50)], [1, Vector2i(2340, 1080), Vector2(190, 60)], [1, Vector2i(1280, 960), Vector2.ZERO]]:
 		root.size = look[1]
 		st.set_value("text_size", look[0])
 		Page.hole_px = look[2]
 		change_scene_to_file("res://scenes/game.tscn")
 		await _frames(4)
 		var g = current_scene
-		var say := "%dx%d%s: " % [look[1].x, look[1].y, " with a camera hole" if look[2] > 0.0 else ""]
-		await _fills(g, say + "the title")
+		var say := "%dx%d%s: " % [look[1].x, look[1].y, "" if look[2] == Vector2.ZERO else " with a camera hole %d left, %d right" % [look[2].x, look[2].y]]
+		await _title_fits(g, say)
 		Screens.new_game(g)
-		await _fills(g, say + "who are you")
+		await _fills(g, say + "who are you", ["WHO ARE YOU", "YOUR FACE", "HOW HARD"])
 		g.s = RunState.create(11)
 		Rules.start_week(g.s)
 		g.show_report()
-		await _fills(g, say + "the week's report")
+		await _fills(g, say + "the week's report", ["WEEK"])
 		g._play_scenes([{"node": "teodor_first"}] if g.Story.has_node("teodor_first") else [{"node": "coalition_table"}], [], func(): pass)
 		await _frames(2)
 		g._dialogue_step()
-		await _fills(g, say + "a talk")
+		await _fills(g, say + "a talk", ["TRANSCRIPT", "SUBJECT"])
 		Screens.act_card(g, 2)
-		await _fills(g, say + "an act card")
+		await _fills(g, say + "an act card", ["ACT 2", "Six more districts", "CONTINUE"])
 		for e in load("res://scripts/sim/data.gd").rows("events", "events"):
 			if e.id == "whose_signature":
 				g.s.event = Campaign.event_card(e)
 		Screens.event(g)
-		await _fills(g, say + "an event card")
+		await _fills(g, say + "an event card", [str(g.s.event.title).to_upper(), "WEEK"])
 		g.s.event = {}
 		g.s.flags["stills"] = [g.Text.STILLS.keys()[0]]
 		Screens.play_stills(g, func(): pass)
-		await _fills(g, say + "a still")
+		await _fills(g, say + "a still", [str(g.Text.STILLS.values()[0].line).left(24)])
 		g.s.phase = "republic"
 		Screens.republic(g)
-		await _fills(g, say + "the constitution")
+		await _fills(g, say + "the constitution", ["THE REPUBLIC", "ARTICLE 1"])
 		g.s.phase = "yards"
+		g.s = RunState.create(11)
+		Rules.start_week(g.s)
+		g.show_district()   # laid out by hand, and by the same hole; tools/district_check.gd looks at all twelve and the city
+		await _fills(g, say + "the Rail Yards", ["RAIL YARDS"])
 		while not g.s.is_over():
-			Rules.resolve_week(g.s, Policies.careful_plan(g.s))
+			Rules.resolve_week(g.s, load("res://scripts/sim/policies.gd").careful_plan(g.s))
 		g.show_ending()
-		await _fills(g, say + "the end of the first weeks")
+		await _fills(g, say + "the end of the first weeks", [])
 		g.s.ending = str(load("res://scripts/sim/data.gd").rows("endings", "endings")[0].id)
 		Screens.ending(g)
-		await _fills(g, say + "an ending")
+		await _fills(g, say + "an ending", ["CASE CLOSED", "CREDITS"])
 		Screens.credits(g)
-		await _fills(g, say + "the credits")
-	Page.hole_px = 0.0
+		await _fills(g, say + "the credits", ["Duff Powell", "NEW GAME PLUS", "TITLE"])
+	await _turned_round()
+	await _fight_fills()
+	Page.hole_px = Vector2.ZERO
 	root.size = Vector2i(1280, 720)
 	st.set_value("text_size", 0)
 	wide_done = true
 
 
-func _fills(g, what: String) -> void:
+## The same page, still up, when the phone is turned round: its size stays, and only the hole changes sides (Codex, Dec 24:
+## a district page kept its old edges, and END THE WEEK ended up under the camera). Then a reading no phone gives.
+func _turned_round() -> void:
+	var Page = load("res://scripts/ui/district_page.gd")
+	var Screens = load("res://scripts/ui/screens.gd")
+	root.size = Vector2i(844, 390)
+	root.get_node("Settings").set_value("text_size", 1)
+	Page.hole_px = Vector2(50, 0)
+	change_scene_to_file("res://scenes/game.tscn")
+	await _frames(4)
+	var g = current_scene
+	for up in ["the Rail Yards", "the week's report", "the title", "the opening"]:
+		Page.hole_px = Vector2(50, 0)
+		await create_timer(0.6).timeout
+		g.s = RunState.create(11)
+		Rules.start_week(g.s)
+		match up:
+			"the Rail Yards": g.show_district()
+			"the week's report": g.show_report()
+			"the title": g.show_title()
+			"the opening": g._play_opening()
+		await _frames(14)
+		for side in [Vector2(0, 50), Vector2(50, 0), Vector2.ZERO, Vector2(0, 50)]:   # and none, then one: a page even on both sides has to move too
+			Page.hole_px = side
+			await create_timer(0.6).timeout
+			var say := "844x390, turned round with the hole %s: %s" % ["right" if side.y > 0.0 else ("left" if side.x > 0.0 else "gone"), up]
+			if up == "the opening":
+				var r: Rect2 = g.opening.skip_btn.get_global_rect()
+				expect(r.end.x <= root.get_visible_rect().size.x * (1.0 - side.y / 844.0), "%s keeps SKIP clear of it (%d)" % [say, int(r.end.x)])
+			else:
+				await _fills(g, say, {"the Rail Yards": ["RAIL YARDS", "END THE WEEK"], "the week's report": ["WEEK"], "the title": ["NEW GAME"]}[up])
+	g.opening.skip()
+	Page.hole_px = Vector2(700, 0)
+	var wide := root.get_visible_rect().size.x
+	expect(is_equal_approx(Page.holes(root).x, wide * 0.2) and Page.edge(root, 24.0) <= wide * 0.2 + 0.5, "a hole of 700 of 844 px is a wrong reading: a fifth of the screen at most (%d of %d)" % [int(Page.holes(root).x), int(wide)])
+
+
+## The fight on a long phone, turned round while it's up: its buttons, the squad's faces, the news, the card for a tapped guard
+## and the names over people all keep clear of the camera hole, and none of the buttons lies on another.
+func _fight_fills() -> void:
+	var Page = load("res://scripts/ui/district_page.gd")
+	root.size = Vector2i(844, 390)
+	for size in [0, 2]:
+		root.get_node("Settings").set_value("text_size", size)
+		Page.hole_px = Vector2.ZERO
+		var crew := []
+		for n in ["You", "Mara", "Kesh", "Teodor"]:
+			crew.append({"name": n, "class": "shooter", "hp": 2, "persuade_pct": 40, "trait": ""})
+		Engine.set_meta("mission", {"params": {"mission": "lantern_march", "guards": 6, "extra_pct": 100, "wave_n": 2, "legitimacy": 2, "seed": 4, "squad": crew}})
+		change_scene_to_file("res://scenes/tactical.tscn")
+		await _frames(20)
+		var t = current_scene
+		t._close_card()
+		await _frames(8)
+		t.log_label.text = "Somebody on the corner heard that and is coming to look."
+		for u in t.battle.units:
+			if u.side != t.Battle.US and t.aimed == null:
+				t.aimed = u
+		t._refresh_column()
+		for side in [Vector2.ZERO, Vector2(0, 50), Vector2(50, 0), Vector2(190.0 * 844.0 / 2340.0, 0), Vector2.ZERO]:
+			Page.hole_px = side
+			await create_timer(0.6).timeout
+			await _frames(3)
+			var canvas := root.get_visible_rect()
+			var hole: Vector2 = side * canvas.size.x / root.size.x
+			var clear := Rect2(hole.x, 0, canvas.size.x - hole.x - hole.y, canvas.size.y)
+			var wrong: Array[String] = []
+			var pressable: Array[Control] = []
+			for c: Control in t.hud_layer.find_children("*", "Control", true, false):
+				if not c.is_visible_in_tree() or c.modulate.a < 0.1 or not (c is BaseButton or c is Label and c.text != "" or c == t.noise):
+					continue
+				var r := c.get_global_rect()
+				if r.position.x < clear.position.x - 0.5 or r.end.x > clear.end.x + 0.5:
+					wrong.append("'%s' runs under the camera (%d to %d)" % [str(c.text).left(16) if "text" in c and c.text != "" else str(c.name), int(r.position.x), int(r.end.x)])
+				if c is BaseButton:
+					for o in pressable:
+						if o.get_global_rect().grow(-1).intersects(r):
+							wrong.append("two buttons lie on each other at %s" % r)
+					pressable.append(c)
+			for r: Rect2 in t.drawn_tags:
+				if r.position.x < clear.position.x or r.end.x > clear.end.x:
+					wrong.append("a name runs under the camera (%d to %d)" % [int(r.position.x), int(r.end.x)])
+			if pressable.size() < 6 or t.drawn_tags.is_empty() or t.column.get_child_count() == 0:
+				wrong.append("the fight isn't all there (%d buttons, %d names, %d on the card)" % [pressable.size(), t.drawn_tags.size(), t.column.get_child_count()])
+			expect(wrong.is_empty(), "844x390, text size %d, a hole %d left, %d right: the fight keeps clear of it%s" % [size, int(side.x), int(side.y), "" if wrong.is_empty() else ": " + "; ".join(wrong)])
+			if "shots" in OS.get_cmdline_user_args():
+				root.get_texture().get_image().save_png("/tmp/lp/f_%d_%d_%d.png" % [size, int(side.x), int(side.y)])
+		await _view_steps_back(t, size)
+		Engine.remove_meta("mission")
+
+
+## The buttons moving in takes ground from the view, and nothing else says so: same window, no tap, no turn (Codex, Dec 24).
+## Somebody who stood clear of them at the edge must still be clear once the hole is there, whichever way the squad is spread.
+func _view_steps_back(t, size: int) -> void:
+	var Page = load("res://scripts/ui/district_page.gd")
+	var ours: Array = t.battle.alive_units(t.Battle.US)
+	t.aimed = null
+	t._refresh_column()
+	var moved := 0
+	for spread in [[Vector2i(0, 11), Vector2i(2, 6), Vector2i(10, 7), Vector2i(13, 3)], [Vector2i(4, 3), Vector2i(9, 13), Vector2i(8, 13), Vector2i(13, 12)],
+			[Vector2i(13, 6), Vector2i(4, 12), Vector2i(7, 7), Vector2i(1, 10)], [Vector2i(1, 10), Vector2i(8, 7), Vector2i(12, 3), Vector2i(1, 7)]]:
+		for i in 4:
+			ours[i].pos = spread[i]
+			t.unit_nodes[ours[i]].global_position = t.to_world(spread[i])
+		Page.hole_px = Vector2.ZERO
+		await create_timer(0.6).timeout
+		t.cam_goal = Vector3.INF
+		t._frame_camera()
+		await _frames(3)
+		var say := "844x390, text size %d, the squad at %s" % [size, spread]
+		var before := _under(t, ours)
+		expect(before.is_empty(), "%s: all in view with no hole %s" % [say, before])
+		var stood: Vector3 = t.cam.global_position
+		for side in [Vector2(0, 50), Vector2.ZERO, Vector2(190.0 * 844.0 / 2340.0, 0)]:
+			Page.hole_px = side
+			await create_timer(1.4).timeout   # it is noticed, then the view glides there
+			var lost := _under(t, ours)
+			expect(lost.is_empty(), "%s: and still in view with a hole %d left, %d right %s" % [say, int(side.x), int(side.y), lost])
+			moved += int(side != Vector2.ZERO and not stood.is_equal_approx(t.cam.global_position))
+	expect(moved > 0, "844x390, text size %d: the view had to move for some of them, so this looked at something (%d)" % [size, moved])
+	Page.hole_px = Vector2.ZERO
+
+
+## Whose feet or head is off the clear part of the glass, or under the faces or the buttons.
+func _under(t, who: Array) -> Array[String]:
+	var canvas := root.get_visible_rect()
+	var hole: Vector2 = load("res://scripts/ui/district_page.gd").hole_px * canvas.size.x / root.size.x
+	var out: Array[String] = []
+	for u in who:
+		for high in [0.0, 1.9]:
+			var at: Vector2 = t.cam.unproject_position(t.to_world(u.pos) + Vector3(0, t._ground(u.pos) + high, 0))
+			var where := "feet" if high == 0.0 else "head"
+			if at.x < hole.x or at.x > canvas.size.x - hole.y or at.y < 0.0 or at.y > canvas.size.y:
+				out.append("%s's %s off the glass at %s" % [u.name, where, at.round()])
+			for c in [t.squad_row, t.acts, t.end_btn, t.goal_btn, t.pause_btn]:
+				if c.get_global_rect().has_point(at):
+					out.append("%s's %s under %s at %s" % [u.name, where, c.name, at.round()])
+	return out
+
+
+## The title with everything on it a player can have at once: a fight to go back to, endings seen, a note about the save.
+## Then the phone changes shape while it's up.
+func _title_fits(g, say: String) -> void:
+	var SavedFile = load("res://scripts/saved_file.gd")
+	var Screens = load("res://scripts/ui/screens.gd")
+	var needs := ["NO ONE", "FIGHT NOW", "NEW GAME", "SETTINGS", load("res://scripts/config.gd").version_label()]
+	g.show_title()
+	await _frames(14)
+	await _fills(g, say + "the title", needs)
+	var had = {}
+	for path in [g.SAVE_PATH, g.FightSave.PATH, Screens.LEGACY_PATH]:
+		had[path] = FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else null
+	SavedFile.put(g.SAVE_PATH, RunState.create(11).to_json().to_utf8_buffer())
+	SavedFile.put(g.FightSave.PATH, "x".to_utf8_buffer())
+	var c := ConfigFile.new()
+	c.set_value("legacy", "runs", 1)
+	c.save(Screens.LEGACY_PATH)
+	g.save_note = "Your saved run can't be read right now. Restart the game to try again before you start a new one."
+	g.show_title()
+	await _frames(14)
+	needs += ["CONTINUE FIGHT", "ENDINGS", "can't be read"]
+	await _fills(g, say + "the full title", needs)
+	var was := root.size
+	for turn in [Vector2i(1280, 720), Vector2i(1280, 960), was]:
+		root.size = turn
+		await _frames(14)
+		await _fills(g, say + "the full title, turned to %dx%d" % [turn.x, turn.y], needs)
+	g.save_note = ""
+	for path in had:
+		if had[path] == null:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		else:
+			SavedFile.put(path, had[path])
+
+
+## `needs`: words that have to be on the page and in plain sight (or in a list that scrolls to them).
+func _fills(g, what: String, needs: Array) -> void:
 	await _frames(3)
 	var canvas := root.get_visible_rect()
 	var wrong: Array[String] = ScreenFit.problems(g.screen, canvas)
@@ -1283,19 +1466,32 @@ func _fills(g, what: String) -> void:
 		wrong.append("black bars: the canvas is %dx%d" % [int(canvas.size.x), int(canvas.size.y)])
 	if not g.screen.get_global_rect().encloses(canvas):
 		wrong.append("the screen stops at %s" % g.screen.get_global_rect())
-	var hole: float = g.DistrictPage.hole_px * canvas.size.x / root.size.x
+	var hole: Vector2 = g.DistrictPage.hole_px * canvas.size.x / root.size.x
+	var said := ""
+	var live := 0
 	for c: Control in g.screen.find_children("*", "Control", true, false):
-		if hole <= 0.0 or not c.is_visible_in_tree() or not (c is Label or c is Button) or str(c.text).strip_edges() == "":
+		if not c.is_visible_in_tree() or c.modulate.a < 0.1 or not (c is Label or c is BaseButton):
 			continue
+		var words := str(c.text).strip_edges() if "text" in c else ""
+		if words == "" and c is Label:
+			continue
+		said += words + "\n"
+		live += int(c is BaseButton and not c.disabled)
+		var name := words.left(24) if words != "" else str(c.name)
 		var r := c.get_global_rect()
-		if r.position.x < hole or r.end.x > canvas.size.x - hole:
-			wrong.append("'%s' runs under the camera (%d to %d of %d)" % [str(c.text).left(24), int(r.position.x), int(r.end.x), int(canvas.size.x)])
-	for l: Label in g.screen.find_children("*", "Label", true, false):
-		var up := l.get_parent()
+		if r.position.x < hole.x - 0.5 or r.end.x > canvas.size.x - hole.y + 0.5:
+			if hole != Vector2.ZERO:
+				wrong.append("'%s' runs under the camera (%d to %d of %d)" % [name, int(r.position.x), int(r.end.x), int(canvas.size.x)])
+		var up := c.get_parent()
 		while up != g.screen and not (up is ScrollContainer):
 			up = up.get_parent()
-		if up == g.screen and l.is_visible_in_tree() and l.get_global_rect().end.y > canvas.size.y - 4.0:
-			wrong.append("'%s' runs off the bottom (%d of %d)" % [l.text.left(24), int(l.get_global_rect().end.y), int(canvas.size.y)])
+		if up == g.screen and c is Label and r.end.y > canvas.size.y - 4.0:
+			wrong.append("'%s' runs off the bottom (%d of %d)" % [name, int(r.end.y), int(canvas.size.y)])
+	for n in needs:
+		if not str(n).to_upper() in said.to_upper():
+			wrong.append("'%s' isn't on it" % n)
+	if live == 0:
+		wrong.append("nothing on it can be pressed")
 	expect(wrong.is_empty(), what + " fills the screen" + ("" if wrong.is_empty() else ": " + "; ".join(wrong)))
 	if "shots" in OS.get_cmdline_user_args():
 		root.get_texture().get_image().save_png("/tmp/lp/w_%s.png" % what.validate_filename().replace(" ", "_"))

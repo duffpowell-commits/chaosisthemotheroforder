@@ -540,3 +540,12 @@ scenes before resizing to 1280x720; `opening_raid_phone` gets a lighter pass
 - The older pre-main `assets/ui/backdrop_regime.png` / `backdrop_liberated.png`
   are untouched and still in the old style.
 
+
+## Launcher icon (Dec 24, 2026)
+- **What:** a cracked sun over smoke and ground. `assets/launcher/`: `app_icon_192.png` (plain), `app_icon_fg_432.png` + `app_icon_bg_432.png`
+  (layered), `app_icon_mono_432.png` (one colour). Android only; the browser and the editor keep the old icon.
+- **Where it came from:** Codex's pictures in PR #40 (Nov 28). The ground and the one-colour version are those files unchanged. In the other
+  two only the sun's colour was changed, in code, to the movement's red; its cracks and the smoke are pixel for pixel PR #40's.
+- **Duff's words, Dec 24:** "make the sun redder", then "Clearly red", picking the second of two versions shown to him as pictures. He hasn't
+  seen it on a phone yet.
+- **Import:** lossless, normal map off by hand (standards/09), checked by `test_the_launcher_icons_import_as_pictures`.

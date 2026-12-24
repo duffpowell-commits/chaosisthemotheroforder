@@ -426,6 +426,11 @@ def marchers():
     V,N,C,E,G,EM,F=t.cat()
     for flip in(1,-1): m.add(V*a_([flip,1,flip])+a_([0,0,-.70-flip*-.02]),N*a_([flip,1,flip]),C,E,F)
     for sx in(-.57,.57): tube(m,[(sx,.75,-.70),(sx,1.32,-.70)],.018,WOOD,6)
+    # The front banner faces where they're going, so from where you look the crowd hides it. The people at the back hold the same word
+    # over their heads, leaning toward you: it covers heads of the crowd, never the road ahead, where a policeman may stand.
+    b=M();box(b,(1.48,.46,.03),(0,0,0),CREAM*1.05,ch=0,step=.25,em=.3);box(b,(1.48,.07,.04),(0,.2,.004),RED,ch=0,em=.2);sign(b,'NAMES',0,-.17,.02,.28,BLACK*.5)
+    V,N,C,E,G,EM,F=b.cat();Q=R(-46,0,0);m.add(V@Q.T+a_([0,1.74,.62]),N@Q.T,C,E,F,G,EM)
+    for sx in(-.71,.71): tube(m,[(sx*.7,1.0,.6),(sx,1.52,.8),(sx,1.95,.42)],.02,WOOD,6)
     return m
 def pack_marchers():
     for tier in('high','low'):

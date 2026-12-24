@@ -55,7 +55,6 @@ const FRAME_ALLY_RANGE := 4   # squad mates this close to it too (was: whole squ
 # What tags, markers and the camera keep clear of. Nothing here is a bar any more: the yard runs to the edge.
 const TOP_H := 84
 const BOTTOM_H := 140
-const COLUMN_W := 24
 const END_W := 168
 const AIM_W := 250     # the card that opens on the right when a guard is tapped
 
@@ -557,7 +556,7 @@ func _low_graphics() -> bool:
 	return st != null and st.get_value("low_graphics")
 
 
-## What marks a guard's kind on the board (code-drawn, like the pistols): a riot shield, an officer's
+## What marks a guard's kind on the board (code-drawn, like the pistols; a body looks down its own -Z): a riot shield, an officer's
 ## gold band, a marksman's long rifle. A rookie just looks nervous (his tag says so).
 func _kind_props(u, n: Node3D) -> void:
 	if u.side != Battle.REGIME:
@@ -770,6 +769,42 @@ func _build_hud() -> void:
 	result_buttons.add_theme_constant_override("separation", 10)
 	rc.add_child(result_buttons)
 	result_panel.visible = false
+	_clear_hole()
+	var turned := Timer.new()   # turning the phone round moves the hole and changes nothing else, so nobody tells us
+	turned.wait_time = 0.4
+	turned.autostart = true
+	turned.process_mode = Node.PROCESS_MODE_ALWAYS
+	turned.timeout.connect(_clear_hole)
+	add_child(turned)
+
+
+## What stands at the sides of the fight, `side_px` in from the glass: 20, or past the phone's camera hole, the same on both sides.
+var side_px := 0.0
+var glass := 4.0   # names and markers may come nearer: only the hole itself stops them
+
+func _clear_hole() -> void:
+	var Page = load("res://scripts/ui/district_page.gd")
+	glass = Page.edge(get_window(), 4.0)
+	var e: float = Page.edge(get_window(), 20.0)
+	if is_equal_approx(e, side_px):
+		return
+	side_px = e
+	goal_btn.position.x = e
+	top_label.position.x = e + 4
+	squad_row.offset_left = e
+	log_label.offset_left = e + 2
+	log_label.offset_right = e + 500
+	pause_btn.offset_left = -e - 76
+	pause_btn.offset_right = -e
+	end_btn.offset_left = -e - END_W
+	end_btn.offset_right = -e
+	acts.offset_right = -e - END_W - 12
+	acts.offset_left = acts.offset_right - (FightHud.TILE.x * 4 + 24)
+	column.offset_left = -e - AIM_W
+	column.offset_right = -e
+	_place_noise(noise_slot)
+	if battle != null and cam_goal != Vector3.INF:   # what the buttons took from the view, somebody may be standing in
+		get_tree().process_frame.connect(_frame_camera.bind(true), CONNECT_ONE_SHOT)   # once they are laid out
 
 
 func _panel_style() -> StyleBoxFlat:
@@ -1192,7 +1227,8 @@ func _apply_dark() -> void:
 		junction_lamp.emission_energy_multiplier = 0.0 if off or battle.lights_used else 2.5
 
 
-func _frame_camera() -> void:
+## `must`: the clear part of the screen changed, so even a small step is taken.
+func _frame_camera(must := false) -> void:
 	if not is_inside_tree():
 		return   # the phone was turned as the fight closed
 	var ours: Array = battle.alive_units(Battle.US)
@@ -1248,7 +1284,7 @@ func _frame_camera() -> void:
 	cam.global_transform = Transform3D(Basis(), goal).looking_at(target)
 	_place_noise(_noise_slot())
 	cam.global_transform = keep
-	if cam_goal != Vector3.INF and goal.distance_to(cam_goal) < 0.3:
+	if not must and cam_goal != Vector3.INF and goal.distance_to(cam_goal) < 0.3:
 		return
 	var first := cam_goal == Vector3.INF
 	cam_goal = goal
@@ -1324,7 +1360,7 @@ func _place_noise(slot: int) -> void:
 func _fits(at: Vector3, target: Vector3, pts: Array[Vector2i]) -> bool:
 	cam.global_transform = Transform3D(Basis(), at).looking_at(target)
 	var vp := get_viewport().get_visible_rect().size
-	var safe := Rect2(30, TOP_H + 30, vp.x - 60, vp.y - TOP_H - 56)
+	var safe := Rect2(side_px + 10, TOP_H + 30, vp.x - side_px * 2 - 20, vp.y - TOP_H - 56)
 	var left := squad_row.get_global_rect().grow(18)   # the faces and the buttons are in the corners; between them is yard
 	left.position.y -= 24   # the hearts over the faces
 	var right := acts.get_global_rect().merge(end_btn.get_global_rect()).grow(34)
@@ -1592,9 +1628,9 @@ func _marker_layout(font: Font, at: Vector2, t: String) -> Array:
 		t = t if t.begins_with("▼") else "▼ " + t
 	at.y = clampf(at.y, TOP_H + 26, vp.y - BOTTOM_H - 8)
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
-	at.x = clampf(at.x, w / 2 + 8, vp.x - _right() - w / 2 - 12)
+	at.x = clampf(at.x, w / 2 + glass + 4, vp.x - _right() - w / 2 - 12)
 	if log_label.text != "" and at.y > log_label.global_position.y:
-		at.x = maxf(at.x, 360.0 + w / 2)   # the last two lines of news are written there
+		at.x = maxf(at.x, side_px + 340.0 + w / 2)   # the last two lines of news are written there
 	return [Rect2(at.x - w / 2 - 5, at.y - 18, w + 10, 23), t]
 
 
@@ -1895,12 +1931,12 @@ func _draw_tags() -> void:
 
 ## How much of the right side is taken: the card for a tapped guard, or just the margin.
 func _right() -> float:
-	return COLUMN_W + AIM_W if column.get_child_count() > 0 else float(COLUMN_W)
+	return side_px + 4.0 + (AIM_W if column.get_child_count() > 0 else 0)
 
 
 ## Never clipped by the screen edge or the button column, nor hidden under the top or bottom bar.
 func _clamp_tag(r: Rect2, vw: float, vh: float) -> Rect2:
-	r.position.x = clampf(r.position.x, 4.0, vw - _right() - r.size.x - 6.0)
+	r.position.x = clampf(r.position.x, glass, vw - _right() - r.size.x - 6.0)
 	r.position.y = clampf(r.position.y, TOP_H + 2.0, vh - BOTTOM_H - r.size.y - 4.0)
 	return r
 

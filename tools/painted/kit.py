@@ -100,10 +100,12 @@ class Rays:
     def __init__(s,T):
         if Rays.lib is None:
             so=os.path.join(tempfile.mkdtemp(),'rays.so');subprocess.check_call(['gcc','-O3','-march=native','-fopenmp','-shared','-fPIC',os.path.join(os.path.dirname(os.path.abspath(__file__)),'rays.c'),'-o',so,'-lm'])
-            L=ctypes.CDLL(so);f=np.ctypeslib.ndpointer(np.float32,flags='C');L.rays_build.restype=ctypes.c_void_p;L.rays_build.argtypes=[f,ctypes.c_int];L.rays_near.argtypes=[ctypes.c_void_p,f,f,ctypes.c_int,f];Rays.lib=L
+            L=ctypes.CDLL(so);f=np.ctypeslib.ndpointer(np.float32,flags='C');L.rays_build.restype=ctypes.c_void_p;L.rays_build.argtypes=[f,ctypes.c_int];L.rays_free.argtypes=[ctypes.c_void_p];L.rays_near.argtypes=[ctypes.c_void_p,f,f,ctypes.c_int,f];Rays.lib=L
         T=np.ascontiguousarray(T,np.float32);s.t=Rays.lib.rays_build(T,len(T))
     def near(s,o,d):
         o=np.ascontiguousarray(o,np.float32);d=np.ascontiguousarray(d,np.float32);out=np.empty(len(o),np.float32);Rays.lib.rays_near(s.t,o,d,len(o),out);return out.astype(float)
+    def __del__(s):
+        if getattr(s,'t',None): Rays.lib.rays_free(s.t);s.t=None
 def caster(meshes): return Rays(np.concatenate([np.asarray(V)[np.asarray(F)].reshape(-1,9) for V,F in meshes]))
 def ao(I,V,N,rays=32,dist=1.6):
     """how open each point is to the sky, 0..1"""
