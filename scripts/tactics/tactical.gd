@@ -573,15 +573,19 @@ func _kind_props(u, n: Node3D) -> void:
 
 ## The plates, in a leather case across the back of whoever has them.
 func _show_load(n: Node3D, on: bool) -> void:
-	var c: Node3D = n.get_node_or_null("Load")
+	var c: Node3D = n.get_meta("load") if n.has_meta("load") else null
 	if c == null:
 		if not on:
 			return
+		# Tied to the spine, so it bends with her. The skeleton is in centimetres and faces +Z.
+		var skel: Skeleton3D = n.find_children("*", "Skeleton3D", true, false)[0]
+		var back := BoneAttachment3D.new()
+		back.bone_name = "Spine01"
+		skel.add_child(back)
 		c = Node3D.new()
-		c.name = "Load"
-		c.position = Vector3(0, 1.12, 0.21)
-		c.rotation.z = 0.2
-		n.add_child(c)
+		back.add_child(c)
+		c.transform = skel.get_bone_global_rest(skel.find_bone("Spine01")).affine_inverse() * Transform3D(Basis(Vector3.BACK, 0.2).scaled(Vector3.ONE * 100.0), Vector3(0, 114, -18))
+		n.set_meta("load", c)
 		for part in [[Vector3(0.50, 0.42, 0.11), Vector3.ZERO, Color(0.17, 0.085, 0.035)], [Vector3(0.51, 0.05, 0.12), Vector3(0, 0.08, 0), Color(0.33, 0.20, 0.09)],
 				[Vector3(0.07, 0.07, 0.13), Vector3(0.12, 0.08, 0), Color(0.62, 0.46, 0.18)], [Vector3(0.07, 0.07, 0.13), Vector3(-0.12, 0.08, 0), Color(0.62, 0.46, 0.18)]]:
 			var b := _box(part[0], part[1], _flat(part[2], 0.8), c)
