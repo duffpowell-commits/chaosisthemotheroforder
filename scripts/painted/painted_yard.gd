@@ -1,0 +1,294 @@
+extends RefCounted
+## The painted look for a fight (Duff, Dec 22, 2026: "Painted"; docs/painted-look.md). Holds the hand-built yard, the
+## light that was baked for it, and the paint on everyone who stands in it. The rules never see any of this.
+## No engine light and no shadow map: tools/painted/yard.py worked out what every lamp reaches, one number per group of
+## lamps, so turning the north lamps off is one uniform and an old phone draws the same picture as a new one.
+
+const DIR := "res://assets/painted/rail_yards/"
+const CAST := "res://assets/painted/cast/"
+const WARM := Vector3(1.45, 0.86, 0.42)
+const COLD := Vector3(0.92, 1.12, 1.38)
+const MOON_DIR := Vector3(0.45, 0.78, 0.43)
+const LAMP_S := Vector3(-5.2, 4.55, 1.2)
+const LAMP_N := Vector3(-5.2, 4.55, -6.6)
+const CABIN := Vector3(0.5, 2.55, -6.75)
+const LAMP_C := Vector3(5.4, 5.1, -4.4)
+
+static var _probes := {}
+
+var low := false
+var on := Vector2.ONE
+var yard_mat: ShaderMaterial
+var yard_node: MeshInstance3D
+var ground_mat: ShaderMaterial
+var people := {}          # Node3D -> {"kind", "skin": MeshInstance3D, "mat", "cast": ShaderMaterial, "at": Vector3}
+var halos := []           # [Sprite3D, north?]
+var _flash_tw: Tween
+
+
+## Which missions have a painted yard. The map it was built on has to be the map the rules play on.
+static func covers(mission_id: String) -> bool:
+	return mission_id == "signal_box" and FileAccess.file_exists("res://data/painted_rail_yards.json")
+
+
+static func probes() -> Dictionary:
+	if _probes.is_empty():
+		_probes = JSON.parse_string(FileAccess.get_file_as_string("res://data/painted_rail_yards.json"))
+		_probes["bytes"] = Marshalls.base64_to_raw(str(_probes.rows))
+	return _probes
+
+
+func build(parent: Node3D, light: bool) -> void:
+	low = light
+	var brush: Texture2D = load("res://assets/painted/brush.png")
+	yard_mat = ShaderMaterial.new()
+	yard_mat.shader = load("res://shaders/painted/yard.gdshader")
+	yard_mat.set_shader_parameter("brush", brush)
+	var y := MeshInstance3D.new()
+	y.name = "PaintedYard"
+	y.mesh = load(DIR + ("yard_low.res" if low else "yard_high.res"))
+	y.material_override = yard_mat
+	y.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(y)
+	yard_node = y
+	ground_mat = ShaderMaterial.new()
+	ground_mat.shader = load("res://shaders/painted/ground.gdshader")
+	ground_mat.set_shader_parameter("brush", brush)
+	ground_mat.set_shader_parameter("lamps_tex", load(DIR + "ground_lamps.png"))
+	ground_mat.set_shader_parameter("shade_tex", load(DIR + "ground_shade.png"))
+	var g := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(60, 60)
+	g.mesh = pm
+	g.position = Vector3(3, 0, -8)
+	g.material_override = ground_mat
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(g)
+	var f := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(30, 1.75)
+	f.mesh = qm
+	f.position = Vector3(7.45, 1.55, -10)
+	f.rotation_degrees.y = -90
+	var fm := ShaderMaterial.new()
+	fm.shader = load("res://shaders/painted/fence.gdshader")
+	f.material_override = fm
+	parent.add_child(f)
+	for h in [[Vector3(-5.2, 4.62, 1.2), Color(1.0, 0.70, 0.36), 0.8, false], [Vector3(-5.2, 4.62, -6.6), Color(1.0, 0.70, 0.36), 0.8, true],
+			[Vector3(5.4, 5.2, -4.4), Color(0.72, 0.87, 1.0), 1.0, true], [Vector3(0.5, 2.4, -7.4), Color(1.0, 0.64, 0.32), 2.0, true]]:
+		_halo(parent, h[0], h[1], h[2], h[3])
+
+
+## GRAPHICS LOW, turned on or off in the middle of a fight: the lighter yard and lighter bodies. Same picture.
+func set_low(light: bool) -> void:
+	if light == low or yard_node == null:
+		return
+	low = light
+	yard_node.mesh = load(DIR + ("yard_low.res" if low else "yard_high.res"))
+	for n in people:
+		if is_instance_valid(n):
+			_weigh(people[n])
+
+
+func _halo(parent: Node3D, at: Vector3, c: Color, size: float, north: bool) -> void:
+	var g := Gradient.new()
+	g.set_color(0, Color(c, 0.42))
+	g.set_color(1, Color(c, 0.0))
+	g.add_point(0.35, Color(c, 0.11))
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(0.5, 0.0)
+	var s := Sprite3D.new()
+	s.texture = t
+	s.pixel_size = size / 64.0
+	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	s.position = at
+	parent.add_child(s)
+	halos.append([s, north])
+
+
+## Someone's light body (tools/painted/cast.py): the skeleton and clips of the Meshy one, a third of the triangles, one picture.
+static func body(kind: String) -> Node3D:
+	var n: Node3D = (load(CAST + kind + ".scn") as PackedScene).instantiate()
+	n.set_meta("kind", kind)
+	return n
+
+
+## Paints someone the fight has just put in the yard (render_test.gd _meshy_person): their own colours, our light, and a
+## second, rougher body that lies on the ground as their shadow.
+func dress(n: Node3D, regime: bool, tint: Color) -> void:
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if mi.mesh is BoxMesh:   # the pistol
+			var gm := StandardMaterial3D.new()
+			gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			gm.albedo_color = Color(0.045, 0.045, 0.05)
+			mi.material_override = gm
+	var b: Node3D = n.get_node("Body")
+	var skin: MeshInstance3D = b.get_node("Armature/Skeleton3D/body")
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/painted/person.gdshader")
+	m.set_shader_parameter("brush", load("res://assets/painted/brush.png"))
+	m.set_shader_parameter("tint", tint * (1.15 if regime else 0.95))
+	m.set_shader_parameter("desat", 0.35 if regime else 0.0)
+	m.set_shader_parameter("edge", 1.5 if regime else 0.55)
+	m.set_shader_parameter("torch", 0.75 if regime else 0.0)
+	skin.material_override = m
+	var shade := MeshInstance3D.new()
+	shade.name = "shade"
+	shade.mesh = load(CAST + str(b.get_meta("kind")) + "_shadow.res")
+	shade.skin = skin.skin
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var c := ShaderMaterial.new()
+	c.shader = load("res://shaders/painted/cast.gdshader")
+	shade.material_override = c
+	shade.extra_cull_margin = 4.0   # it lies further out than the body it is made of
+	skin.get_parent().add_child(shade)
+	shade.skeleton = NodePath("..")
+	# And a third time, flat blue or red, only where a container hides them: five guards have to be five guards.
+	var ghost := MeshInstance3D.new()
+	ghost.name = "ghost"
+	ghost.mesh = shade.mesh
+	ghost.skin = skin.skin
+	ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var gh := ShaderMaterial.new()
+	gh.shader = load("res://shaders/painted/ghost.gdshader")
+	gh.set_shader_parameter("side", Vector3(0.42, 0.68, 1.0) if regime else Vector3(0.93, 0.33, 0.24))
+	ghost.material_override = gh
+	skin.get_parent().add_child(ghost)
+	ghost.skeleton = NodePath("..")
+	people[n] = {"kind": str(b.get_meta("kind")), "skin": skin, "mat": m, "cast": c, "at": Vector3.INF, "look": Vector3.ZERO}
+	_weigh(people[n])
+
+
+## The heavier or the lighter body, and its picture.
+func _weigh(e: Dictionary) -> void:
+	var k: String = CAST + e.kind + ("_low" if low else "_high")
+	e.skin.mesh = load(k + ".res")
+	e.mat.set_shader_parameter("tex", load(k + ".png"))
+
+
+## Every frame, for whoever moved: which lamps reach them here, and which way their shadow falls.
+func light_people() -> void:
+	for n in people.keys():
+		if not is_instance_valid(n):
+			people.erase(n)
+			continue
+		var p: Vector3 = n.global_position
+		var look: Vector3 = -n.global_basis.z.normalized()
+		if look != people[n].look:
+			people[n].look = look
+			people[n].mat.set_shader_parameter("look", look)
+		if p.distance_squared_to(people[n].at) < 0.0004:
+			continue
+		people[n].at = p
+		_light(people[n], p)
+
+
+func _light(e: Dictionary, p: Vector3) -> void:
+	var r := reach(p)
+	var chest := p + Vector3(0, 1.35, 0)
+	# The north group is a lamp and a lit window: lean toward whichever is nearer.
+	var a := LAMP_N - chest
+	var b := CABIN - chest
+	var north := (a.normalized() / maxf(a.length_squared(), 1.0) + b.normalized() * 0.5 / maxf(b.length_squared(), 1.0)).normalized()
+	var south := (LAMP_S - chest).normalized()
+	var cold := (LAMP_C - chest).normalized()
+	var dir := MOON_DIR * (r.w * 0.45) + south * r.x * on.x * 1.5 + north * r.y * on.y * 1.4 + cold * r.z * on.y * 1.3 + Vector3(0, 0.05, 0)
+	dir = dir.normalized()
+	var m: ShaderMaterial = e.mat
+	m.set_shader_parameter("dir_ws", south)
+	m.set_shader_parameter("dir_wn", north)
+	m.set_shader_parameter("dir_c", cold)
+	m.set_shader_parameter("reach", Vector4(r.x * on.x, r.y * on.y, r.z * on.y, r.w))
+	e.cast.set_shader_parameter("dir", dir)
+	e.cast.set_shader_parameter("ground", p.y)
+
+
+## How much of each lamp group reaches chest height at `p` (south, north, cold, moon), from the baked half-tile grid.
+static func reach(p: Vector3) -> Vector4:
+	var d := probes()
+	var n := int(d.n)
+	var by: PackedByteArray = d.bytes
+	var gx := clampf((p.x - float(d.x0)) / float(d.step), 0.0, n - 1.001)
+	var gz := clampf((p.z - float(d.z0)) / float(d.step), 0.0, n - 1.001)
+	var x := int(gx)
+	var z := int(gz)
+	var out := Vector4.ZERO
+	for c in [[x, z, (1.0 - gx + x) * (1.0 - gz + z)], [x + 1, z, (gx - x) * (1.0 - gz + z)], [x, z + 1, (1.0 - gx + x) * (gz - z)], [x + 1, z + 1, (gx - x) * (gz - z)]]:
+		var i: int = (c[1] * n + c[0]) * 4
+		out += Vector4(by[i], by[i + 1], by[i + 2], by[i + 3]) * (float(c[2]) * float(d.scale) / 255.0)
+	return out
+
+
+## Lights out: the north lamps, the cabin and the cold lamp go; the south lamp stays.
+func north_lamps(lit: bool) -> void:
+	var to := Vector2(1.0, 1.0 if lit else 0.04)
+	if to == on:
+		return
+	on = to
+	yard_mat.set_shader_parameter("on", on)
+	ground_mat.set_shader_parameter("on", on)
+	for h in halos:
+		h[0].visible = lit or not h[1]
+	for n in people:
+		people[n].at = Vector3.INF
+
+
+## A guard's torch: a pool of cold light on the ground in front of him, cut off where a container stands in the way.
+## `clear` says whether light gets from him to a spot (tactical.gd asks the rules). Local to him, looking down -Z.
+static func beam(at: Vector3, yaw: float, reach_m: float, spread: float, clear: Callable) -> ArrayMesh:
+	var v := PackedVector3Array()
+	var c := PackedColorArray()
+	var rays := 24
+	var rings := [0.0, 0.35, 0.7, 1.0]
+	var pts := []
+	for i in rays + 1:
+		var side := lerpf(-1.0, 1.0, float(i) / rays)
+		var a := side * spread
+		var dir := Vector3(-sin(a), 0, -cos(a))
+		var far := 0.45
+		while far < reach_m and clear.call(at + dir.rotated(Vector3.UP, yaw) * far):
+			far += 0.15
+		var ray := []
+		for r: float in rings:
+			var d: float = minf(r * reach_m, far)
+			var k := lerpf(1.0, 0.30, smoothstep(0.30, 1.0, absf(side))) * (1.0 - smoothstep(0.80, 1.0, absf(side)))
+			ray.append([dir * d, k * (1.0 - smoothstep(0.35, 1.0, d / reach_m)) + 0.10 * k * (1.0 if r < 1.0 else 0.0)])
+		pts.append(ray)
+	for i in rays:
+		for r in rings.size() - 1:
+			for q in [pts[i][r], pts[i][r + 1], pts[i + 1][r + 1], pts[i][r], pts[i + 1][r + 1], pts[i + 1][r]]:
+				v.append(q[0])
+				c.append(Color(0.36, 0.47, 0.63, q[1]))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_COLOR] = c
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+
+static func beam_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/painted/beam.gdshader")
+	m.set_shader_parameter("brush", load("res://assets/painted/brush.png"))
+	return m
+
+
+func flash(node: Node, at: Vector3) -> void:
+	if _flash_tw:
+		_flash_tw.kill()
+	_flash_tw = node.create_tween()
+	_flash_tw.tween_method(_set_flash.bind(at), 1.0, 0.0, 0.22)
+
+
+func _set_flash(v: float, at: Vector3) -> void:
+	var f := Vector4(at.x, at.y, at.z, v)
+	yard_mat.set_shader_parameter("flash", f)
+	ground_mat.set_shader_parameter("flash", f)
+	for n in people:
+		people[n].mat.set_shader_parameter("flash", f)

@@ -122,47 +122,44 @@ func alarm_pulse() -> void:
 		tw.tween_method(func(v): mat.set_shader_parameter("amount", v), ALARM_ALPHA, 0.0, ALARM_BEAT * 0.65)
 
 
-## A puff of grey gunsmoke at the muzzle, drifting up and off. Cheap CPU particles (Compatibility-safe).
+## A puff of grey gunsmoke at the muzzle, drifting up and off. Five plain quads with one material between them, not
+## particles: in a browser Godot's particles came out bright green, cyan and black here (Vig, Dec 23).
+const PUFFS := 5
+const PUFF_S := 0.9
+
+
 func muzzle_smoke(parent: Node3D, at: Vector3) -> void:
-	var p := CPUParticles3D.new()
-	p.one_shot = true
-	p.amount = 14
-	p.lifetime = 0.9
-	p.explosiveness = 0.9
-	p.direction = Vector3(0, 1, 0)
-	p.spread = 35.0
-	p.initial_velocity_min = 0.3
-	p.initial_velocity_max = 0.8
-	p.gravity = Vector3(0, 0.25, 0)
-	p.scale_amount_min = 0.25
-	p.scale_amount_max = 0.5
-	var curve := Curve.new()
-	curve.add_point(Vector2(0, 0.4))
-	curve.add_point(Vector2(1, 1.6))
-	p.scale_amount_curve = curve
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(0.8, 0.78, 0.75, 0.8))
-	ramp.set_color(1, Color(0.6, 0.6, 0.6, 0.0))
-	p.color_ramp = ramp
-	var mesh := QuadMesh.new()
-	mesh.size = Vector2(0.55, 0.55)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.vertex_color_use_as_albedo = true
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0))
 	var tex := GradientTexture2D.new()
 	tex.fill = GradientTexture2D.FILL_RADIAL
 	tex.fill_from = Vector2(0.5, 0.5)
 	tex.fill_to = Vector2(1.0, 0.5)
-	var g := Gradient.new()
-	g.set_color(0, Color(1, 1, 1, 1))
-	g.set_color(1, Color(1, 1, 1, 0))
 	tex.gradient = g
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
 	mat.albedo_texture = tex
+	mat.albedo_color = Color(0.8, 0.78, 0.75, 0.55)
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(0.55, 0.55)
 	mesh.material = mat
-	p.mesh = mesh
-	p.position = at
-	parent.add_child(p)
-	p.emitting = true
-	get_tree().create_timer(p.lifetime + 0.3).timeout.connect(p.queue_free)
+	var smoke := Node3D.new()
+	smoke.name = "muzzle_smoke"
+	smoke.position = at
+	parent.add_child(smoke)
+	var tw := smoke.create_tween().set_parallel()
+	for i in PUFFS:
+		var q := MeshInstance3D.new()
+		q.mesh = mesh
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		q.scale = Vector3.ONE * 0.4
+		smoke.add_child(q)
+		var off := Vector3(randf_range(-0.3, 0.3), randf_range(0.35, 0.8), randf_range(-0.3, 0.3))
+		tw.tween_property(q, "position", off, PUFF_S).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.tween_property(q, "scale", Vector3.ONE * randf_range(1.0, 1.7), PUFF_S)
+	tw.tween_property(mat, "albedo_color", Color(0.6, 0.6, 0.6, 0.0), PUFF_S)
+	tw.chain().tween_callback(smoke.queue_free)

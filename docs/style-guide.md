@@ -9,15 +9,18 @@
 ## 1. The idea in one line
 
 **The regime is grey and faceless; the movement is the only warm color on the
-street.** Color is a reward: it comes back as districts are liberated.
+street.** Light is a reward: regime streets are cold and underlit, freed ones warm.
+
+The look is **painted** (Duff, Dec 22, 2026; docs changed on his yes, Dec 23). The working art rules are in
+`painted-look.md`.
 
 ## 2. Three layers, three looks
 
 | Layer | Look | Reference |
 |---|---|---|
-| **World** (streets, tactical map) | Low-poly 3D under the **Frontline** grade: near-monochrome, grain, crushed blacks, harsh sodium and flash light. Color returns with liberation. | Nachtwey, McCullin, Capa; XCOM's night maps |
-| **Propaganda** (posters, state TV, pirate radio, menus) | **Woodcut**: paper, ink, two or three flat colors, hand-cut type. | Soviet and Spanish Civil War posters; Papers, Please |
-| **Units** (tactical) | **HD-2D sprites** (Duff, Nov 11): hand-made 2D character sprites standing in the existing 3D streets, replacing the 3D mannequin rigs. Readable first (Advance Wars): faction color, ring under each unit, chunky silhouette, faces and Duff's tattoos visible at tactical zoom. Sprites sit above the grade (or get a lighter grade) so they don't wash out. Same pipeline as Lethemoor. **128 px tall, cutout animation** (Duff, Nov 11): one drawing per facing, cut into parts, animated in engine. | Octopath Traveler, Triangle Strategy, Advance Wars |
+| **World** (streets, tactical map) | **Painted** 3D: matte brushwork, lamplight, solid shadow. No grain, no outlines, no filter over the screen. Regime districts cold and dim, freed ones warm and full. | `painted-look.md`; XCOM's night maps |
+| **Propaganda** (posters, state TV, pirate radio, menus, the city map) | **Woodcut**: paper, ink, two or three flat colors, hand-cut type. | Soviet and Spanish Civil War posters; Papers, Please |
+| **Units** (tactical) | **The 3D cast, painted**, lit so every face reads. Readable first (Advance Wars): faction color, ring under each unit, chunky silhouette, faces and Duff's tattoos visible at tactical zoom. The HD-2D sprites (Nov 11) are retired. | XCOM, Advance Wars |
 
 ## 3. Palette
 
@@ -91,8 +94,9 @@ like one artist drew it. Spend detail where the camera is close: portraits and
 woodcut first, unit sprites last (at 128 px detail is wasted; silhouette and
 faction colour matter).
 
-**Unit sprites** (two views per character, front 3/4 and back 3/4, same
-reference image or seed):
+**Unit sprites: RETIRED** (Dec 23, 2026). Units are the painted 3D cast; don't make new sprites from this. Portraits get
+redone from the 3D cast later. Kept for history (two views per character, front 3/4 and back 3/4, same reference image or
+seed):
 > Full-body character, three-quarter front view, standing, arms held slightly
 > away from the body, legs slightly apart, feet visible. [CHARACTER: age, build,
 > clothes, one signature detail]. Painterly HD-2D game sprite style, clean dark

@@ -4,11 +4,16 @@ extends Node
 ## build (J1 spike). Ship a small DejaVu subset as the fallback everywhere.
 
 const SYMBOLS := preload("res://assets/fonts/symbols_dejavu.ttf")
+const ANTON := preload("res://assets/fonts/Anton-Regular.ttf")
+const TYPED := preload("res://assets/fonts/SpecialElite-Regular.ttf")
 
 
 func _enter_tree() -> void:
-	var f: Font = ThemeDB.fallback_font
-	if f != null and not f.fallbacks.has(SYMBOLS):
-		var fb := f.fallbacks.duplicate()
-		fb.append(SYMBOLS)
-		f.fallbacks = fb
+	lend()
+
+
+## The poster and typewriter lettering lack them too: "LIVE" and "ON AIR" on the report showed a box (Dec 22, 2026).
+static func lend() -> void:
+	for f: Font in [ThemeDB.fallback_font, ANTON, TYPED]:
+		if f != null and not f.fallbacks.has(SYMBOLS):
+			f.fallbacks = f.fallbacks + [SYMBOLS]

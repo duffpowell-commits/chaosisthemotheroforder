@@ -18,6 +18,7 @@ var bug_done := false
 var fight_done := false
 var reach_done := false
 var weeks_done := 0
+var tips_done := false
 var taken_done := false
 
 
@@ -112,6 +113,12 @@ func _run() -> void:
 	await _plan_survives_a_dead_app()
 	await _who_is_talking()
 	await _swipe_lists()
+	await _tips_uncover()
+	await _cards_hold_the_floor()
+	await _result_without_a_tip()
+	await _confirm_holds_its_words()
+	await _beside_the_box()
+	expect(tips_done, "tip checks ran to the end")
 	await _taken_back()
 	expect(taken_done, "taken-back touch checks ran to the end")
 	await _touch_first_weeks()
@@ -164,10 +171,13 @@ func _settings_checks() -> void:
 	g._fight_now()
 	await _frames(20)
 	var t = current_scene
-	expect(is_equal_approx(t.get_viewport().scaling_3d_scale, 0.75) and not t.moon.shadow_enabled and t.rain.amount == 500, "LOW GRAPHICS: 75% 3D, no shadows, less rain")
+	var bodies: Array = t.world_root.find_children("body", "MeshInstance3D", true, false)
+	var ghosts: Array = t.world_root.find_children("ghost", "MeshInstance3D", true, false)
+	expect(bodies.size() == t.battle.units.size() and ghosts.size() == bodies.size(), "everybody in the painted yard has a shape for behind a container (%d of %d)" % [ghosts.size(), bodies.size()])
+	expect(is_equal_approx(t.get_viewport().scaling_3d_scale, 0.75) and t.painted.low and t.painted.yard_node.mesh.resource_path.ends_with("yard_low.res") and t.rain.amount == 500, "LOW GRAPHICS: 75% 3D, the light yard, less rain")
 	st.set_value("low_graphics", false)
 	await _frames(2)
-	expect(is_equal_approx(t.get_viewport().scaling_3d_scale, 1.0) and t.moon.shadow_enabled, "HIGH GRAPHICS comes back live")
+	expect(is_equal_approx(t.get_viewport().scaling_3d_scale, 1.0) and not t.painted.low and t.painted.yard_node.mesh.resource_path.ends_with("yard_high.res"), "HIGH GRAPHICS comes back live")
 	t._set_paused(true)
 	await _frames(2)
 	expect(t.pause_layer.find_child("*", true, false) != null, "pause menu still builds")
@@ -534,6 +544,428 @@ func _who_is_talking() -> void:
 		expect(says == ("TALKING: YOU MARA GOT YOU IN" if op == 1 else "TALKING: YOU"), "the talk says who's there: %s" % says)
 
 
+## The tip about a guard's nerve lay right over that guard's nerve (Dec 22, played by touch in a phone-size browser).
+## Tap every guard in turn: at each text size and screen shape the tip hides neither him nor his name, nor the shot buttons.
+func _tips_uncover() -> void:
+	var st = root.get_node("Settings")
+	var was := root.size
+	for look in [[0, Vector2i(1280, 720)], [2, Vector2i(1280, 720)], [0, Vector2i(1688, 780)], [2, Vector2i(1280, 960)]]:
+		root.size = look[1]
+		st.values = st.DEFAULTS.duplicate()
+		st.set_value("text_size", look[0])
+		change_scene_to_file("res://scenes/game.tscn")
+		await _frames(5)
+		current_scene._fight_now()
+		await _frames(20)
+		var t = current_scene
+		t._close_card()
+		var hidden := []
+		for g in t.battle.alive_units("regime"):
+			g.state = "alert"
+			t.aimed = g
+			t._refresh()
+			t._show_tip("nerve")
+			await create_timer(0.8).timeout
+			var tip: Rect2 = t.tip_label.get_global_rect()
+			var over: bool = tip.intersects(t._with_tag(g)) or not root.get_visible_rect().encloses(tip)
+			for mine in t.battle.alive_units("us"):
+				over = over or tip.intersects(t._with_tag(mine))
+			over = over or tip.intersects(t.squad_row.get_global_rect().grow_individual(0, 28, 0, 0))
+			for b in t.column.get_children():
+				over = over or tip.intersects(b.get_global_rect())
+			if over:
+				hidden.append("%s under %s" % [g.name, tip])
+		expect(hidden.is_empty(), "text size %d, %dx%d: the tip leaves the guard it is about and the shot buttons in sight %s" % [look[0], look[1].x, look[1].y, hidden])
+		# Somebody walks in under a tip that is already up: it steps aside for them too.
+		var walker = t.battle.alive_units("us")[0]
+		var put: Vector3 = t.unit_nodes[walker].position
+		var under := Vector3.INF
+		for x in range(t.Battle.W):
+			for y in range(t.Battle.H):
+				var there: Vector3 = t.to_world(Vector2i(x, y))
+				if t.tip_label.get_global_rect().grow(-12).has_point(t.cam.unproject_position(there + Vector3(0, 0.9, 0))):
+					under = there
+		if under != Vector3.INF:
+			t.unit_nodes[walker].position = under
+			await create_timer(0.5).timeout
+			expect(not t.tip_label.get_global_rect().intersects(t._with_tag(walker)), "text size %d, %dx%d: a tip steps aside for whoever walks under it" % [look[0], look[1].x, look[1].y])
+			t.unit_nodes[walker].position = put
+		# You beside the box with everything on offer (six tiles, so two rows) and a guard tapped: his card covers no tile.
+		var you = t.battle.alive_units("us")[0]
+		for d in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, 0), Vector2i(-1, 0)]:
+			if t.battle.standable(t.battle.box + d):
+				you.pos = t.battle.box + d
+				break
+		you.ap = 2
+		t.selected = you
+		t.aimed = t.battle.alive_units("regime")[0]
+		t._refresh()
+		await _frames(3)
+		var tiles: Array = t.acts.get_children()
+		var cards: Array = t.column.get_children()
+		var clash := []
+		for a in tiles:
+			for c in cards:
+				if a.get_global_rect().intersects(c.get_global_rect()):
+					clash.append(a.name)
+		for c in tiles + cards:
+			if not root.get_visible_rect().encloses(c.get_global_rect()):
+				clash.append("%s off the screen" % c.name)
+		expect(tiles.size() > 4 and cards.size() > 0 and clash.is_empty(), "text size %d, %dx%d: %d actions and a guard's card, and none covers another %s" % [look[0], look[1].x, look[1].y, tiles.size(), clash])
+		if look[0] == 0:
+			# Leaving people behind: the first fight promises nobody dies, so its card says so too.
+			for first in [true, false]:
+				t.battle.rescue = first
+				t._confirm_leave(t.battle.alive_units("us").slice(0, 1 if first else 2))
+				var says: String = "\n".join(t.brief_panel.find_children("*", "Label", true, false).map(func(l): return l.text))
+				expect(says.contains("You are down" if first else "You and Mara are down") and not says.contains("%s") and says.contains("goes back in" if first else "left behind"), "the leave card tells the truth (first fight %s): %s" % [first, says.replace("\n", " / ")])
+				t._close_card()
+	# Lantern Row at HUGE on a wide phone: a guard's name lay across THE MARCH'S NERVE.
+	root.size = Vector2i(1688, 780)
+	st.set_value("text_size", 2)
+	var crew := []
+	for i in 4:
+		crew.append({"name": ["You", "Mara", "Kesh", "Teodor"][i], "op": i, "is_you": i == 0, "cls": ["talker", "medic", "scout", "steward"][i]})
+	Engine.set_meta("mission", {"params": {"mission": "lantern_march", "guards": 6, "extra_pct": 100, "wave_n": 2, "legitimacy": 2, "seed": 4, "squad": crew}})
+	change_scene_to_file("res://scenes/tactical.tscn")
+	await _frames(20)
+	current_scene._close_card()
+	await _frames(5)
+	await _frames(3)
+	var on_top := []
+	for r in current_scene.drawn_tags:
+		for hud in [current_scene.goal_btn, current_scene.top_label, current_scene.meter_label, current_scene.pause_btn]:
+			if hud.is_visible_in_tree() and r.intersects(hud.get_global_rect()):
+				on_top.append(r)
+	expect(current_scene.meter_label.text != "" and current_scene.drawn_tags.size() > 4 and on_top.is_empty(), "Lantern Row at HUGE: no name lies on what is written along the top %s" % [on_top])
+	Engine.remove_meta("mission")
+	root.size = was
+	st.values = st.DEFAULTS.duplicate()
+	st.save_settings()
+	tips_done = true
+
+
+## Vig, Dec 22, by touch: OVERWATCH and LEAVE answered from behind the first brief, and two of the squad had walked out
+## before GO. Every button on the fight screen gets a real finger while a card is up, and nothing may happen.
+func _cards_hold_the_floor() -> void:
+	var st = root.get_node("Settings")
+	for size in [0, 2]:
+		st.values = st.DEFAULTS.duplicate()
+		st.set_value("text_size", size)
+		change_scene_to_file("res://scenes/game.tscn")
+		await _frames(5)
+		current_scene._fight_now()
+		await _frames(20)
+		var t = current_scene
+		for card in ["the brief", "the regime's turn", "a question"]:
+			if card == "the regime's turn":
+				t._show_regime_turn(["Guard 1 hears something"])
+			elif card == "a question":
+				t._confirm_leave([t.battle.alive_units("us")[0]])
+			await _frames(3)
+			var up = t.brief_panel if t.brief_panel != null else t.regime_panel
+			var before := JSON.stringify(t.battle.to_dict())
+			var who = t.selected
+			var tried := 0
+			var broke := ""
+			var spots := {}
+			for b: BaseButton in t.hud_layer.find_children("*", "BaseButton", true, false):
+				if b.is_visible_in_tree() and not b.disabled and not up.is_ancestor_of(b):
+					spots[b.name] = b.get_global_rect().get_center()
+			for y in [0.3, 0.5, 0.7]:
+				spots["the yard at %s" % y] = root.get_visible_rect().size * Vector2(0.1, y)
+			for name in spots:
+				if up.get_global_rect().has_point(spots[name]):
+					continue
+				tried += 1
+				await _finger(spots[name], true)
+				await _finger(spots[name], false)
+				await _frames(2)
+				if JSON.stringify(t.battle.to_dict()) != before or t.selected != who or t.aimed != null or t.tool_mode != "" or paused or t.busy or t.sneaking or not is_instance_valid(up) or up.is_queued_for_deletion():
+					broke = str(name)
+					break
+			expect(tried > 4 and broke == "", "text size %d: %d places behind %s, all touched, and nothing happened%s" % [size, tried, card, "" if broke == "" else " until %s" % broke])
+			t._set_paused(false)
+			t._close_card()
+			await create_timer(0.7).timeout
+		await _cards_hold_other_ways(t, size)
+		# The regime's card holds its own place after it goes, and nothing beside it.
+		t._show_regime_turn(["Guard 1 hears something"])
+		await _frames(2)
+		await _finger(t.regime_panel.find_children("*", "BaseButton", true, false)[0].get_global_rect().get_center(), true)
+		await _finger(t.regime_panel.find_children("*", "BaseButton", true, false)[0].get_global_rect().get_center(), false)
+		expect(t.regime_panel == null and await _touch(t, "", t.end_btn) == true and (t.busy or t.battle.turn > 1 or t.battle.side != "us" or t.brief_panel != null), "text size %d: END TURN answers at once after the regime's card" % size)
+		await _fresh_fight()
+		t = current_scene
+		var over: Button = t.acts.find_child("act_Overwatch", true, false)
+		expect(await _touch(t, "", over) and t.battle.units.any(func(u): return u.overwatch), "text size %d: with the card gone, OVERWATCH answers" % size)
+		# The first hint covers nobody, and makes way while a guard is tapped.
+		if t.coach == null:
+			DirAccess.remove_absolute(t.COACH_FILE)
+			t._build_coach(t.hud_layer)
+		await create_timer(0.4).timeout
+		var pill: Rect2 = t.coach.get_global_rect()
+		var stood_on: Array = t.battle.units.filter(func(u): return u.alive() and not u.escaped and pill.intersects(t._with_tag(u))).map(func(u): return u.name)
+		expect(t.coach.visible and stood_on.is_empty() and root.get_visible_rect().encloses(pill), "text size %d: the first hint covers nobody %s" % [size, stood_on])
+		var fresh = t.battle.alive_units("us").filter(func(u): return u.ap == 2)[0]
+		t.selected = fresh
+		t.aimed = t.battle.alive_units("regime")[0]
+		t._refresh()
+		await create_timer(0.3).timeout
+		expect(not t.coach.visible, "text size %d: and it goes while a guard is tapped" % size)
+		# The tip says "Tap Sneak and the red crosses show": they have to, with that guard still tapped.
+		expect(await _touch(t, "", t.acts.find_child("act_Sneak", true, false)) and t.sneaking and t.aimed == null and t.C_SNEAK in t.tile_fill.values(), "text size %d: SNEAK shows the sneaking ground, not the tapped guard's reach" % size)
+		# What the tip says and what the button says are the same distance.
+		var g = t.battle.alive_units("regime").filter(func(x): return x.wavering)[0]
+		var you = t.battle.units.filter(func(x): return x.is_you)[0]
+		you.pos = Vector2i(0, t.Battle.H - 1)
+		t.selected = you
+		t.aimed = g
+		t._refresh()
+		t._show_tip("waver")
+		var says: Array = t.column.find_children("*", "Label", true, false).map(func(l): return l.text)
+		expect(says.has("Get within %d" % t._persuade_reach()) and t.tip_label.text.contains("within %d " % t._persuade_reach()), "text size %d: the tip and Persuade name the same distance (%s / %s)" % [size, t.tip_label.text, says])
+		# That tip is about him and You: another guard, another of the squad or nobody tapped, and it goes.
+		var kesh = t.battle.alive_units("us").filter(func(x): return x != you)[0]
+		var other = t.battle.alive_units("regime").filter(func(x): return x != g)[0]
+		for to in [["another guard", you, other], ["another of the squad", kesh, g], ["nobody", you, null]]:
+			t.selected = you
+			t.aimed = g
+			t._show_tip("waver")
+			await create_timer(0.3).timeout
+			var up: bool = t.tip_label.visible
+			t.selected = to[1]
+			t.aimed = to[2]
+			await _frames(3)
+			expect(up and not t.tip_label.visible, "text size %d: the Wavering tip stays with him, and goes with %s picked" % [size, to[0]])
+		t.selected = you
+		t.aimed = g
+		# Sneaking in reach of a guard who is looking for you isn't hidden.
+		you.hidden = true
+		g.state = "patrol"
+		for x in t.battle.alive_units("regime"):
+			x.state = "patrol"
+		t._refresh_units()
+		var calm: String = t.unit_tags[you][0]
+		you.pos = g.pos + Vector2i(0, 3) if t.battle.line_of_sight(g.pos, g.pos + Vector2i(0, 3)) else you.pos
+		g.state = "alert"
+		t._refresh_units()
+		if t.battle._can_target(g, you):
+			expect(calm.contains("HIDDEN") and not t.unit_tags[you][0].contains("HIDDEN"), "text size %d: HIDDEN goes once a guard who's looking has you in reach (%s, then %s)" % [size, calm, t.unit_tags[you][0]])
+		else:
+			expect(false, "text size %d: the check never put You in his reach" % size)
+	st.values = st.DEFAULTS.duplicate()
+	st.save_settings()
+
+
+## Codex, Dec 22: the ways past the shade that a fresh tap doesn't try. A finger already on a button when the card comes up,
+## a thumb resting on the screen while another finger taps Go, the second half of a double tap on Go, and the keyboard.
+func _cards_hold_other_ways(t, size: int) -> void:
+	var state := func() -> String:
+		return str([JSON.stringify(t.battle.to_dict()), t.selected, t.aimed, t.tool_mode, t.sneaking, t.busy, paused])
+	var behind: Array = t.hud_layer.find_children("*", "BaseButton", true, false).filter(func(b): return b.is_visible_in_tree() and not b.disabled)
+	var names: Array = behind.map(func(b): return b.name)
+	var was: String = state.call()
+	var broke := []
+	for i in range(behind.size()):
+		var at: Vector2 = behind[i].get_global_rect().get_center()
+		# Down on the button, then the card comes up, then the finger lifts.
+		await _put_finger(0, at, true)
+		t._show_card("A question", "Under a finger.", [["Go", func(): t._close_card()]])
+		await _frames(2)
+		await _put_finger(0, at, false)
+		await _frames(2)
+		if state.call() != was or t.brief_panel == null:
+			broke.append("%s, held down when the card came up" % names[i])
+		# Enter and Space, with that button asked to take the keyboard. They may press the card's Go, never the button.
+		for key in [KEY_ENTER, KEY_SPACE]:
+			behind[i].grab_focus()
+			if behind[i].has_focus():
+				broke.append("%s took the keyboard" % names[i])
+			await _press(key)
+		if state.call() != was:
+			broke.append("%s, by keyboard" % names[i])
+		# A thumb rests over the button, another finger taps Go, and the thumb lifts.
+		t._show_card("A question", "Under a thumb.", [["Go", func(): t._close_card()]])
+		await _frames(2)
+		if t.brief_panel != null:
+			var go: Vector2 = t.brief_panel.find_children("*", "BaseButton", true, false)[0].get_global_rect().get_center()
+			if not t.brief_panel.get_global_rect().has_point(at):
+				await _put_finger(0, at, true)
+				await _put_finger(1, go, true)
+				await _put_finger(1, go, false)
+				if t.brief_panel != null:
+					broke.append("Go, which a second finger couldn't press")
+				await _put_finger(0, at, false)
+			else:
+				await _finger(go, true)
+				await _finger(go, false)
+			behind[i].grab_focus()
+			await _press(KEY_ENTER)
+			if state.call() != was:
+				broke.append("%s, right after Go" % names[i])
+		await create_timer(0.55).timeout
+		await _frames(2)
+		if state.call() != was or not is_instance_valid(behind[i]):
+			break
+	expect(behind.size() > 4 and broke.is_empty(), "text size %d: %d buttons behind a card, held, typed at and let go of after Go, and nothing happened%s" % [size, behind.size(), "" if broke.is_empty() else ": but " + str(broke)])
+	# A double tap on Go, with a button of the fight's right under it. The second tap is still the card's; a later one isn't.
+	var hits := [0]
+	var under := Button.new()
+	under.pressed.connect(func(): hits[0] += 1)
+	t.hud_layer.add_child(under)
+	t.hud_layer.move_child(under, 0)
+	t._show_card("A question", "Tapped twice.", [["Go", func(): t._close_card()]])
+	await _frames(2)
+	var spot: Rect2 = t.brief_panel.find_children("*", "BaseButton", true, false)[0].get_global_rect()
+	under.position = spot.position
+	under.size = spot.size
+	for tap in 2:
+		await _finger(spot.get_center(), true)
+		await _finger(spot.get_center(), false)
+	expect(t.brief_panel == null and hits[0] == 0 and state.call() == was, "text size %d: a double tap on Go presses nothing under it" % size)
+	await create_timer(0.55).timeout
+	await _frames(2)
+	await _finger(spot.get_center(), true)
+	await _finger(spot.get_center(), false)
+	expect(hits[0] == 1, "text size %d: a moment later that button answers" % size)
+	under.free()
+	# The card itself still answers the keyboard, and the fight does once the card has gone.
+	t._show_card("A question", "By keyboard.", [["Go", func(): t._close_card()]])
+	await _frames(2)
+	await _press(KEY_ENTER)
+	expect(t.brief_panel == null and state.call() == was, "text size %d: Enter presses the card's own button" % size)
+	await create_timer(0.55).timeout
+	await _frames(2)
+	t.end_btn.grab_focus()
+	expect(t.end_btn.has_focus(), "text size %d: and END TURN takes the keyboard again" % size)
+	t.end_btn.release_focus()
+
+
+func _fresh_fight() -> void:
+	change_scene_to_file("res://scenes/game.tscn")
+	await _frames(5)
+	current_scene._fight_now()
+	await _frames(20)
+	current_scene._close_card()
+	await create_timer(0.55).timeout
+	await _frames(2)
+
+
+## The result has the screen to itself: Vig went down with the fox's tip still up, and it covered the heading (Dec 23).
+func _result_without_a_tip() -> void:
+	var st = root.get_node("Settings")
+	for size in [0, 2]:
+		st.values = st.DEFAULTS.duplicate()
+		st.set_value("text_size", size)
+		await _fresh_fight()
+		var t = current_scene
+		t._show_tip("fox")
+		await _frames(2)
+		var up: bool = t.tip_label.visible
+		for u in t.battle.alive_units("us"):
+			u.hp = 0
+			u.dead = true
+		t._refresh()
+		await _frames(2)
+		var gone: bool = t.result_panel.visible and not t.tip_label.visible
+		t._show_tip("nerve")
+		await _frames(2)
+		expect(up and gone and not t.tip_label.visible, "text size %d: the tip goes when the result comes up, and no new one covers it" % size)
+	st.values = st.DEFAULTS.duplicate()
+	st.save_settings()
+
+
+## Radio's Confirm says the most of any: its last line sat on the button's edge (seen in a browser at 720x360, Dec 23).
+func _confirm_holds_its_words() -> void:
+	var st = root.get_node("Settings")
+	for size in [0, 2]:
+		st.values = st.DEFAULTS.duplicate()
+		st.set_value("text_size", size)
+		await _fresh_fight()
+		var t = current_scene
+		var tight := []
+		for tool in ["smoke", "flash", "lights", "radio"]:
+			t.tool_mode = tool
+			t.tool_at = Vector2i(6, 8)
+			t._refresh()
+			await _frames(3)
+			for b in t.column.find_children("aim_*", "Button", true, false):
+				var says: Control = b.get_child(0)
+				if says.get_combined_minimum_size().y > b.size.y - 12.0:
+					tight.append("%s %s" % [tool, b.name])
+		expect(tight.is_empty(), "text size %d: every Confirm holds its words%s" % [size, "" if tight.is_empty() else ", but not " + str(tight)])
+	st.values = st.DEFAULTS.duplicate()
+	st.save_settings()
+
+
+## Nobody has got as far as playing the row beside the box by hand (Vig went down on the way, twice). So You are put there
+## with a guard tapped, and a finger presses every tile and every line of the guard's card, each in a fight of its own.
+func _beside_the_box() -> void:
+	var st = root.get_node("Settings")
+	for size in [0, 2]:
+		st.values = st.DEFAULTS.duplicate()
+		st.set_value("text_size", size)
+		var i := 0
+		var pressed := []
+		var dead := []
+		while true:
+			await _fresh_fight()
+			var t = current_scene
+			var you = t.battle.units.filter(func(u): return u.is_you)[0]
+			for d in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, 0), Vector2i(-1, 0)]:
+				if t.battle.standable(t.battle.box + d):
+					you.pos = t.battle.box + d
+					break
+			you.ap = 2
+			t.selected = you
+			var from: Vector2i = you.pos
+			var near: Array = t.battle.alive_units("regime")
+			near.sort_custom(func(a, b): return a.pos.distance_squared_to(from) < b.pos.distance_squared_to(from))
+			t.aimed = near[0]
+			t._refresh_units()
+			t._refresh()
+			await _frames(3)
+			var on := func(b) -> bool: return b.is_visible_in_tree() and not b.disabled
+			var all: Array = (t.acts.find_children("*", "BaseButton", true, false) + t.column.find_children("*", "BaseButton", true, false)).filter(on)
+			if i >= all.size():
+				break
+			var b: BaseButton = all[i]
+			var name := str(b.name)
+			var state := func() -> String: return str([JSON.stringify(t.battle.to_dict()), t.aimed, t.tool_mode, t.sneaking, t.busy, t.brief_panel != null])
+			var was: String = state.call()
+			var got := await _touch(t, "", b)
+			await _frames(2)
+			pressed.append(name)
+			if not got or state.call() == was:
+				dead.append(name)
+			i += 1
+		expect(pressed.size() > 4 and dead.is_empty(), "text size %d: beside the box, a finger works every action %s%s" % [size, pressed, "" if dead.is_empty() else ", but not " + str(dead)])
+	st.values = st.DEFAULTS.duplicate()
+	st.save_settings()
+
+
+func _put_finger(index: int, at: Vector2, down: bool) -> void:
+	var t := InputEventScreenTouch.new()
+	t.index = index
+	t.pressed = down
+	t.position = root.get_final_transform() * at
+	Input.parse_input_event(t)
+	Input.flush_buffered_events()
+	await process_frame
+
+
+func _press(key: Key) -> void:
+	for down in [true, false]:
+		var k := InputEventKey.new()
+		k.keycode = key
+		k.physical_keycode = key
+		k.pressed = down
+		Input.parse_input_event(k)
+		Input.flush_buffered_events()
+		await process_frame
+
+
 func _touch_first_weeks() -> void:
 	var st = root.get_node("Settings")
 	for size in range(st.TEXT_SCALES.size()):
@@ -563,17 +995,18 @@ func _touch_first_weeks() -> void:
 		var said: String = "\n".join(t.brief_panel.find_children("*", "Label", true, false).map(func(l): return l.text))
 		var problems := ScreenFit.problems(t.brief_panel, root.get_visible_rect())
 		expect(said.contains("This first time") and problems.is_empty(), "text size %d: the brief says nobody dies this time and its button can be reached %s" % [size, problems])
-		ok = await _touch(t.brief_panel, "Go")
+		ok = await _touch(t.brief_panel, "GO")
 		await _frames(3)
 		expect(ok and (t.brief_panel == null or not is_instance_valid(t.brief_panel) or t.brief_panel.is_queued_for_deletion() or not t.brief_panel.visible), "touch, text size %d: Go closes the brief" % size)
+		await create_timer(0.5).timeout   # LEAVE sits where the brief was, and for a moment a tap there is still the brief's
 		# Everyone walks straight back out: they start on the south edge.
 		for i in range(8):
 			if t.battle.is_over():
 				break
-			await _touch(t, "Leave")
+			await _touch(t, "", _tile(t, "LEAVE"))
 		ok = t.battle.is_over()
 		await _frames(30)
-		ok = ok and await _touch(t, "Back to the week")
+		ok = ok and await _touch(t, "BACK TO THE WEEK")
 		await _frames(8)
 		g = current_scene
 		ok = ok and await _touch_to(func(): return current_scene.where == "district" and current_scene.s.week == 3)
@@ -628,7 +1061,14 @@ func _tile(n: Node, text: String) -> Button:
 ## week, scene with choices, sheet and fight screen at each text size for a button nobody can get to.
 func _reach_checks() -> void:
 	var st = root.get_node("Settings")
-	for size in range(st.TEXT_SCALES.size()):
+	var was := root.size
+	# Each text size, and at the middle one the longest phone and a tablet too (the canvas follows the screen's shape).
+	for look in [[0, Vector2i(1280, 720)], [1, Vector2i(1280, 720)], [2, Vector2i(1280, 720)], [2, Vector2i(1688, 780)], [2, Vector2i(1280, 960)]]:
+		var size: int = look[0]
+		root.size = look[1]
+		await _frames(2)
+		var shape := root.get_visible_rect().size
+		expect(absf(shape.x / shape.y - float(look[1].x) / look[1].y) < 0.01, "the canvas is the shape of a %dx%d screen (%dx%d)" % [look[1].x, look[1].y, int(shape.x), int(shape.y)])
 		st.values = st.DEFAULTS.duplicate()
 		st.set_value("text_size", size)
 		change_scene_to_file("res://scenes/game.tscn")
@@ -697,7 +1137,8 @@ func _reach_checks() -> void:
 		await _frames(6)
 		for line in bad:
 			print("  out of reach: ", line)
-		expect(seen == RunState.MAX_WEEKS * 2 and bad.is_empty(), "every button on those screens can be reached at text size %d (%d can't)" % [size, bad.size()])
+		expect(seen == RunState.MAX_WEEKS * 2 and bad.is_empty(), "every button on those screens can be reached at text size %d on %dx%d (%d can't)" % [size, look[1].x, look[1].y, bad.size()])
+	root.size = was
 	st.values = st.DEFAULTS.duplicate()
 	st.save_settings()
 	reach_done = true

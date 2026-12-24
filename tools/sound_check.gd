@@ -110,6 +110,12 @@ func _run() -> void:
 	await create_timer(0.15, true, false, true).timeout
 	expect(float((f._edge.material as ShaderMaterial).get_shader_parameter("amount")) > 0.1, "alarm pulses the screen edge red")
 	await create_timer(1.8, true, false, true).timeout
+	# Gun smoke is plain grey quads. In a browser Godot's particles came out green, cyan and black (Dec 23).
+	f.muzzle_smoke(t.world_root, Vector3(0, 1, 0))
+	var smoke = t.world_root.find_child("muzzle_smoke", true, false)
+	expect(smoke != null and smoke.get_child_count() == f.PUFFS and smoke.get_children().all(func(q): return q is MeshInstance3D), "gun smoke is quads, not particles")
+	await create_timer(f.PUFF_S + 0.4).timeout
+	expect(not is_instance_valid(smoke), "and it clears away")
 	# Buttons click; End turn types.
 	await create_timer(0.1).timeout
 	n = a.heard.size()
@@ -125,7 +131,11 @@ func _run() -> void:
 	var gm = current_scene
 	expect(a.now_playing() == ["music_dossier", ""], "desk: dossier music, no rain (%s)" % str(a.now_playing()))
 	gm._new_run()
-	await create_timer(0.1).timeout   # the same clip twice inside 40 ms plays once (audio.gd), and a fast machine is that fast
+	# The same clip twice inside 40 ms plays once (audio.gd), and a fast machine is that fast. Counted on the clock: a scene
+	# timer counts the slow frame it was started in too, so it was over in 8 ms (Dec 23, GitHub's build 124).
+	var then := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - then < 100:
+		await process_frame
 	n = a.heard.size()
 	gm.show_district()
 	expect(_heard(a, "paper", n), "a new screen turns paper")

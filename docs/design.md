@@ -257,8 +257,8 @@ poster of your face on the wall, or not?
 - **Character style: OPEN.** Anime was tried and dropped. Next step is a
   real Godot render test to choose the look.
 - **World grade: Direction A (Frontline).** The documentary-photo grade
-  sits over the cel-shaded world: regime districts near-monochrome and
-  grainy, color returning as districts are liberated.
+  sits over the painted world: regime districts cold and dim, freed ones
+  warm and full. No grain (painted look, Duff, Dec 22, 2026; `painted-look.md`).
 - **Propaganda layer: Direction D (Woodcut).** Posters, state broadcasts,
   movement flyers, menus.
 

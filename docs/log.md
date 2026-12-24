@@ -3,6 +3,10 @@
 Design decisions and idea intake, newest first. Build progress lives in `tasks/todo.md`
 and the CLAUDE.md handoff; this is the why behind them.
 
+## 2026-12-23: two fixes from Vig's play of the painted fight
+- **The fox's tip covered the defeat heading.** Tips go when the result comes up now, and no new one starts over it.
+- **Radio's Confirm ran its last line onto the button's edge** at 720x360. The button is tall enough for its words now.
+
 ## 2026-11-30: iPhone web, the brief's Go (build 62)
 - **Report:** iPhone 11 Safari, landscape, build 62. The game loads; tapping Go on the Signal Box brief doesn't close it.
 - **Emulated (Playwright WebKit + Chromium, iPhone 11 landscape 800x364, touch):** one tap on Go closes the brief in both;

@@ -634,6 +634,27 @@ func test_facing_a_patrol_does_not_see_behind_him() -> void:
 	check(Battle.dir_to(Vector2i(2, 2), Vector2i(3, 9)) == Vector2i.DOWN and Battle.dir_to(Vector2i(2, 2), Vector2i(2, 2)) == Vector2i.ZERO, "the longer axis wins")
 
 
+## Codex and Vig, Dec 22: the torch shows a cone in front of a guard, but he also notices whoever is right behind him. The
+## crosses while you sneak have to be the rule itself: beside, behind, scouts and smoke.
+func test_the_sneaking_crosses_are_what_he_would_notice() -> void:
+	var b = deep_yard()
+	var g = guard(b, "G", Vector2i(6, 6), "", Vector2i.UP)
+	var u = ours(b, "A", Vector2i(1, 15))
+	var says := func(who, p: Vector2i) -> bool: return not b.sneak_spotters(who, p).is_empty()
+	check(says.call(u, Vector2i(6, 4)) and not says.call(u, Vector2i(6, 3)), "in front: two tiles, not three")
+	check(says.call(u, Vector2i(6, 7)) and not says.call(u, Vector2i(6, 8)), "behind his back: one tile, not two")
+	check(says.call(u, Vector2i(8, 6)), "beside him, outside his torch: two tiles")
+	check(u.pos == Vector2i(1, 15) and not u.hidden, "asking moves nobody")
+	var sc = ours(b, "S", Vector2i(2, 15))
+	sc.cls = "scout"
+	check(not says.call(sc, Vector2i(6, 4)) and says.call(sc, Vector2i(6, 5)), "a scout gets one tile closer")
+	b.smokes.append([Vector2i(6, 4), 2])
+	check(not says.call(u, Vector2i(6, 4)), "smoke covers it")
+	b.smokes.clear()
+	g.state = Battle.ALERT
+	check(not says.call(u, Vector2i(6, 4)), "a guard who has seen you isn't one to sneak past")
+
+
 func test_facing_a_shot_in_the_back_is_easier() -> void:
 	var b = deep_yard()
 	var g = guard(b, "G", Vector2i(6, 6), "", Vector2i.UP)
@@ -1999,6 +2020,64 @@ func test_a_rescued_squad_is_hurt_not_dead_and_the_dice_do_not_move() -> void:
 		var again = Battle.from_dict(fight.to_dict())
 		check(again.mission_result() == y, "seed %d: a saved and resumed fight keeps it" % a.seed)
 	check(moved > 0, "and some of these fights do kill without it (%d)" % moved)
+
+
+# ---------- The painted yard (Dec 22, 2026; docs/painted-look.md) ----------
+
+const PaintedYard = preload("res://scripts/painted/painted_yard.gd")
+
+
+func test_the_painted_yard_was_built_on_the_map_the_rules_use() -> void:
+	var def: Dictionary = Data.mission("signal_box")
+	check(PaintedYard.covers("signal_box") and not PaintedYard.covers("dead_air"), "the Signal Box is painted; a mission without a yard keeps the street")
+	check(PaintedYard.probes().map == def.map, "same map: if a crate moves in missions.json, rebuild the yard (tools/painted/yard.py, pack.gd)")
+	# The light people stand in comes from the same bake: bright under the south lamp, dark behind the crates.
+	check(PaintedYard.reach(Vector3(-2.7, 0, 1.7)).x > 0.4, "the south lamp reaches the tracks (%.2f)" % PaintedYard.reach(Vector3(-2.7, 0, 1.7)).x)
+	check(PaintedYard.reach(Vector3(5.0, 0, 3.0)).x < 0.3, "and not the far corner (%.2f)" % PaintedYard.reach(Vector3(5.0, 0, 3.0)).x)
+
+
+func test_the_painted_yard_stays_light_enough_for_an_old_phone() -> void:
+	# docs/painted-look.md: what stands still, whole yard. The cast comes on top.
+	for row in [["high", 60000], ["low", 26000]]:
+		var m: ArrayMesh = load("res://assets/painted/rail_yards/yard_%s.res" % row[0])
+		var tris := m.surface_get_array_index_len(0) / 3
+		check(m.get_surface_count() == 1 and tris <= row[1], "%s: %d triangles in one draw, at most %d" % [row[0], tris, row[1]])
+
+
+func test_the_painted_cast_is_light_and_brings_no_heavy_pictures() -> void:
+	for who in ["duff", "mara", "kesh", "teodor", "guard"]:
+		for row in [["high", 9500], ["low", 3800], ["shadow", 2400]]:
+			var m: ArrayMesh = load("res://assets/painted/cast/%s_%s.res" % [who, row[0]])
+			var tris := m.surface_get_array_index_len(0) / 3
+			check(tris <= row[1], "%s %s: %d triangles, at most %d (tools/painted/cast.py)" % [who, row[0], tris, row[1]])
+		var deps := ResourceLoader.get_dependencies("res://assets/painted/cast/%s.scn" % who)
+		check(deps.is_empty(), "%s.scn pulls in nothing else, above all not the 2K Meshy pictures: %s" % [who, deps])
+
+
+func test_painted_shaders_say_what_their_colours_mean() -> void:
+	# Android's renderer works in linear light, the browser's doesn't. A shader that skips paint() looks right in one only.
+	for f in DirAccess.get_files_at("res://shaders/painted"):
+		if f.ends_with(".gdshader"):
+			var code := FileAccess.get_file_as_string("res://shaders/painted/" + f)
+			check((code.contains("ALBEDO = paint(") or code.contains("ALBEDO = beam(")) and not code.contains("source_color"), "%s goes through paint(), with no source_color" % f)
+
+
+## A browser has no system fonts, so a sign the lettering lacks shows as a box ("LIVE" and "ON AIR" on the week's report,
+## Dec 22). Every sign the screens use has to be in the lettering or in the symbols it borrows from.
+func test_every_sign_has_a_letter_in_a_browser() -> void:
+	load("res://scripts/fonts.gd").lend()
+	for path in ["res://assets/fonts/Anton-Regular.ttf", "res://assets/fonts/SpecialElite-Regular.ttf"]:
+		var f: Font = load(path)
+		for sign in "●▶▼▲✕✦◎♥♡⚐":
+			var drawn: bool = f.has_char(sign.unicode_at(0)) or f.fallbacks.any(func(b): return b.has_char(sign.unicode_at(0)))
+			check(drawn, "%s can draw %s" % [path.get_file(), sign])
+
+
+func test_a_guards_torch_stops_at_a_container() -> void:
+	var open_ground := PaintedYard.beam(Vector3.ZERO, 0.0, 2.6, deg_to_rad(80), func(_w: Vector3) -> bool: return true)
+	var walled := PaintedYard.beam(Vector3.ZERO, 0.0, 2.6, deg_to_rad(80), func(w: Vector3) -> bool: return w.z > -1.0)
+	check(open_ground.get_aabb().position.z < -2.4 and open_ground.get_aabb().end.z < 0.05, "it lies in front of him, not behind (%s)" % open_ground.get_aabb())
+	check(walled.get_aabb().position.z > -1.2, "a container a metre ahead cuts it off (%s)" % walled.get_aabb())
 
 
 ## Dec 22, 2026 (Duff: "Build all twelve"): every district has a page of its own. Its inks, its layout, both pictures, its

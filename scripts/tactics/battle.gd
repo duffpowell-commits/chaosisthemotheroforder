@@ -625,6 +625,19 @@ func _reach(u: Unit, limit: int) -> Dictionary:
 
 
 ## Where this unit can sneak to: a scout goes further.
+## Which patrols would notice `u` sneaking on `p`, going by where they stand and look right now. Asks the same can_spot
+## they use, so scouts, smoke, the dark, high ground and "one tile behind his back" all come out right.
+func sneak_spotters(u: Unit, p: Vector2i) -> Array:
+	var was_at := u.pos
+	var was_hidden := u.hidden
+	u.pos = p
+	u.hidden = true
+	var out: Array = alive_units(REGIME).filter(func(g): return g.state == PATROL and g.nerve > 0 and g.stun <= 0 and g.busy <= 0 and can_spot(g.pos, u, g))
+	u.pos = was_at
+	u.hidden = was_hidden
+	return out
+
+
 func sneak_reach(u: Unit) -> Dictionary:
 	if u.ap < AP_PER_TURN:
 		return {}
