@@ -11,7 +11,6 @@ const Text = preload("res://scripts/ui/text.gd")
 const Sfx = preload("res://scripts/audio.gd")
 const PlayStats = preload("res://scripts/stats.gd")
 const FightSave = preload("res://scripts/fight_save.gd")
-const SavedFile = preload("res://scripts/saved_file.gd")
 const Poster = preload("res://scripts/ui/poster.gd")
 const Story = preload("res://scripts/dialogue/story.gd")
 
@@ -354,11 +353,11 @@ static func ending(g) -> void:
 	go.custom_minimum_size.x = 280
 	go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	col.add_child(go)
-	if SavedFile.has(g.SAVE_PATH):   # first time this ending shows: the run is over, the save goes
+	if FileAccess.file_exists(g.SAVE_PATH):   # first time this ending shows: the run is over, the save goes
 		PlayStats.log_event("run_end", {"ending": s.ending, "week": s.week, "legitimacy": s.legitimacy, "kills": s.kills,
 			"taken": Campaign.taken(s), "ledger": s.ledger.size(), "difficulty": s.difficulty, "ngp": s.ngp})
 		remember_run(s)
-		SavedFile.drop(g.SAVE_PATH)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(g.SAVE_PATH))
 		FightSave.clear()
 
 

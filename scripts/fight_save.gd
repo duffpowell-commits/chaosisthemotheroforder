@@ -8,13 +8,15 @@ extends RefCounted
 
 const PATH := "user://fight.save"
 const VERSION := 2
-const SavedFile = preload("res://scripts/saved_file.gd")
 
 
 static func save(meta: Dictionary, battle) -> void:
 	if not meta.has("state") or battle == null:
 		return
-	var data := var_to_bytes({
+	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_var({
 		"version": VERSION,
 		"run": meta.state.to_dict(),
 		"entries": meta.entries,
@@ -22,17 +24,12 @@ static func save(meta: Dictionary, battle) -> void:
 		"params": meta.params,
 		"battle": battle.to_dict(),
 	})
-	var out := PackedByteArray()   # laid out as store_var does it: load_for reads it with get_var
-	out.resize(4)
-	out.encode_u32(0, data.size())
-	out.append_array(data)
-	SavedFile.put(PATH, out)
 
 
 ## The saved fight, or {} if there is none, it's from another version, or it doesn't
 ## belong to this run (a different seed or week: a stale file from an older run).
 static func load_for(run_seed: int, week: int) -> Dictionary:
-	if not SavedFile.has(PATH):
+	if not FileAccess.file_exists(PATH):
 		return {}
 	var f := FileAccess.open(PATH, FileAccess.READ)
 	if f == null:
@@ -48,9 +45,9 @@ static func load_for(run_seed: int, week: int) -> Dictionary:
 
 
 static func exists() -> bool:
-	return SavedFile.has(PATH)
+	return FileAccess.file_exists(PATH)
 
 
-## False if the saved fight is still there.
-static func clear() -> bool:
-	return SavedFile.drop(PATH)
+static func clear() -> void:
+	if FileAccess.file_exists(PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))

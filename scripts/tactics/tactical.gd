@@ -2078,9 +2078,7 @@ func _quit_fight() -> void:
 
 
 func _replan_week() -> void:
-	if not FightSave.clear():   # leaving now would bring this fight straight back
-		(pause_layer.find_child("replan", true, false) as Button).text = "Couldn't drop the fight. Try again"
-		return
+	FightSave.clear()
 	get_tree().paused = false
 	Engine.remove_meta("mission")
 	get_tree().change_scene_to_file("res://scenes/game.tscn")

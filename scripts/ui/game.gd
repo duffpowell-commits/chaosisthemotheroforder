@@ -16,14 +16,12 @@ const Text = preload("res://scripts/ui/text.gd")
 const Dialogue = preload("res://scripts/dialogue/dialogue.gd")
 const Story = preload("res://scripts/dialogue/story.gd")
 const FightSave = preload("res://scripts/fight_save.gd")
-const SavedFile = preload("res://scripts/saved_file.gd")
 const Sfx = preload("res://scripts/audio.gd")
 const SettingsSheet = preload("res://scripts/ui/settings_sheet.gd")
 const PlayStats = preload("res://scripts/stats.gd")
 const DistrictPage = preload("res://scripts/ui/district_page.gd")
 
 const SAVE_PATH := "user://run.save"
-const CANT_SAVE := "That didn't save. Try it again."
 ## The week's half-made plan, saved when the app loses focus or the back button leaves
 ## the run (QoL step 1, Nov 25). Only kept while its week is still the run's week.
 const PLAN_PATH := "user://plan.save"
@@ -425,9 +423,9 @@ func show_ending() -> void:
 	again.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	again.custom_minimum_size.x = 280
 	box.add_child(again)
-	if SavedFile.has(SAVE_PATH):   # first time this ending shows (the save goes now)
+	if FileAccess.file_exists(SAVE_PATH):   # first time this ending shows (the save goes now)
 		PlayStats.log_event("run_end", {"ending": s.ending, "week": s.week, "legitimacy": s.legitimacy, "kills": s.kills})
-		SavedFile.drop(SAVE_PATH)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 
 
 # ---------- flow ----------
@@ -466,7 +464,7 @@ func _play_opening() -> void:
 ## True when a run save from this version is on disk. A save from an older build (or a broken file) is set
 ## aside as run.save.old the first time it is seen: never loaded, never a crash (scope: "old saves don't have to load").
 func _has_save() -> bool:
-	if not SavedFile.has(SAVE_PATH):
+	if not FileAccess.file_exists(SAVE_PATH):
 		return false
 	if RunState.from_json(FileAccess.get_file_as_string(SAVE_PATH)) != null:
 		return true
@@ -475,16 +473,15 @@ func _has_save() -> bool:
 
 
 func _set_old_save_aside() -> void:
-	old_save_note = true
-	if SavedFile.empties:
-		return   # a browser trips over a renamed file: it stays where it is, never loaded, until a new run takes its place
 	var dir := DirAccess.open("user://")
 	if dir != null:
 		if dir.file_exists("run.save.old"):
 			dir.remove("run.save.old")
 		dir.rename("run.save", "run.save.old")
-	SavedFile.drop(PLAN_PATH)
+	if FileAccess.file_exists(PLAN_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(PLAN_PATH))
 	FightSave.clear()
+	old_save_note = true
 
 
 var old_save_note := false   # the title says once that an older save was put aside
@@ -624,20 +621,26 @@ func _play_scenes(scenes: Array, entries: Array, done: Callable) -> void:
 
 
 func _save() -> void:
-	SavedFile.put(SAVE_PATH, (unpaid_json if unpaid_json != "" else s.to_json()).to_utf8_buffer())
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(unpaid_json if unpaid_json != "" else s.to_json())
 	_save_plan()
 
 
-## Keeps the half-made plan for this week (empty plan = no file). False if the old one is still there.
-func _save_plan() -> bool:
+## Keeps the half-made plan for this week (empty plan = no file).
+func _save_plan() -> void:
 	if plan.is_empty() or s == null:
-		return SavedFile.drop(PLAN_PATH)
-	return SavedFile.put(PLAN_PATH, JSON.stringify({"week": s.week, "plan": plan}).to_utf8_buffer())
+		if FileAccess.file_exists(PLAN_PATH):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(PLAN_PATH))
+		return
+	var f := FileAccess.open(PLAN_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"week": s.week, "plan": plan}))
 
 
 func _load_plan() -> void:
 	plan.clear()
-	if not SavedFile.has(PLAN_PATH):
+	if not FileAccess.file_exists(PLAN_PATH):
 		return
 	var d = JSON.parse_string(FileAccess.get_file_as_string(PLAN_PATH))
 	if d is Dictionary and int(d.get("week", -1)) == s.week and d.get("plan") is Dictionary:
@@ -1048,20 +1051,9 @@ func _commit(entry: Dictionary, choice: String) -> void:
 		show_district()
 		message.text = err
 		return
-	_change_plan(trial)
-
-
-## Takes on a changed plan once it is on disk (a killed app says no goodbye). If it can't be saved, the plan stays as it was, so
-## the page shows what is really kept and the same tap can be tried again.
-func _change_plan(changed: Dictionary) -> void:
-	var was := plan
-	plan = changed
-	var kept := _save_plan()
-	if not kept:
-		plan = was
+	plan = trial
+	_save_plan()   # on disk now: a killed app says no goodbye
 	show_district()
-	if not kept:
-		message.text = CANT_SAVE
 
 
 # ---------- widgets ----------

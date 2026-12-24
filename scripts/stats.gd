@@ -11,7 +11,6 @@ extends Node
 
 const EVENTS := "user://events.jsonl"
 const RUN_FLAG := "user://running.flag"
-const SavedFile = preload("res://scripts/saved_file.gd")
 const MAX_LINES := 500
 
 var crashed_last_run := false
@@ -34,7 +33,7 @@ static func _me() -> Node:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	install_id = _install_id()
-	if SavedFile.has(RUN_FLAG):
+	if FileAccess.file_exists(RUN_FLAG):
 		crashed_last_run = true
 		event("crash_suspected", {"last": FileAccess.get_file_as_string(RUN_FLAG)})
 	event("session_start", {})
@@ -80,9 +79,9 @@ func _exit_tree() -> void:
 
 ## Once per leave (focus-out and pause both fire): log where, and drop the crash flag.
 func _left() -> void:
-	if SavedFile.has(RUN_FLAG):
+	if FileAccess.file_exists(RUN_FLAG):
 		event("left", {"at": where_now() if is_inside_tree() else _where})
-		SavedFile.drop(RUN_FLAG)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(RUN_FLAG))
 
 
 func event(name: String, props: Dictionary = {}) -> void:
