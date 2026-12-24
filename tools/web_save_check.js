@@ -50,7 +50,7 @@ const until = async (test, ms) => { for (const t = Date.now(); Date.now() - t < 
   let ok = true;
   const say = (good, what) => { ok = ok && good; console.log((good ? 'ok   ' : 'FAIL ') + what); };
   await open();
-  await tap(202, 311, 2500); await tap(580, 354, 5000); await tap(600, 25, 6000);   // NEW GAME, BEGIN, SKIP
+  await tap(202, 285, 2500); await tap(580, 354, 5000); await tap(600, 25, 6000);   // NEW GAME, BEGIN, SKIP
   await tap(450, 55, 2000); await tap(296, 150, 500);                              // FEED PEOPLE, You
   say(await until(async () => /"op":0/.test(await plan()), 20000), 'the browser keeps the job you gave');
   await p.evaluate(() => { window.hold = true; });
@@ -66,7 +66,7 @@ const until = async (test, ms) => { for (const t = Date.now(); Date.now() - t < 
   await open();
   say(!/"op"/.test(await plan()), 'after a kill the job is still taken back');
   // The other way round: killed before the browser has copied it, you get the job back as it was, never half a save.
-  await tap(203, 311, 6000);                                                       // CONTINUE
+  await tap(203, 285, 6000);                                                       // CONTINUE
   await tap(450, 55, 2500); await tap(296, 150, 500);
   say(await until(async () => /"op":0/.test(await plan()), 20000), 'given again, and kept');
   const whole = await plan();

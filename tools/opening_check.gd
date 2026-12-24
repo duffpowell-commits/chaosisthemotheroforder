@@ -98,6 +98,15 @@ func _run() -> void:
 	o = g.opening
 	o.advance(3.0)
 	expect(o.tv.visible and not o.phone.visible and o.caption_who.text == "ANCHOR", "at 3 s: state TV, the Anchor captioned")
+	# On every shape of phone the broadcast reaches the glass on all sides, unstretched, and the raid sits in the set's own screen.
+	for shape in [Vector2i(844, 390), Vector2i(1280, 960), Vector2i(1280, 720)]:
+		root.size = shape
+		await _frames(4)
+		var glass := root.get_visible_rect()
+		var pic: Rect2 = o.tv_set.get_global_rect()
+		var raid: Rect2 = o.tv_still.get_global_rect()
+		expect(pic.grow(1.0).encloses(glass) and absf(pic.size.x / pic.size.y - 16.0 / 9.0) < 0.01, "%dx%d: the state TV fills the screen (%s of %s)" % [shape.x, shape.y, pic, glass.size])
+		expect(absf(raid.position.x - (pic.position.x + pic.size.x * 0.205)) < 1.0 and absf(raid.size.x - pic.size.x * 0.59) < 1.0, "%dx%d: and the raid sits in its screen" % [shape.x, shape.y])
 	o.advance(7.0)
 	expect(o.phone.visible and not o.tv.visible and o.caption_who.text == "VOICE", "at 10 s: the phone video")
 	o.advance(6.5)

@@ -12,7 +12,20 @@ uniform vec3 warm = vec3(1.45, 0.86, 0.42);
 uniform vec3 cold = vec3(0.92, 1.12, 1.38);
 uniform vec2 on = vec2(1.0);
 uniform vec4 flash = vec4(0.0);
+uniform float paving = 0.0;        // 0 gravel and two tracks, 1 cobbles, 2 a paved road through setts
+uniform vec3 stone_a = vec3(0.11);
+uniform vec3 stone_b = vec3(0.08);
 varying vec3 wp;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// Rows of stones laid like bricks, their edges pushed about by the brush: x how dark the joint is, y this stone's own shade.
+vec2 stones(vec2 p, vec2 size, vec2 wob) {
+	p = p / size + wob;
+	p.x += 0.5 * mod(floor(p.y), 2.0);
+	vec2 c = floor(p);
+	vec2 f = abs(fract(p) - 0.5);
+	float e = max(f.x + 0.02 / size.x, f.y + 0.02 / size.y);
+	return vec2(smoothstep(0.40, 0.50, e), hash(c));
+}
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 vec3 shine(vec3 lamp, vec3 cam, vec3 col, float s) {   // a lamp seen in a puddle
 	vec3 v = normalize(cam - wp);
@@ -25,6 +38,14 @@ void fragment() {
 	float big = texture(brush, wp.xz * 0.045).b;
 	float t = max(1.0 - smoothstep(0.95, 1.08, abs(wp.x + 3.0)), 1.0 - smoothstep(0.95, 1.08, abs(wp.x - 4.0)));
 	vec3 base = mix(vec3(0.098, 0.100, 0.103), vec3(0.105, 0.083, 0.066), t * smoothstep(0.3, 0.6, b2.r));
+	if (paving > 0.5) {
+		vec2 wob = (b2.rg - 0.5) * 0.16;
+		vec2 st = stones(wp.xz, paving < 1.5 ? vec2(0.42, 0.30) : vec2(0.30, 0.22), wob);
+		float road = paving < 1.5 ? 0.0 : 1.0 - smoothstep(1.17, 1.21, abs(wp.x + 0.5));
+		t = 0.0;
+		base = mix(stone_b, stone_a, st.y) * mix(1.0, 0.42, st.x);
+		base = mix(base, vec3(0.072, 0.072, 0.080), road);
+	}
 	base *= mix(0.70, 1.36, b1.r) * mix(0.86, 1.14, b2.g);
 	float wet = smoothstep(0.60, 0.66, big + 0.10 * (b2.r - 0.5)) * (1.0 - 0.6 * t);
 	base = mix(base, base * 0.36 + vec3(0.004, 0.007, 0.012), wet);

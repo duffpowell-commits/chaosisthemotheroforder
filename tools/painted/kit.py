@@ -1,7 +1,8 @@
 """Mesh kit for the painted yards: chamfered boxes, tubes, corrugated sheets, each vertex carrying its paint
-(colour, worn edge, grime, glow), and the bakes (ambient shade and lamp light) done with embree.
-Used by yard.py. pip: numpy trimesh embreex pillow."""
-import numpy as np, trimesh
+(colour, worn edge, grime, glow), and the bakes (ambient shade and lamp light) done with rays.c.
+Used by yard.py and places.py. pip: numpy pillow. Needs gcc."""
+import ctypes,os,subprocess,tempfile
+import numpy as np
 rng=np.random.default_rng(7)
 LOW=False   # set by yard.py: the light build for old phones
 def hexc(h): h=h.lstrip('#'); return np.array([int(h[i:i+2],16)/255 for i in (0,2,4)])
@@ -93,17 +94,25 @@ def corr(m,o,u,up,n,c,pitch=.2,depth=.035,g=1,sv=.3):
         if np.dot(np.cross(V[F[0,1]]-V[F[0,0]],V[F[0,2]]-V[F[0,0]]),nn)<0:F=F[:,::-1]
         e=.55 if ds[a]!=ds[a+1] else 0
         m.add(V,np.tile(nn/np.linalg.norm(nn),(len(V),1)),c,e,F,g)
-def caster(meshes):
-    from trimesh.ray.ray_pyembree import RayMeshIntersector
-    VV=[];FF=[];o=0
-    for V,F in meshes: VV.append(V);FF.append(F+o);o+=len(V)
-    return RayMeshIntersector(trimesh.Trimesh(np.concatenate(VV),np.concatenate(FF),process=False))
+class Rays:
+    """nearest hit of a ray against everything in the yard"""
+    lib=None
+    def __init__(s,T):
+        if Rays.lib is None:
+            so=os.path.join(tempfile.mkdtemp(),'rays.so');subprocess.check_call(['gcc','-O3','-march=native','-fopenmp','-shared','-fPIC',os.path.join(os.path.dirname(os.path.abspath(__file__)),'rays.c'),'-o',so,'-lm'])
+            L=ctypes.CDLL(so);f=np.ctypeslib.ndpointer(np.float32,flags='C');L.rays_build.restype=ctypes.c_void_p;L.rays_build.argtypes=[f,ctypes.c_int];L.rays_free.argtypes=[ctypes.c_void_p];L.rays_near.argtypes=[ctypes.c_void_p,f,f,ctypes.c_int,f];Rays.lib=L
+        T=np.ascontiguousarray(T,np.float32);s.t=Rays.lib.rays_build(T,len(T))
+    def near(s,o,d):
+        o=np.ascontiguousarray(o,np.float32);d=np.ascontiguousarray(d,np.float32);out=np.empty(len(o),np.float32);Rays.lib.rays_near(s.t,o,d,len(o),out);return out.astype(float)
+    def __del__(s):
+        if getattr(s,'t',None): Rays.lib.rays_free(s.t);s.t=None
+def caster(meshes): return Rays(np.concatenate([np.asarray(V)[np.asarray(F)].reshape(-1,9) for V,F in meshes]))
 def ao(I,V,N,rays=32,dist=1.6):
     """how open each point is to the sky, 0..1"""
     r=np.random.default_rng(3);acc=np.zeros(len(V))
     for k in range(rays):
         d=r.normal(size=(len(V),3));d/=np.linalg.norm(d,axis=1)[:,None];d=d+N*1.001;d/=np.linalg.norm(d,axis=1)[:,None];o=V+N*.012
-        loc,ir,_=I.intersects_location(o,d,multiple_hits=False);h=np.full(len(V),dist*2);h[ir]=np.linalg.norm(loc-o[ir],axis=1);acc+=np.clip(h/dist,0,1)
+        h=np.minimum(I.near(o,d),dist*2);acc+=np.clip(h/dist,0,1)
     return acc/rays
 def lit(I,V,N,light,rays=10):
     """light = dict(pos, to, cone (half angle, None = every way), reach, power, size) or dict(dir, power, size). Shadows are soft
@@ -119,6 +128,6 @@ def lit(I,V,N,light,rays=10):
                 ax=np.array(light['to'],float)-np.array(light['pos'],float);ax/=np.linalg.norm(ax);c=-(d/L[:,None])@ax*-1;c=(-d/L[:,None])@ax;ca=np.cos(np.radians(light['cone']));att=att*np.clip((c-ca)/(1-ca)/.35,0,1)
         d=d/np.linalg.norm(d,axis=1)[:,None];nl=np.clip((d*N).sum(1),0,1);on=(nl*att)>1e-3;vis=np.zeros(len(V))
         if on.any():
-            loc,ir,_=I.intersects_location(o[on],d[on],multiple_hits=False);h=np.full(on.sum(),1e9);h[ir]=np.linalg.norm(loc-o[on][ir],axis=1);vis[on]=h>L[on]-.35
+            h=I.near(o[on],d[on]);vis[on]=h>L[on]-.35
         acc+=vis*nl*att
     return acc/rays*light['power']

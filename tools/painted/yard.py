@@ -9,6 +9,7 @@ import kit
 from kit import *
 ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..')
 MAP=next(m for m in json.load(open(os.path.join(ROOT,'data','missions.json')))['missions'] if m['id']=='signal_box')['map']
+DIR='/tmp/painted/'
 W=lambda x,y:np.array([x-6.5,0,y-9.0])
 RUST=hexc('8a4630');TEAL=hexc('3f6f70');SLATE=hexc('5a6470');OCHRE=hexc('b08a3e');BRICK=hexc('7d4a3a');CONC=hexc('8f8a80');WOOD=hexc('8c6a47');IRON=hexc('3b3d42');CREAM=hexc('d8ccae');RED=hexc('b3261c');TARP=hexc('56624a');BLACK=hexc('1d1c20')
 def container(m,x,z,w,d,h,col,open_=False):
@@ -172,7 +173,7 @@ def seen(V,N,F):
 def dump(name,V,N,C,E,G,EM,F,A,L):
     # quantised to what the game's vertex format holds
     b=lambda x:np.clip(np.rint(np.asarray(x)*255),0,255).astype(np.uint8)
-    with open(f'/tmp/painted/{name}.bin','wb') as f:
+    with open(f'{DIR}{name}.bin','wb') as f:
         f.write(json.dumps({"v":len(V),"i":int(F.size),"map":MAP}).encode()+b'\n')
         f.write(V.astype(np.float32).tobytes());f.write(N.astype(np.float32).tobytes())
         f.write(b(np.c_[C,EM]).tobytes());f.write(b(np.c_[A,E,G,L[3]]).tobytes());f.write(np.c_[L[0],L[1]].astype(np.float32).tobytes());f.write(np.c_[L[2],L[2]*0].astype(np.float32).tobytes())
@@ -180,10 +181,10 @@ def dump(name,V,N,C,E,G,EM,F,A,L):
     print(name,len(V),'verts',F.size//3,'tris')
 def build(tier):
     kit.LOW=tier=='low';m=yard();V,N,C,E,G,EM,F=m.cat()
-    # every tile the rules call cover has something standing on it, and every open tile is clear at the middle
+    # every tile the rules call cover has something standing on it, and every open tile is clear at the middle (lamps and wires hang above 3.4)
     for y in range(14):
         for x in range(14):
-            p=W(x,y);k=(np.abs(V[:,0]-p[0])<.42)&(np.abs(V[:,2]-p[2])<.42);top=V[k][:,1].max() if k.any() else 0;t=MAP[y][x]
+            p=W(x,y);k=(np.abs(V[:,0]-p[0])<.42)&(np.abs(V[:,2]-p[2])<.42)&(V[:,1]<3.4);top=V[k][:,1].max() if k.any() else 0;t=MAP[y][x]
             want={'.':(0,.25),'h':(.55,1.5),'F':(1.5,3.0),'G':(.8,2.0),'B':(2.0,9),'J':(1.0,4)}[t]
             assert want[0]<=top<=want[1] or (t=='.' and _over(V[k])),(tier,x,y,t,top)
     gq=(np.array([[-9,-.012,-26],[14,-.012,-26],[14,-.012,8],[-9,-.012,8]],float),np.array([[0,2,1],[0,3,2]]))
@@ -194,8 +195,8 @@ def pictures(I):
     from PIL import Image
     w,h=640,1024;xs=GX0+(np.arange(w)+.5)*GW/w;zs=GZ0+(np.arange(h)+.5)*GD/h;X,Z=np.meshgrid(xs,zs);P=np.stack([X.ravel(),np.full(X.size,.004),Z.ravel()],1);N=np.tile([0,1.,0],(len(P),1))
     L=[sum(lit(I,P,N,l,14) for l in g) for g in GROUPS];A=ao(I,P,N,40,1.8);q=lambda a:np.clip(np.rint(np.clip(a/1.6,0,1)**.5*255),0,255).astype(np.uint8).reshape(h,w)
-    Image.fromarray(np.stack([q(L[0]),q(L[1]),q(L[2])],-1)).save('/tmp/painted/ground_lamps.png')
-    Image.fromarray(np.stack([q(L[3]),(A*255).astype(np.uint8).reshape(h,w),q(L[3])*0],-1)).save('/tmp/painted/ground_shade.png')
+    Image.fromarray(np.stack([q(L[0]),q(L[1]),q(L[2])],-1)).save(DIR+'ground_lamps.png')
+    Image.fromarray(np.stack([q(L[3]),(A*255).astype(np.uint8).reshape(h,w),q(L[3])*0],-1)).save(DIR+'ground_shade.png')
     # what reaches a person standing on each half tile (chest height, 0.5 m apart): how much of each group isn't blocked
     n=29;g=np.arange(n)*.5-7.0;gz=np.arange(n)*.5-9.5;X,Z=np.meshgrid(g,gz);out=[]
     P=np.stack([X.ravel(),np.full(X.size,1.35),Z.ravel()],1)
@@ -204,7 +205,7 @@ def pictures(I):
         for l in grp:
             d=np.tile(-np.array(l['dir'],float),(len(P),1)) if 'dir' in l else np.array(l['pos'],float)-P;d/=np.linalg.norm(d,axis=1)[:,None];acc+=lit(I,P,d,{**l,'size':l['size']*2.5},16)
         out.append(q(acc).reshape(-1) if 0 else np.clip(np.rint(np.clip(acc/2.6,0,1)*255),0,255).astype(np.uint8).reshape(n,n))
-    Image.fromarray(np.stack(out,-1),'RGBA').save('/tmp/painted/probes_rgba.png');json.dump({"n":n,"x0":-7.0,"z0":-9.5,"step":.5,"scale":2.6,"rows":np.stack(out,-1).reshape(-1).tolist()},open('/tmp/painted/probes.json','w'))
+    Image.fromarray(np.stack(out,-1),'RGBA').save(DIR+'probes_rgba.png');json.dump({"n":n,"x0":-7.0,"z0":-9.5,"step":.5,"scale":2.6,"rows":np.stack(out,-1).reshape(-1).tolist()},open(DIR+'probes.json','w'))
 if __name__=='__main__':
-    os.makedirs('/tmp/painted',exist_ok=True)
+    os.makedirs(DIR,exist_ok=True)
     I=build('high');pictures(I);build('low')

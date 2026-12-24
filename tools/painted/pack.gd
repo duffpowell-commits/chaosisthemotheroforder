@@ -2,15 +2,20 @@ extends SceneTree
 ## Turns what tools/painted/yard.py wrote in /tmp/painted into the files the game loads:
 ##   godot --headless --path . --script tools/painted/pack.gd
 ## assets/painted/rail_yards/yard_high.res, yard_low.res, ground_lamps.png, ground_shade.png and
+## `-- permit_office` does the same for one of the yards in places.py (its own folder and data/painted_permit_office.json).
 ## data/painted_rail_yards.json (how much of each lamp reaches a person on every half tile, and the map it was built on).
 
-const OUT := "res://assets/painted/rail_yards/"
-
-
 func _init() -> void:
+	var args := OS.get_cmdline_user_args()
+	var place := args[0] if not args.is_empty() else "rail_yards"
+	var from := "/tmp/painted/" + ("" if args.is_empty() else place + "/")
+	var out_dir := "res://assets/painted/%s/" % place
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
 	var map := []
-	for tier in ["high", "low"]:
-		var f := FileAccess.open("/tmp/painted/yard_%s.bin" % tier, FileAccess.READ)
+	for tier in ["yard_high", "yard_low", "march_high", "march_low"]:
+		if not FileAccess.file_exists(from + tier + ".bin"):
+			continue
+		var f := FileAccess.open(from + tier + ".bin", FileAccess.READ)
 		var head: Dictionary = JSON.parse_string(f.get_line())
 		map = head.map
 		var n := int(head.v)
@@ -35,13 +40,13 @@ func _init() -> void:
 		a[Mesh.ARRAY_INDEX] = idx
 		var m := ArrayMesh.new()
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-		print(tier, " ", ResourceSaver.save(m, OUT + "yard_%s.res" % tier, ResourceSaver.FLAG_COMPRESS), " ", n, " verts ", idx.size() / 3, " tris")
+		print(tier, " ", ResourceSaver.save(m, out_dir + tier + ".res", ResourceSaver.FLAG_COMPRESS), " ", n, " verts ", idx.size() / 3, " tris")
 	for p in ["ground_lamps.png", "ground_shade.png"]:
-		DirAccess.copy_absolute("/tmp/painted/" + p, ProjectSettings.globalize_path(OUT + p))
-	var probes: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("/tmp/painted/probes.json"))
+		DirAccess.copy_absolute(from + p, ProjectSettings.globalize_path(out_dir + p))
+	var probes: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(from + "probes.json"))
 	probes.rows = Marshalls.raw_to_base64(PackedByteArray(probes.rows))
 	probes["map"] = map
-	var o := FileAccess.open("res://data/painted_rail_yards.json", FileAccess.WRITE)
+	var o := FileAccess.open("res://data/painted_%s.json" % place, FileAccess.WRITE)
 	o.store_string(JSON.stringify(probes, " ") + "\n")
 	o.close()
 	quit()

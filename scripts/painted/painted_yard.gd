@@ -4,17 +4,31 @@ extends RefCounted
 ## No engine light and no shadow map: tools/painted/yard.py worked out what every lamp reaches, one number per group of
 ## lamps, so turning the north lamps off is one uniform and an old phone draws the same picture as a new one.
 
-const DIR := "res://assets/painted/rail_yards/"
 const CAST := "res://assets/painted/cast/"
 const WARM := Vector3(1.45, 0.86, 0.42)
 const COLD := Vector3(0.92, 1.12, 1.38)
 const MOON_DIR := Vector3(0.45, 0.78, 0.43)
 const LAMP_S := Vector3(-5.2, 4.55, 1.2)
 const LAMP_N := Vector3(-5.2, 4.55, -6.6)
-const CABIN := Vector3(0.5, 2.55, -6.75)
 const LAMP_C := Vector3(5.4, 5.1, -4.4)
 
-static var _probes := {}
+## The painted yards, by mission. `dir`: its folder in assets/painted and the end of its data/painted_*.json. `lit`: the lit thing
+## at the north end that people there turn a side to. `halos`: [where, colour, size, goes out with the north lamps].
+## `ground`: what the shader lays (0 gravel and tracks, 1 cobbles, 2 a paved road through setts), then its two stone colours.
+const AMBER := Color(1.0, 0.70, 0.36)
+const LAMP_HALOS := [[Vector3(-5.2, 4.62, 1.2), AMBER, 0.8, false], [Vector3(-5.2, 4.62, -6.6), AMBER, 0.8, true], [Vector3(5.4, 5.2, -4.4), Color(0.72, 0.87, 1.0), 1.0, true]]
+const PLACES := {
+	"signal_box": {"dir": "rail_yards", "lit": Vector3(0.5, 2.55, -6.75), "halos": [[Vector3(0.5, 2.4, -7.4), Color(1.0, 0.64, 0.32), 2.0, true]], "fence": true},
+	"permit_office": {"dir": "permit_office", "lit": Vector3(-0.5, 1.6, -8.2), "ground": [1.0, Vector3(0.115, 0.108, 0.098), Vector3(0.082, 0.088, 0.096)],
+		"halos": [[Vector3(-0.5, 1.5, -8.5), Color(1.0, 0.66, 0.34), 1.6, true], [Vector3(-1.0, 1.9, -2.2), AMBER, 1.0, false], [Vector3(-5.0, 1.9, -6.3), AMBER, 1.0, true], [Vector3(4.0, 1.9, -6.3), AMBER, 1.0, true]]},
+	"lantern_march": {"dir": "lantern_march", "lit": Vector3(-0.5, 4.4, -9.8), "ground": [2.0, Vector3(0.112, 0.100, 0.106), Vector3(0.080, 0.080, 0.090)],
+		"halos": [[Vector3(5.0, 1.9, 1.0), Color(1.0, 0.58, 0.26), 1.2, false], [Vector3(5.0, 1.9, -6.0), Color(1.0, 0.58, 0.26), 1.2, true], [Vector3(-0.5, 8.7, -14.2), Color(1.0, 0.80, 0.48), 2.6, true]]},
+}
+
+static var _probes := {}   # by folder
+
+var place := {}
+var data := {}       # this yard's probes
 
 var low := false
 var on := Vector2.ONE
@@ -28,25 +42,33 @@ var _flash_tw: Tween
 
 ## Which missions have a painted yard. The map it was built on has to be the map the rules play on.
 static func covers(mission_id: String) -> bool:
-	return mission_id == "signal_box" and FileAccess.file_exists("res://data/painted_rail_yards.json")
+	return PLACES.has(mission_id) and FileAccess.file_exists("res://data/painted_%s.json" % PLACES[mission_id].dir)
 
 
-static func probes() -> Dictionary:
-	if _probes.is_empty():
-		_probes = JSON.parse_string(FileAccess.get_file_as_string("res://data/painted_rail_yards.json"))
-		_probes["bytes"] = Marshalls.base64_to_raw(str(_probes.rows))
-	return _probes
+static func probes(mission_id := "signal_box") -> Dictionary:
+	var dir: String = PLACES[mission_id].dir
+	if not _probes.has(dir):
+		var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/painted_%s.json" % dir))
+		d["bytes"] = Marshalls.base64_to_raw(str(d.rows))
+		_probes[dir] = d
+	return _probes[dir]
 
 
-func build(parent: Node3D, light: bool) -> void:
+func _dir() -> String:
+	return "res://assets/painted/%s/" % place.dir
+
+
+func build(parent: Node3D, light: bool, mission_id := "signal_box") -> void:
 	low = light
+	place = PLACES[mission_id]
+	data = probes(mission_id)
 	var brush: Texture2D = load("res://assets/painted/brush.png")
 	yard_mat = ShaderMaterial.new()
 	yard_mat.shader = load("res://shaders/painted/yard.gdshader")
 	yard_mat.set_shader_parameter("brush", brush)
 	var y := MeshInstance3D.new()
 	y.name = "PaintedYard"
-	y.mesh = load(DIR + ("yard_low.res" if low else "yard_high.res"))
+	y.mesh = load(_dir() + ("yard_low.res" if low else "yard_high.res"))
 	y.material_override = yard_mat
 	y.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(y)
@@ -54,8 +76,12 @@ func build(parent: Node3D, light: bool) -> void:
 	ground_mat = ShaderMaterial.new()
 	ground_mat.shader = load("res://shaders/painted/ground.gdshader")
 	ground_mat.set_shader_parameter("brush", brush)
-	ground_mat.set_shader_parameter("lamps_tex", load(DIR + "ground_lamps.png"))
-	ground_mat.set_shader_parameter("shade_tex", load(DIR + "ground_shade.png"))
+	ground_mat.set_shader_parameter("lamps_tex", load(_dir() + "ground_lamps.png"))
+	ground_mat.set_shader_parameter("shade_tex", load(_dir() + "ground_shade.png"))
+	if place.has("ground"):
+		ground_mat.set_shader_parameter("paving", place.ground[0])
+		ground_mat.set_shader_parameter("stone_a", place.ground[1])
+		ground_mat.set_shader_parameter("stone_b", place.ground[2])
 	var g := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(60, 60)
@@ -64,6 +90,13 @@ func build(parent: Node3D, light: bool) -> void:
 	g.material_override = ground_mat
 	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(g)
+	if place.get("fence", false):
+		_fence(parent)
+	for h in LAMP_HALOS + place.halos:
+		_halo(parent, h[0], h[1], h[2], h[3])
+
+
+func _fence(parent: Node3D) -> void:
 	var f := MeshInstance3D.new()
 	var qm := QuadMesh.new()
 	qm.size = Vector2(30, 1.75)
@@ -74,9 +107,6 @@ func build(parent: Node3D, light: bool) -> void:
 	fm.shader = load("res://shaders/painted/fence.gdshader")
 	f.material_override = fm
 	parent.add_child(f)
-	for h in [[Vector3(-5.2, 4.62, 1.2), Color(1.0, 0.70, 0.36), 0.8, false], [Vector3(-5.2, 4.62, -6.6), Color(1.0, 0.70, 0.36), 0.8, true],
-			[Vector3(5.4, 5.2, -4.4), Color(0.72, 0.87, 1.0), 1.0, true], [Vector3(0.5, 2.4, -7.4), Color(1.0, 0.64, 0.32), 2.0, true]]:
-		_halo(parent, h[0], h[1], h[2], h[3])
 
 
 ## GRAPHICS LOW, turned on or off in the middle of a fight: the lighter yard and lighter bodies. Same picture.
@@ -84,7 +114,9 @@ func set_low(light: bool) -> void:
 	if light == low or yard_node == null:
 		return
 	low = light
-	yard_node.mesh = load(DIR + ("yard_low.res" if low else "yard_high.res"))
+	yard_node.mesh = load(_dir() + ("yard_low.res" if low else "yard_high.res"))
+	if march != null:
+		march.mesh = load(_dir() + ("march_low.res" if low else "march_high.res"))
 	for n in people:
 		if is_instance_valid(n):
 			_weigh(people[n])
@@ -188,11 +220,11 @@ func light_people() -> void:
 
 
 func _light(e: Dictionary, p: Vector3) -> void:
-	var r := reach(p)
+	var r := _reach_in(data, p)
 	var chest := p + Vector3(0, 1.35, 0)
 	# The north group is a lamp and a lit window: lean toward whichever is nearer.
 	var a := LAMP_N - chest
-	var b := CABIN - chest
+	var b: Vector3 = place.lit - chest
 	var north := (a.normalized() / maxf(a.length_squared(), 1.0) + b.normalized() * 0.5 / maxf(b.length_squared(), 1.0)).normalized()
 	var south := (LAMP_S - chest).normalized()
 	var cold := (LAMP_C - chest).normalized()
@@ -209,7 +241,10 @@ func _light(e: Dictionary, p: Vector3) -> void:
 
 ## How much of each lamp group reaches chest height at `p` (south, north, cold, moon), from the baked half-tile grid.
 static func reach(p: Vector3) -> Vector4:
-	var d := probes()
+	return _reach_in(probes(), p)
+
+
+static func _reach_in(d: Dictionary, p: Vector3) -> Vector4:
 	var n := int(d.n)
 	var by: PackedByteArray = d.bytes
 	var gx := clampf((p.x - float(d.x0)) / float(d.step), 0.0, n - 1.001)
@@ -277,6 +312,33 @@ static func beam_material() -> ShaderMaterial:
 	m.shader = load("res://shaders/painted/beam.gdshader")
 	m.set_shader_parameter("brush", load("res://assets/painted/brush.png"))
 	return m
+
+
+## The head of the march (Lantern Row): a knot of painted students behind a banner, carrying their own light. Walks to where the
+## rules say they are and turns the way they go. False on a yard with no march.
+var march: MeshInstance3D
+var march_mat: ShaderMaterial
+
+func march_to(parent: Node3D, at: Vector3, _moving := false) -> bool:
+	if not ResourceLoader.exists(_dir() + "march_high.res"):
+		return false
+	if march == null:
+		march = MeshInstance3D.new()
+		march.name = "March"
+		march.mesh = load(_dir() + ("march_low.res" if low else "march_high.res"))
+		march_mat = ShaderMaterial.new()
+		march_mat.shader = load("res://shaders/painted/yard.gdshader")
+		march_mat.set_shader_parameter("brush", load("res://assets/painted/brush.png"))
+		march.material_override = march_mat
+		march.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(march)
+		march.position = at
+	var way := at - march.position
+	if way.length() > 0.01:
+		var dt := march.get_process_delta_time()
+		march.position += way.limit_length(1.8 * dt)
+		march.rotation.y = lerp_angle(march.rotation.y, atan2(-way.x, -way.z), minf(1.0, 6.0 * dt))
+	return true
 
 
 func flash(node: Node, at: Vector3) -> void:

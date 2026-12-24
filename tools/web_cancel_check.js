@@ -15,7 +15,7 @@ const pw = require('playwright-core');
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
   // Only the two cards under the tabs: a button stays lit after a finger leaves it, so the buttons are out of the picture.
   const look = async () => (await p.screenshot({ timeout: 60000, clip: { x: 14, y: 136, width: 268, height: 190 } })).toString('base64');
-  await tap(202, 311, 2500); await tap(580, 354, 5000); await tap(600, 25, 4000);   // NEW GAME, BEGIN, SKIP
+  await tap(202, 285, 2500); await tap(580, 354, 5000); await tap(600, 25, 4000);   // NEW GAME, BEGIN, SKIP
   let ok = true;
   const say = (good, what) => { ok = ok && good; console.log((good ? 'ok   ' : 'FAIL ') + what); };
   const calm = await look();

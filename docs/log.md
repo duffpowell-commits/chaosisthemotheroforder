@@ -4,6 +4,23 @@ Design decisions and idea intake, newest first. Build progress lives in `tasks/t
 and the CLAUDE.md handoff; this is the why behind them.
 
 
+## 2026-12-24: two more painted fights, and room for the rest
+- **The Permit Office and the Lantern Row March are painted** the way the Signal Box is: `tools/painted/places.py` builds each on its own
+  map, `PaintedYard.PLACES` says which lamps and stones it has. Saltmarket: striped stalls, a fish van, a tin-roofed hall, the office
+  with its lit records window. Lantern Row: student houses, paper lanterns, planted trees either side of the road, the union's columns.
+- **The march is people now**, not pins: a knot of painted students behind a NAMES banner, carrying lanterns up the road. The crowd hid
+  that banner from where you look (Vig), so the people at the back hold the word up too, leaning toward you.
+- **Room:** the pole kit and the road barrier are slim copies (`tools/slim_models.gd`), 7.8 MB down to about half of one. The old
+  street looks the same.
+- **The fox no longer hangs in the air** outside the Signal Box: a player's first fight could spray it where no wall stood.
+- **The fight keeps clear of the camera hole too:** the goal, the faces, the news, pause, END TURN, the action tiles, a guard's card and
+  the names over people move in past it, the same on both sides, and again when the phone is turned round. The view steps back with them,
+  so nobody who stood clear ends up under a button (Codex: about one squad layout in three did).
+- **The opening's state TV fills a long phone** (Vig: black sides on 931e99b). The picture grows to reach every side, unstretched, and the
+  raid sits in the set's own screen on every shape. The phone video after it stays narrow: it's a phone.
+- **A riot shield is painted** on a painted street; engine light turned it to chalk.
+- The baked light uses our own small ray tracer now (`tools/painted/rays.c`), so building a yard needs only numpy, pillow and gcc.
+
 ## 2026-12-24: shields face front
 - **Riot shields and marksmen's rifles were on their backs.** The rules always counted a shield as in front of him; the picture had it behind.
   They now sit where he looks.
