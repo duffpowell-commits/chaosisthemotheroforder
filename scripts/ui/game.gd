@@ -637,19 +637,28 @@ var run_kept := true   # false while the run in play isn't the one on disk
 ## The run, then its plan. If the run can't be written, the plan and the fight on disk are left alone: they belong to the run
 ## that is still there, and Continue goes back to all three. False if the run isn't on disk.
 func _save() -> bool:
-	var was_kept := run_kept
-	run_kept = SavedFile.put(SAVE_PATH, (unpaid_json if unpaid_json != "" else s.to_json()).to_utf8_buffer())
-	if run_kept:
-		if not was_kept:
-			FightSave.clear()   # it belonged to the run this one has just replaced
-		_save_plan()   # if this one fails, what's left on disk is another run's or another week's plan, and _load_plan turns it down
+	if _put_run():
+		_put_plan()   # if this one fails, what's left on disk is another run's or another week's plan, and _load_plan turns it down
 	return run_kept
 
 
-## Keeps the half-made plan for this week (empty plan = no file). False if the old one is still there.
+## Keeps the half-made plan for this week (empty plan = no file). False if the old one is still there. A run that isn't on disk
+## yet goes in first: the plan would sit beside another week's run. Either way the plan is written once, so the answer is the disk's.
 func _save_plan() -> bool:
-	if not run_kept and s != null and not _save():
-		return false   # this plan would sit beside another week's run
+	if not run_kept and s != null and not _put_run():
+		return false
+	return _put_plan()
+
+
+func _put_run() -> bool:
+	var was_kept := run_kept
+	run_kept = SavedFile.put(SAVE_PATH, (unpaid_json if unpaid_json != "" else s.to_json()).to_utf8_buffer())
+	if run_kept and not was_kept:
+		FightSave.clear()   # it belonged to the run this one has just replaced
+	return run_kept
+
+
+func _put_plan() -> bool:
 	if plan.is_empty() or s == null:
 		return SavedFile.drop(PLAN_PATH)
 	return SavedFile.put(PLAN_PATH, JSON.stringify({"run": s.run_seed, "week": s.week, "plan": plan}).to_utf8_buffer())

@@ -1094,6 +1094,39 @@ func _saves_that_fail() -> void:
 			expect(g.plan.has(op), "%s, %s: its own jobs come back" % [on, how])
 			g._go_back()
 			await _frames(3)
+		# What the page says is kept is what Continue brings back, whichever write goes wrong. The new run's first save fails, so
+		# giving a job writes the run, clears the old fight, then writes the plan.
+		for how in ["open", "short", "move"]:
+			for good in 5:
+				change_scene_to_file("res://scenes/game.tscn")
+				await _frames(4)
+				var g = current_scene
+				g.new_opts = {"tutorial": false}
+				g._new_run()
+				SF.put(FightSave.PATH, "a fight".to_utf8_buffer())
+				SF.breaks = ["open"]
+				g._new_run()
+				var told: bool = not g.run_kept
+				g.s.run_seed += 7   # two runs begun in the same second
+				var op: int = g.s.ready_operatives()[0]
+				var faults := []
+				for i in good:
+					faults.append("")
+				SF.breaks = faults + [how]
+				g._commit({"action": "aid", "op": op, "zone": "dorms"}, "")
+				SF.breaks = []
+				await _frames(2)
+				var shown: bool = g.plan.has(op) and g.message.text != g.CANT_SAVE
+				var seed: int = g.s.run_seed
+				change_scene_to_file("res://scenes/game.tscn")   # killed here
+				await _frames(4)
+				g = current_scene
+				g._continue_run()
+				await _frames(2)
+				var back: bool = g.s.run_seed == seed and g.plan.has(op)
+				expect(told and shown == back, "%s, %s after %d good writes: the job the page shows is the job that comes back (%s, %s)" % [on, how, good, shown, back])
+				g._go_back()
+				await _frames(2)
 		# A save that can't be read isn't an old one.
 		var run: String = read.call(g_path("run"))
 		SF.breaks = ["read"]
