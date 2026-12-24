@@ -3,6 +3,12 @@
 Design decisions and idea intake, newest first. Build progress lives in `tasks/todo.md`
 and the CLAUDE.md handoff; this is the why behind them.
 
+
+## 2026-12-24: the app has its own icon
+- **Duff: "make the sun redder", then "Clearly red".** The cracked sun over the smoke from PR #40, with the sun recoloured to the
+  movement's red. Cracks, smoke and ground are the pictures from that PR, pixel for pixel. Android only: plain, layered and
+  one-colour versions in `assets/launcher/`.
+
 ## 2026-12-23: the other screens on long phones
 - **No black bars on any screen.** The painted fight's change (stretch aspect "expand") already filled every screen; now it's checked:
   title, who are you, report, talk, act card, event, still, constitution, both endings and credits, on 16:9, a long phone and a tablet.
