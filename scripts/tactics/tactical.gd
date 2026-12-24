@@ -547,20 +547,20 @@ func _low_graphics() -> bool:
 	return st != null and st.get_value("low_graphics")
 
 
-## What marks a guard's kind on the board (code-drawn, like the pistols): a riot shield, an officer's
+## What marks a guard's kind on the board (code-drawn, like the pistols; a body looks down its own -Z): a riot shield, an officer's
 ## gold band, a marksman's long rifle. A rookie just looks nervous (his tag says so).
 func _kind_props(u, n: Node3D) -> void:
 	if u.side != Battle.REGIME:
 		return
 	match u.kind:
 		"shield":
-			var sh := _box(Vector3(0.62, 1.05, 0.06), Vector3(0, 0.95, 0.36), _flat(Color(0.16, 0.2, 0.3), 0.6), n)
+			var sh := _box(Vector3(0.62, 1.05, 0.06), Vector3(0, 0.95, -0.36), _flat(Color(0.16, 0.2, 0.3), 0.6), n)
 			sh.name = "Shield"
-			_box(Vector3(0.5, 0.16, 0.02), Vector3(0, 1.25, 0.4), _flat(Color(0.75, 0.82, 0.9), 0.4), n)
+			_box(Vector3(0.5, 0.16, 0.02), Vector3(0, 1.25, -0.4), _flat(Color(0.75, 0.82, 0.9), 0.4), n)
 		"officer":
 			_box(Vector3(0.44, 0.07, 0.3), Vector3(0, 1.52, 0.0), _flat(Color(0.95, 0.75, 0.2), 0.4, Color(0.95, 0.75, 0.2), 0.6), n)
 		"marksman":
-			_box(Vector3(0.05, 0.05, 0.95), Vector3(0.2, 1.3, 0.45), _flat(Color(0.05, 0.05, 0.06), 0.4), n)
+			_box(Vector3(0.05, 0.05, 0.95), Vector3(0.2, 1.3, -0.45), _flat(Color(0.05, 0.05, 0.06), 0.4), n)
 
 
 ## A cool fresnel rim on every surface of a unit (units only, not the street),

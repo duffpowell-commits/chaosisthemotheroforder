@@ -20,10 +20,12 @@ var reach_done := false
 var weeks_done := 0
 var tips_done := false
 var taken_done := false
+var wide_done := false
 
 
 func _init() -> void:
-	(_only_saves if "saves" in OS.get_cmdline_user_args() else _run).call_deferred()
+	var only := OS.get_cmdline_user_args()
+	(_only_saves if "saves" in only else _only_wide if "wide" in only else _run).call_deferred()
 
 
 ## `-- saves`: just the failed saves, in under a minute.
@@ -31,6 +33,14 @@ func _only_saves() -> void:
 	await _saves_that_fail()
 	expect(fails_done, "failed save checks ran to the end")
 	print("SAVES PASS" if ok else "SAVES FAIL")
+	quit(0 if ok else 1)
+
+
+## `-- wide`: just the screen shapes, in seconds.
+func _only_wide() -> void:
+	await _every_screen_fills()
+	expect(wide_done, "screen shape checks ran to the end")
+	print("WIDE PASS" if ok else "WIDE FAIL")
 	quit(0 if ok else 1)
 
 
@@ -134,6 +144,8 @@ func _run() -> void:
 	await _touch_first_weeks()
 	await _reach_checks()
 	expect(reach_done, "reach checks ran to the end")
+	await _every_screen_fills()
+	expect(wide_done, "screen shape checks ran to the end")
 	expect(weeks_done == 3, "the first three weeks were played by touch at every text size (%d of 3)" % weeks_done)
 	print("QOL PASS" if ok else "QOL FAIL")
 	quit(0 if ok else 1)
@@ -1205,6 +1217,180 @@ func _press(key: Key) -> void:
 		Input.parse_input_event(k)
 		Input.flush_buffered_events()
 		await process_frame
+
+
+## The screens that aren't a district page, on a long phone, a tablet and 16:9: no black bars, what the page is for in plain
+## sight, every button in reach, and with a camera hole at the side, no word or button under it. The holes are as deep as
+## phones make them, and deeper on one side (Codex, Dec 24: 50 px on an 844 px phone is 92 units, and the page stopped at 90).
+func _every_screen_fills() -> void:
+	var Page = load("res://scripts/ui/district_page.gd")
+	var Screens = load("res://scripts/ui/screens.gd")
+	var st = root.get_node("Settings")
+	for look in [[1, Vector2i(1280, 720), Vector2.ZERO], [1, Vector2i(2340, 1080), Vector2.ZERO], [2, Vector2i(2340, 1080), Vector2(110, 110)],
+			[2, Vector2i(844, 390), Vector2(50, 0)], [0, Vector2i(844, 390), Vector2(0, 50)], [1, Vector2i(2340, 1080), Vector2(190, 60)], [1, Vector2i(1280, 960), Vector2.ZERO]]:
+		root.size = look[1]
+		st.set_value("text_size", look[0])
+		Page.hole_px = look[2]
+		change_scene_to_file("res://scenes/game.tscn")
+		await _frames(4)
+		var g = current_scene
+		var say := "%dx%d%s: " % [look[1].x, look[1].y, "" if look[2] == Vector2.ZERO else " with a camera hole %d left, %d right" % [look[2].x, look[2].y]]
+		await _title_fits(g, say)
+		Screens.new_game(g)
+		await _fills(g, say + "who are you", ["WHO ARE YOU", "YOUR FACE", "HOW HARD"])
+		g.s = RunState.create(11)
+		Rules.start_week(g.s)
+		g.show_report()
+		await _fills(g, say + "the week's report", ["WEEK"])
+		g._play_scenes([{"node": "teodor_first"}] if g.Story.has_node("teodor_first") else [{"node": "coalition_table"}], [], func(): pass)
+		await _frames(2)
+		g._dialogue_step()
+		await _fills(g, say + "a talk", ["TRANSCRIPT", "SUBJECT"])
+		Screens.act_card(g, 2)
+		await _fills(g, say + "an act card", ["ACT 2", "Six more districts", "CONTINUE"])
+		for e in load("res://scripts/sim/data.gd").rows("events", "events"):
+			if e.id == "whose_signature":
+				g.s.event = Campaign.event_card(e)
+		Screens.event(g)
+		await _fills(g, say + "an event card", [str(g.s.event.title).to_upper(), "WEEK"])
+		g.s.event = {}
+		g.s.flags["stills"] = [g.Text.STILLS.keys()[0]]
+		Screens.play_stills(g, func(): pass)
+		await _fills(g, say + "a still", [str(g.Text.STILLS.values()[0].line).left(24)])
+		g.s.phase = "republic"
+		Screens.republic(g)
+		await _fills(g, say + "the constitution", ["THE REPUBLIC", "ARTICLE 1"])
+		g.s.phase = "yards"
+		g.s = RunState.create(11)
+		Rules.start_week(g.s)
+		g.show_district()   # laid out by hand, and by the same hole; tools/district_check.gd looks at all twelve and the city
+		await _fills(g, say + "the Rail Yards", ["RAIL YARDS"])
+		while not g.s.is_over():
+			Rules.resolve_week(g.s, load("res://scripts/sim/policies.gd").careful_plan(g.s))
+		g.show_ending()
+		await _fills(g, say + "the end of the first weeks", [])
+		g.s.ending = str(load("res://scripts/sim/data.gd").rows("endings", "endings")[0].id)
+		Screens.ending(g)
+		await _fills(g, say + "an ending", ["CASE CLOSED", "CREDITS"])
+		Screens.credits(g)
+		await _fills(g, say + "the credits", ["Duff Powell", "NEW GAME PLUS", "TITLE"])
+	await _turned_round()
+	Page.hole_px = Vector2.ZERO
+	root.size = Vector2i(1280, 720)
+	st.set_value("text_size", 0)
+	wide_done = true
+
+
+## The same page, still up, when the phone is turned round: its size stays, and only the hole changes sides (Codex, Dec 24:
+## a district page kept its old edges, and END THE WEEK ended up under the camera). Then a reading no phone gives.
+func _turned_round() -> void:
+	var Page = load("res://scripts/ui/district_page.gd")
+	var Screens = load("res://scripts/ui/screens.gd")
+	root.size = Vector2i(844, 390)
+	root.get_node("Settings").set_value("text_size", 1)
+	Page.hole_px = Vector2(50, 0)
+	change_scene_to_file("res://scenes/game.tscn")
+	await _frames(4)
+	var g = current_scene
+	for up in ["the Rail Yards", "the week's report", "the title", "the opening"]:
+		Page.hole_px = Vector2(50, 0)
+		await create_timer(0.6).timeout
+		g.s = RunState.create(11)
+		Rules.start_week(g.s)
+		match up:
+			"the Rail Yards": g.show_district()
+			"the week's report": g.show_report()
+			"the title": g.show_title()
+			"the opening": g._play_opening()
+		await _frames(14)
+		for side in [Vector2(0, 50), Vector2(50, 0), Vector2(0, 50)]:
+			Page.hole_px = side
+			await create_timer(0.6).timeout
+			var say := "844x390, turned round with the hole %s: %s" % ["right" if side.y > 0.0 else "left", up]
+			if up == "the opening":
+				var r: Rect2 = g.opening.skip_btn.get_global_rect()
+				expect(r.end.x <= root.get_visible_rect().size.x * (1.0 - side.y / 844.0), "%s keeps SKIP clear of it (%d)" % [say, int(r.end.x)])
+			else:
+				await _fills(g, say, {"the Rail Yards": ["RAIL YARDS", "END THE WEEK"], "the week's report": ["WEEK"], "the title": ["NEW GAME"]}[up])
+	g.opening.skip()
+	Page.hole_px = Vector2(700, 0)
+	var wide := root.get_visible_rect().size.x
+	expect(is_equal_approx(Page.holes(root).x, wide * 0.2) and Page.edge(root, 24.0) <= wide * 0.2 + 0.5, "a hole of 700 of 844 px is a wrong reading: a fifth of the screen at most (%d of %d)" % [int(Page.holes(root).x), int(wide)])
+
+
+## The title with everything on it a player can have at once: a fight to go back to, endings seen, a note about the save.
+## Then the phone changes shape while it's up.
+func _title_fits(g, say: String) -> void:
+	var SavedFile = load("res://scripts/saved_file.gd")
+	var Screens = load("res://scripts/ui/screens.gd")
+	var needs := ["NO ONE", "FIGHT NOW", "NEW GAME", "SETTINGS", load("res://scripts/config.gd").version_label()]
+	g.show_title()
+	await _frames(14)
+	await _fills(g, say + "the title", needs)
+	var had = {}
+	for path in [g.SAVE_PATH, g.FightSave.PATH, Screens.LEGACY_PATH]:
+		had[path] = FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else null
+	SavedFile.put(g.SAVE_PATH, RunState.create(11).to_json().to_utf8_buffer())
+	SavedFile.put(g.FightSave.PATH, "x".to_utf8_buffer())
+	var c := ConfigFile.new()
+	c.set_value("legacy", "runs", 1)
+	c.save(Screens.LEGACY_PATH)
+	g.save_note = "Your saved run can't be read right now. Restart the game to try again before you start a new one."
+	g.show_title()
+	await _frames(14)
+	needs += ["CONTINUE FIGHT", "ENDINGS", "can't be read"]
+	await _fills(g, say + "the full title", needs)
+	var was := root.size
+	for turn in [Vector2i(1280, 720), Vector2i(1280, 960), was]:
+		root.size = turn
+		await _frames(14)
+		await _fills(g, say + "the full title, turned to %dx%d" % [turn.x, turn.y], needs)
+	g.save_note = ""
+	for path in had:
+		if had[path] == null:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		else:
+			SavedFile.put(path, had[path])
+
+
+## `needs`: words that have to be on the page and in plain sight (or in a list that scrolls to them).
+func _fills(g, what: String, needs: Array) -> void:
+	await _frames(3)
+	var canvas := root.get_visible_rect()
+	var wrong: Array[String] = ScreenFit.problems(g.screen, canvas)
+	if absf(canvas.size.x / canvas.size.y - float(root.size.x) / root.size.y) > 0.01:
+		wrong.append("black bars: the canvas is %dx%d" % [int(canvas.size.x), int(canvas.size.y)])
+	if not g.screen.get_global_rect().encloses(canvas):
+		wrong.append("the screen stops at %s" % g.screen.get_global_rect())
+	var hole: Vector2 = g.DistrictPage.hole_px * canvas.size.x / root.size.x
+	var said := ""
+	var live := 0
+	for c: Control in g.screen.find_children("*", "Control", true, false):
+		if not c.is_visible_in_tree() or c.modulate.a < 0.1 or not (c is Label or c is BaseButton):
+			continue
+		var words := str(c.text).strip_edges() if "text" in c else ""
+		if words == "" and c is Label:
+			continue
+		said += words + "\n"
+		live += int(c is BaseButton and not c.disabled)
+		var name := words.left(24) if words != "" else str(c.name)
+		var r := c.get_global_rect()
+		if r.position.x < hole.x - 0.5 or r.end.x > canvas.size.x - hole.y + 0.5:
+			if hole != Vector2.ZERO:
+				wrong.append("'%s' runs under the camera (%d to %d of %d)" % [name, int(r.position.x), int(r.end.x), int(canvas.size.x)])
+		var up := c.get_parent()
+		while up != g.screen and not (up is ScrollContainer):
+			up = up.get_parent()
+		if up == g.screen and c is Label and r.end.y > canvas.size.y - 4.0:
+			wrong.append("'%s' runs off the bottom (%d of %d)" % [name, int(r.end.y), int(canvas.size.y)])
+	for n in needs:
+		if not str(n).to_upper() in said.to_upper():
+			wrong.append("'%s' isn't on it" % n)
+	if live == 0:
+		wrong.append("nothing on it can be pressed")
+	expect(wrong.is_empty(), what + " fills the screen" + ("" if wrong.is_empty() else ": " + "; ".join(wrong)))
+	if "shots" in OS.get_cmdline_user_args():
+		root.get_texture().get_image().save_png("/tmp/lp/w_%s.png" % what.validate_filename().replace(" ", "_"))
 
 
 func _touch_first_weeks() -> void:

@@ -53,13 +53,14 @@ var support := 0
 var mood := ""
 var toast: Control
 var shape := Vector2i.ZERO   # the canvas this page was laid out for
+var hole := Vector2.ZERO     # and what the phone took off its sides then
 var misfits: Array[String] = []   # words too long for their box even at the smallest size (tools/district_check.gd)
 
 
 # ---------- opening it ----------
 
-## The canvas is as wide as the phone, so a long phone shows more of the place instead of black bars. Between 4:3 and
-## a bit past 20:9; anything beyond that gets bars. Every other screen stays 1280x720 (game.gd _clear puts it back).
+## The canvas is as wide as the phone, so a long phone shows more of the place instead of black bars. The other screens
+## start from 1280x720 and grow the same way (project.godot, stretch aspect "expand"; game.gd _clear puts it back).
 static func canvas_for(win: Window, wide: bool) -> Vector2i:
 	if not wide:
 		return Vector2i(1280, 720)
@@ -73,6 +74,31 @@ static func fit_canvas(win: Window, wide: bool) -> void:
 	var base := canvas_for(win, wide)
 	if win.content_scale_size != base:
 		win.content_scale_size = base
+
+
+static var hole_px := Vector2.ZERO   # tools/qol_check.gd: a camera hole this many pixels deep on the left, on the right
+
+## What the phone takes off the left and the right (camera hole, rounded corners), in canvas units with a little air. All
+## of it: a 50 px hole on an 844 px phone is 92 units, and stopping at 90 left words under it (Codex, Dec 24). Only a
+## number no phone has, more than a fifth of the screen, is taken as a mistake.
+static func holes(win: Window) -> Vector2:
+	var px := hole_px
+	if OS.has_feature("mobile") and win.size.x > 0:
+		var safe := DisplayServer.get_display_safe_area()
+		px = Vector2(safe.position.x, win.size.x - safe.end.x)
+	var wide := win.get_visible_rect().size.x
+	var out := Vector2.ZERO
+	for side in 2:
+		if px[side] > 0.0:
+			out[side] = minf(px[side] * wide / maxf(1.0, win.size.x) + 8.0, wide * 0.2)
+	return out
+
+
+## How far words and buttons keep from the sides on every other screen: `least`, or past the camera hole. The same on
+## both sides, so turning the phone round never puts the hole over a word.
+static func edge(win: Window, least: float) -> float:
+	var h := holes(win)
+	return maxf(least, maxf(h.x, h.y))
 
 
 static func open(game, district: String, rustle := true) -> void:
@@ -101,14 +127,9 @@ func _measure() -> void:
 	var v := g.get_viewport_rect().size as Vector2
 	W = v.x
 	H = v.y
-	L = 24.0
-	R = W - 24.0
-	var win: Window = g.get_window()
-	if OS.has_feature("mobile") and win.size.x > 0:   # keep clear of the camera hole and the rounded corners
-		var safe := DisplayServer.get_display_safe_area()
-		var k := W / win.size.x
-		L = maxf(L, minf(safe.position.x * k + 8.0, 90.0))
-		R = minf(R, W - minf((win.size.x - safe.end.x) * k + 8.0, 90.0))
+	hole = holes(g.get_window())   # keep clear of the camera hole and the rounded corners
+	L = maxf(24.0, hole.x)
+	R = W - maxf(24.0, hole.y)
 	B = H - 112.0
 
 

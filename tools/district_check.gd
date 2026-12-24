@@ -8,7 +8,8 @@ const Campaign = preload("res://scripts/sim/campaign.gd")
 const Data = preload("res://scripts/sim/data.gd")
 const Rules = preload("res://scripts/sim/rules.gd")
 const ScreenFit = preload("res://tools/screen_fit.gd")
-const SHAPES := [Vector2i(1280, 720), Vector2i(1560, 720), Vector2i(1280, 960)]
+const SHAPES := [Vector2i(1280, 720), Vector2i(1560, 720), Vector2i(1280, 960), Vector2i(1561, 720)]
+const HOLES := {Vector2i(1561, 720): Vector2(92, 40)}   # the long phone again, with a deep camera hole on the left and round corners on the right
 const MIN_TOUCH := 60.0
 const MIN_TEXT := 18
 
@@ -48,9 +49,20 @@ func _city_run():
 	return s
 
 
+func _hole(px: Vector2) -> void:
+	load("res://scripts/ui/district_page.gd").hole_px = px
+
+
 func _look(from: Node, name: String) -> void:
 	pages += 1
 	var view := root.get_visible_rect()
+	var hole: Vector2 = load("res://scripts/ui/district_page.gd").hole_px * view.size.x / root.size.x
+	for c: Control in from.find_children("*", "Control", true, false):
+		if hole == Vector2.ZERO or not (c is Label or c is BaseButton) or not c.is_visible_in_tree() or c.has_meta("scenery") or (c is Label and c.text.strip_edges() == ""):
+			continue
+		var r := c.get_global_rect()
+		if r.position.x < hole.x - 0.5 or r.end.x > view.size.x - hole.y + 0.5:
+			_note("under the camera hole: %s '%s' %d to %d" % [c.name, str(c.text).left(24) if "text" in c else "", int(r.position.x), int(r.end.x)], name)
 	for p in ScreenFit.problems(from, view):
 		_note("out of reach: %s" % p, name)
 	for b: BaseButton in from.find_children("*", "BaseButton", true, false):
@@ -79,6 +91,7 @@ func _run() -> void:
 	var st = root.get_node("Settings")
 	for shape in SHAPES:
 		root.size = shape
+		_hole(HOLES.get(shape, Vector2.ZERO))
 		for size in st.TEXT_SCALES.size():
 			st.values = st.DEFAULTS.duplicate()
 			st.values["text_size"] = size
@@ -318,6 +331,7 @@ func _press(b: BaseButton) -> bool:
 ## The city by touch: every open place from the map and back, one job given, moved, and taken off, then the week ended.
 func _by_touch() -> void:
 	root.size = Vector2i(1560, 720)
+	_hole(Vector2.ZERO)
 	change_scene_to_file("res://scenes/game.tscn")
 	await _frames(4)
 	g = current_scene
