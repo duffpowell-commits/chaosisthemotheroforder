@@ -4,6 +4,10 @@ Design decisions and idea intake, newest first. Build progress lives in `tasks/t
 and the CLAUDE.md handoff; this is the why behind them.
 
 
+## 2026-12-24: shields face front
+- **Riot shields and marksmen's rifles were on their backs.** The rules always counted a shield as in front of him; the picture had it behind.
+  They now sit where he looks.
+
 ## 2026-12-24: the app has its own icon
 - **Duff: "make the sun redder", then "Clearly red".** The cracked sun over the smoke from PR #40, with the sun recoloured to the
   movement's red. Cracks, smoke and ground are the pictures from that PR, pixel for pixel. Android only: plain, layered and
