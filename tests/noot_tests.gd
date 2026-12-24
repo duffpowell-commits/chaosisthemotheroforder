@@ -2236,3 +2236,79 @@ func test_not_enough_agrees_with_the_rules() -> void:
 				check(could.size() == anyone, "%s: no warning, and anyone can go (%s)" % [at, could])
 			else:
 				check(could == j.movers, "%s: a warning, and only %s can go (the page says %s)" % [at, could, j.movers])
+
+
+# ---------- One Night in Port Varga (scripts/jam/): walking somebody out ----------
+
+const Night = preload("res://scripts/jam/night.gd")
+
+
+func walk_fight(picked := "dark") -> RefCounted:
+	var b = Battle.create_mission(Night.job_two(9, picked, []))
+	for g in b.alive_units(Battle.REGIME):
+		g.hp = 0   # an empty street: these tests are about her, the plates and the line
+	return b
+
+
+func her_in(b):
+	return b.units.filter(func(u): return u.asset)[0]
+
+
+func test_the_plates_cost_whoever_has_them_an_action() -> void:
+	var b = walk_fight()
+	var her = her_in(b)
+	var you = b.alive_units(Battle.US).filter(func(u): return u.is_you)[0]
+	check(her.carries and her.ap == 1 and you.ap == 2, "she starts with the plates and one action (%d)" % her.ap)
+	check(b.reachable(her, 2).values().max() == Battle.ASSET_PACE, "and walks %d tiles with it" % Battle.ASSET_PACE)
+	check(not b.can_subdue(her, you) and not b.overwatch(her) and b.sneak_reach(her).is_empty(), "she doesn't fight")
+	you.pos = her.pos + Vector2i(1, 0)
+	check(b.can_take_load(you) and b.take_load(you) and you.carries and not her.carries and you.ap == 1, "whoever is beside her can take them for one action")
+	b.end_turn()
+	check(you.ap == 1 and her.ap == 2, "next turn the weight is on the other one (%d, %d)" % [you.ap, her.ap])
+	you.hp = 1
+	b._drop_load(you)
+	check(b.load_at == you.pos and b.can_take_load(her), "put down where they fell, and anyone beside them can pick them up")
+
+
+func test_the_line_comes_on_and_takes_whoever_it_reaches() -> void:
+	var b = walk_fight()
+	var her = her_in(b)
+	var from: int = b.line_y
+	b.end_turn()
+	check(b.line_y == from + 1, "a row a turn (%d to %d)" % [from, b.line_y])
+	b.alarm = true
+	b.end_turn()
+	check(b.line_y == from + 3, "two once the alarm has gone (%d)" % b.line_y)
+	check(her.cuffed and b.lost and not b.objective_done(), "she was on row 1 and stood still: they have her")
+	check(b.load_at.x < 0 and not b.load_out, "and the plates")
+	var r: Dictionary = b.mission_result()
+	check("Halina" in r.left and not "Halina" in r.dead, "taken, not dead: %s" % [r.left])
+	b = walk_fight()
+	her = her_in(b)
+	her.pos = Vector2i(4, Battle.H - 1)
+	check(b.leave(her) and b.objective_done() and b.load_out, "off the south edge she is out, plates and all")
+
+
+func test_the_canal_stops_feet_and_nothing_else() -> void:
+	var b = walk_fight()
+	var bank := Vector2i(6, 5)
+	check(b.tile(Vector2i(6, 6)) == Battle.WATER and not b.standable(Vector2i(6, 6)), "nobody walks on water")
+	check(b.line_of_sight(bank, Vector2i(6, 8)) and b.cover_against(bank, Vector2i(6, 8)) == Battle.FLOOR, "everybody sees across it, and it hides nobody")
+
+
+func test_a_night_is_kept_word_for_word() -> void:
+	var n = Night.new()
+	n.seed_value = 41
+	n.stage = "two"
+	n.pick("air")
+	n.one = {"success": true, "hurt": ["Mara"], "kills": 1}
+	var b = Battle.create_mission(n.meta().params)
+	b.end_turn()
+	check(n.keep_fight(b), "saved")
+	var m = Night.load_saved()
+	check(m != null and m.to_text() == n.to_text(), "the same night comes back")
+	var c = Battle.from_dict(m.meta().resume)
+	check(c.turn == b.turn and c.line_y == b.line_y and her_in(c).carries, "and the fight as it stood")
+	check(c.units.filter(func(u): return u.name == "Mara")[0].hp == 1 and c.units.all(func(u): return u.name != "Kesh"), "Mara was hurt earlier, Kesh is at the radio")
+	load("res://scripts/saved_file.gd").drop(Night.PATH)
+	check(Night.load_saved() == null, "and gone when dropped")

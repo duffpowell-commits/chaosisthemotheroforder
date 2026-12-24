@@ -293,6 +293,119 @@ def lantern_march():
     masts(m)
     return m
 
+# ---------- Saltmarket by night: Plate Row, from the print works to the canal (the short game's second job) ----------
+def roll(m,x,y,z,r,L,rot=0):
+    """a roll of newsprint on its side"""
+    Rm=R(0,rot,0);d=Rm@a_([L/2,0,0]);c=CREAM*u(.86,1.0)
+    tube(m,[tuple(a_([x,y+r,z])-d),tuple(a_([x,y+r,z])+d)],r,c,26,edge=.25,sub=.5)
+    for sg in(-1,1): tube(m,[tuple(a_([x,y+r,z])+d*sg*1.0),tuple(a_([x,y+r,z])+d*sg*1.012)],r*.24,WOOD*.7,12)
+    for f in(-.55,.55): tube(m,[tuple(a_([x,y+r,z])+d*(f-.03)),tuple(a_([x,y+r,z])+d*(f+.03))],r*1.008,WOOD*.95,26)
+def bundles(m,x,z,n,rot=0):
+    """tomorrow's paper, tied and stacked"""
+    k=0
+    while k<n:
+        yy=(k//4)*.22;dx,dz=[(-.24,-.2),(.24,-.2),(-.24,.2),(.24,.2)][k%4];Rm=R(0,rot+u(-5,5),0);p=a_([x,yy+.11,z])+Rm@a_([dx,0,dz])
+        box(m,(.44,.2,.36),p,CREAM*u(.8,1.0),Rm,ch=.012);box(m,(.05,.21,.37),p,WOOD*.7,Rm,ch=0);box(m,(.45,.21,.04),p,WOOD*.7,Rm,ch=0);k+=1
+def barge(m,x0,x1,z,c,cabin=True):
+    """a canal boat, moored: it lies on the water and everybody can see over it"""
+    w=.78;L=x1-x0;xc=(x0+x1)/2
+    for sz in(-1,1):
+        box(m,(L-.9,.42,.09),(xc,.2,z+sz*w),c,ch=.02,step=.5);box(m,(L-.7,.07,.14),(xc,.44,z+sz*w),c*1.35,ch=.02,step=.6)
+    for sg in(-1,1):
+        for sz in(-1,1): tube(m,[(xc+sg*(L/2-.47),.22,z+sz*w),(xc+sg*(L/2-.12),.24,z+sz*.42),(xc+sg*L/2,.3,z)],.13,c*.95,8)
+        box(m,(.9,.06,w*1.5),(xc+sg*(L/2-.62),.36,z),WOOD*.8,ch=0,step=.5);lathe(m,[(0,0),(.05,0),(.05,.22),(.09,.24),(.09,.3),(0,.3)],(xc+sg*(L/2-.55),.38,z),IRON*1.6)
+    box(m,(L-1.4,.05,w*1.8),(xc,.12,z),WOOD*.4,ch=0,step=.6)
+    if cabin:
+        box(m,(L*.5,.62,1.1),(xc-.2,.62,z),c*.8,ch=.04,step=.4);box(m,(L*.53,.06,1.24),(xc-.2,.96,z),CREAM*.62,ch=.03,step=.5)
+        for k in range(4): box(m,(.3,.22,.03),(xc-.2-L*.19+k*L*.127,.68,z+.56),WARMGLASS if k!=2 else NIGHTGLASS,ch=0,em=.7 if k!=2 else 0)
+        tube(m,[(xc+L*.14,.98,z-.2),(xc+L*.14,1.35,z-.2)],.06,IRON*1.3,8)
+    else:
+        for k in range(5): crate(m,x0+.95+k*(L-1.9)/4.2,.14,z+u(-.12,.12),(.62,.44+.12*(k%2),.7),u(-9,9))
+def housefront(m,x,z,w,d,h,c,nx,ny,facing='s',shop=None):
+    """a brick house with lit windows; facing s (its front to us) or e (the west side of the street)"""
+    if facing=='s':
+        box(m,(w,h,d),(x,h/2,z),c,ch=.05,step=.55);zf=z+d/2;box(m,(w+.25,.22,d+.2),(x,h+.02,z),STONE*.75,ch=.03,step=.7);box(m,(w+.06,.12,.12),(x,2.9,zf+.03),STONE*.7,ch=.02,step=.7)
+        windows(m,x-(nx-1)*.62,3.75,zf+.01,nx,ny,1.24,1.75,.62,1.05,.5,STONE*.75)
+    else:
+        box(m,(d,h,w),(x,h/2,z),c,ch=.05,step=.55);xf=x+d/2;box(m,(d+.25,.22,w+.1),(x,h+.02,z),STONE*.75,ch=.03,step=.7);box(m,(.14,.13,w),(xf+.03,2.95,z),STONE*.7,ch=.02,step=.7)
+        for j in range(ny):
+            for q in range(nx):
+                zz=z-(nx-1)*.62+q*1.24;yy=3.95+j*1.75;on=kit.rng.random()<.5
+                box(m,(.06,1.2,.8),(xf+.01,yy,zz),STONE*.75,ch=0);box(m,(.06,1.04,.64),(xf+.03,yy,zz),WARMGLASS if on else NIGHTGLASS,ch=0,em=.6 if on else 0);box(m,(.05,1.04,.05),(xf+.07,yy,zz),c*.5,ch=0);box(m,(.18,.09,.95),(xf+.07,yy-.64,zz),STONE*.8,ch=0)
+        if shop is not None:
+            box(m,(.08,1.7,w*.62),(xf+.02,1.45,z-w*.12),shop,ch=0,em=.45 if shop is WARMGLASS else 0,step=.7)
+            for q in range(4): box(m,(.12,1.75,.07),(xf+.05,1.45,z-w*.12+(q-1.5)*w*.2),WOOD*.6,ch=0)
+            box(m,(.1,2.2,.8),(xf+.02,1.1,z+w*.34),TEAL*.7,ch=.02)
+def plate_row():
+    m=M()
+    # what stands on the street. North bank: newsprint, the paper's van, a shut stall, a tea stall
+    x,z=mid(0,1,0,1)
+    for (dy,dz) in((0,-.46),(0,.46),(.80,0)): roll(m,x,dy,z+dz,.46,1.82,u(-2,2))
+    for sg in(-1,1): box(m,(.3,.14,.2),(x+sg*.6,.07,z+.98),WOOD*.8,R(0,0,0),ch=.02)
+    van(m,*mid(11,12,0,1),hexc('c9c2ab')*.9,RED);x,z=mid(11,12,0,1);box(m,(1.1,.3,.05),(x,1.2,z+1.02),RED,ch=0)
+    stall(m,*mid(4,5,3,4),[RED,CREAM],[SALT[0],SALT[3],SALT[2]]);kiosk(m,*mid(11,12,4,5),hexc('2f5a57'),GOLD*.85,'TEA')
+    p=W(4,1);bundles(m,p[0],p[2],15,6);p=W(10,2);bundles(m,p[0]-.02,p[2],12,-8);p=W(1,3);roll(m,p[0],0,p[2],.41,.92,64);p=W(9,4);fishcrates(m,p[0],p[2],3)
+    p=W(1,5);barrel(m,p[0]-.2,p[2]+.1,TEAL*.9);barrel(m,p[0]+.26,p[2]-.14,OCHRE*.9)
+    # south bank: a fish stall, ice chests, crates, a loading deck
+    stall(m,*mid(5,6,9,10),[TEAL,CREAM],[hexc('9fb2bc'),SALT[1],hexc('a9b9c4')])
+    x,z=mid(0,1,10,11);tarp(m,x,z,1.72,1.72,1.7,TARP)
+    a=W(9,10);b=W(10,11);deck(m,a[0]-.5,b[0]+.5,a[2]-.5,b[2]+.5)
+    p=W(1,8);crate(m,p[0],0,p[2],(.86,.7,.8),7);p=W(7,8);fishcrates(m,p[0],p[2],3);p=W(12,9);barrel(m,p[0]-.2,p[2]-.12,SLATE);barrel(m,p[0]+.24,p[2]+.12,RED*.8);p=W(3,11);sacks(m,p[0],p[2])
+    p=W(7,12);crate(m,p[0]-.04,0,p[2],(.84,.6,.78),-9);crate(m,p[0]+.08,.62,p[2],(.5,.3,.44),18);p=W(12,12);sacks(m,p[0],p[2],hexc('857350'))
+    # the canal: stone lips, mooring posts, a timber bridge and a lock gate you can walk along
+    zN,zS=-3.5,-1.5
+    for zz,sg in((zN,-1),(zS,1)):
+        for (x0,x1) in((-22,-4.05),(-1.95,2.95),(4.05,22)):
+            n=max(1,int((x1-x0)/1.1))
+            for k in range(n): box(m,((x1-x0)/n*.97,.13,.30),(x0+(k+.5)*(x1-x0)/n,.055,zz+sg*.02),STONE*u(.66,.84),ch=.03,step=.5)
+    for x in(-6.2,-1.3,2.2,4.8,6.6): lathe(m,[(0,0),(.1,0),(.085,.3),(.13,.36),(.13,.44),(0,.47)],(x,.1,zN+.06),IRON*1.5,edge=[0,0,0,.6,.8,0])
+    for x in(-6.4,.4,5.6): lathe(m,[(0,0),(.1,0),(.085,.3),(.13,.36),(.13,.44),(0,.47)],(x,.1,zS-.06),IRON*1.5,edge=[0,0,0,.6,.8,0])
+    for k in range(15): box(m,(2.06,.06,.146),(-3.0,.05,zN-.05+(k+.5)*.14),WOOD*u(.72,1.05),R(0,u(-1,1),0),ch=.012,step=.5)
+    for x in(-4.04,-1.96):
+        box(m,(.14,.16,2.5),(x,.08,-2.5),WOOD*.6,ch=.02,step=.5);tube(m,[(x,.95,zN),(x,.95,zS)],.045,WOOD*1.05,8);tube(m,[(x,.55,zN),(x,.55,zS)],.03,WOOD*.9,6)
+        for zz in(zN+.08,-2.5,zS-.08): box(m,(.11,1.0,.11),(x,.5,zz),WOOD*.95,ch=.02);box(m,(.15,.05,.15),(x,1.02,zz),WOOD*1.1,ch=.01)
+    paper(m,(-4.10,1.3,zS-.10),.16,LANTERN);tube(m,[(-4.04,1.02,zS-.08),(-4.04,1.14,zS-.08)],.02,IRON,5)
+    for k in range(4): box(m,(.23,.07,2.2),(3.11+k*.26,.07,-2.5),WOOD*u(.7,1.0),ch=.012,step=.5)
+    box(m,(.16,.34,2.3),(2.95,.1,-2.5),TEAL*.7,ch=.03,step=.5);tube(m,[(4.06,.1,zN),(4.06,.92,zN),(4.06,.92,zS),(4.06,.1,zS)],.032,OCHRE,8)
+    tube(m,[(4.06,.52,zN),(4.06,.52,zS)],.024,OCHRE,6)
+    for zz,sg in((zN+.10,-1),(zS-.10,1)): tube(m,[(2.62,.1,zz),(2.62,.72,zz)],.05,IRON*1.5,8);tube(m,[(2.62,.74,zz-.2),(2.62,.74,zz+.2)],.022,RED,6);tube(m,[(2.44,.74,zz),(2.80,.74,zz)],.022,RED,6)
+    barge(m,-1.75,1.35,-2.62,hexc('7a2f2a'));barge(m,5.0,10.4,-2.7,hexc('2f5a57'),False);barge(m,-13.4,-8.2,-2.5,hexc('46506b'))
+    # north: the print works, its presses still warm, and the street the police come down
+    box(m,(7.0,7.4,4),(-4.6,3.7,-12.7),BRICK*.74,ch=.05,step=.6);box(m,(7.3,.28,4.2),(-4.6,7.45,-12.7),STONE*.85,ch=.04,step=.7);box(m,(7.05,.7,.1),(-4.6,.35,-10.67),STONE*.5,ch=.03,step=.7)
+    for k in range(5): box(m,(.3,7.1,.14),(-7.95+k*1.68,3.6,-10.66),BRICK*.95,ch=.03,step=.6)
+    for k in range(4):
+        x=-7.11+k*1.68;on=k!=3
+        if k==2: box(m,(1.1,2.3,.07),(x,1.2,-10.66),hexc('ffc56e'),ch=0,em=.8);box(m,(1.35,.14,.3),(x,2.46,-10.6),STONE,ch=.03);box(m,(1.5,.1,.5),(x,.06,-10.4),STONE*.8,ch=.03)
+        else:
+            box(m,(1.2,1.7,.07),(x,1.75,-10.66),WARMGLASS if on else NIGHTGLASS,ch=0,em=.6 if on else 0,step=.6)
+            for q in(-.3,0,.3): box(m,(.045,1.7,.05),(x+q,1.75,-10.61),IRON,ch=0)
+            box(m,(1.2,.045,.05),(x,1.9,-10.61),IRON,ch=0)
+        for j in range(2): box(m,(1.0,1.15,.06),(x,4.7+j*1.7,-10.66),WARMGLASS if (k+j)%3==0 else NIGHTGLASS,ch=0,em=.5 if (k+j)%3==0 else 0);box(m,(1.2,.1,.2),(x,4.05+j*1.7,-10.6),STONE*.8,ch=0);box(m,(.05,1.15,.05),(x,4.7+j*1.7,-10.62),IRON,ch=0)
+    box(m,(5.4,.86,.14),(-4.6,3.38,-10.6),hexc('24303f'),ch=.02);sign(m,'PRINT ROOM' if 0 else 'PRESS',-4.6,3.10,-10.5,.58,CREAM,.5)
+    housefront(m,5.6,-12.6,4.6,4,6.4,PLUM*.95,3,2);box(m,(1.5,1.6,.07),(4.6,1.35,-10.57),NIGHTGLASS,ch=0);box(m,(.9,2.2,.08),(6.5,1.1,-10.57),TEAL*.65,ch=.02)
+    for (x,z) in((.4,-13.2),(2.2,-14.6)):
+        van(m,x,z,NAVY*1.1,CREAM*.8)
+        for sx,c in((-.42,hexc('6aa8ff')),(.42,hexc('ff5a48'))): box(m,(.32,.14,.22),(x+sx,2.06,z-.1),c,ch=0,em=1)
+        for sx in(-.55,.55): box(m,(.28,.16,.04),(x+sx,.82,z+1.03),hexc('fff0c8'),ch=0,em=1)
+    # west: a terrace that stops at the water and starts again
+    cols=[hexc('6d4d3c'),TEAL*.62,BRICK*.85,PLUM*.9]
+    for k,(zc,w,h) in enumerate(((2.6,3.9,7.2),(-6.0,4.7,7.8))): housefront(m,-8.55,zc,w,2.4,h,cols[k],3,2,'e',WARMGLASS if k else NIGHTGLASS)
+    for k in range(9): box(m,(.95,.035,.38),(-6.95,2.72,-7.7+k*.38),([RED,CREAM])[k%2],R(0,0,-22),ch=0)
+    housefront(m,-13.5,-6.5,6,6,8.6,hexc('4f4a63'),3,2,'e');housefront(m,-13.5,3.0,5,6,8.2,BRICK*.6,3,2,'e')
+    # washing across the end of the canal, bulbs over the stalls
+    bulbs(m,(-7.2,4.2,-4.2),(-7.2,4.1,-.4),5,.35);bulbs(m,(-7.1,4.4,-8.4),(-2.0,4.9,-10.5),6,.5);bulbs(m,(7.3,3.6,-9.4),(7.3,3.5,-4.2),6,.4,lanterns=True)
+    # east: kept low. A kerb, a rail along the quay, sheds
+    ex=7.4
+    for (z0,z1) in((-24,-3.7),(-1.3,6)):
+        box(m,(.35,.42,z1-z0),(ex,.2,(z0+z1)/2),STONE*.6,ch=.05,step=.6);n=int((z1-z0)/1.6)
+        for k in range(n+1): tube(m,[(ex,.4,z0+k*(z1-z0)/n),(ex,1.2,z0+k*(z1-z0)/n)],.03,IRON*1.6,6)
+        for yy in(.75,1.17): tube(m,[(ex,yy,z0),(ex,yy,z1)],.022,IRON*1.7,5,sub=2)
+    box(m,(3.4,2.2,4.4),(10.4,1.1,-7.2),TEAL*.55,ch=.05,step=.5);box(m,(3.7,.1,4.7),(10.4,2.27,-7.2),SLATE*.8,R(0,0,-5),ch=.03,step=.6);box(m,(3.0,2.0,4.0),(10.2,1.0,2.4),BRICK*.6,ch=.05,step=.5);box(m,(3.3,.1,4.3),(10.2,2.07,2.4),SLATE*.7,R(0,0,-5),ch=.03,step=.6)
+    for zc in(-6.4,-8.0): box(m,(.06,.9,.9),(8.67,1.25,zc),WARMGLASS,ch=0,em=.5)
+    for z in(-9.4,-4.2): tube(m,[(7.3,0,z),(7.3,3.6,z)],[.06,.045],IRON*1.3,8)
+    masts(m)
+    return m
+
 def marchers():
     """the head of the march: a knot of students with paper lanterns behind a banner. It moves up the road, so it brings its own light"""
     m=M();r=np.random.default_rng(4);kit.rng=r
@@ -323,10 +436,11 @@ def pack_marchers():
 S,N,C,MOON=Y.WARM_S,Y.WARM_N[:1],Y.COLD_N,Y.MOON
 PLACES={
  'permit_office':(permit_office,[S+[lamp((-1.0,1.95,-2.4),1.9,3.4),lamp((3.2,2.2,1.3),1.3,4.0)],N+[lamp((-.5,1.6,-8.2),1.9,5.0,.2),lamp((-5.0,1.95,-6.4),1.7,3.4),lamp((4.0,1.95,-6.4),1.7,3.4)],C,MOON]),
+ 'plate_row':(plate_row,[S+[lamp((-1.0,1.95,.3),1.8,3.6),lamp((-4.0,1.3,-1.3),1.0,3.2,.1)],N+[lamp((-3.75,1.9,-10.2),2.6,6.5,.35),lamp((-2.0,1.95,-5.7),1.7,3.4),lamp((5.0,2.0,-4.0),1.6,3.8,.2),lamp((.4,1.0,-11.6),2.2,7.0,.15,(.4,0,-7.0),50)],C,MOON]),
  'lantern_march':(lantern_march,[S+[lamp((5.0,2.0,1.1),1.8,4.4,.2),lamp((-6.5,2.4,3.4),1.4,4.5,.25)],N+[lamp((-.5,4.4,-9.8),2.0,8.0,.4),lamp((5.0,2.0,-5.9),1.8,4.2,.2),lamp((-5.0,2.0,-5.9),1.4,3.6,.2)],C,MOON]),
 }
 if __name__=='__main__':
-    me=sys.argv[1];quick='quick' in sys.argv;Y.MAP=next(q for q in json.load(open(os.path.join(Y.ROOT,'data','missions.json')))['missions'] if q['id']==me)['map']
+    me=sys.argv[1];quick='quick' in sys.argv;Y.MAP=next(q for f in('missions','jam') for q in json.load(open(os.path.join(Y.ROOT,'data',f+'.json')))['missions'] if q['id']==me)['map']
     Y.DIR=f'/tmp/painted/{me}/';os.makedirs(Y.DIR,exist_ok=True);make,Y.GROUPS=PLACES[me]
     def built():
         kit.rng=np.random.default_rng(7);m=make();V=np.concatenate(m.v)

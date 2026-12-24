@@ -41,7 +41,8 @@ static func row(name: String, key: String, id: String) -> Dictionary:
 
 
 static func mission(id: String) -> Dictionary:
-	return row("missions", "missions", id)
+	var m := row("missions", "missions", id)
+	return m if not m.is_empty() else row("jam", "missions", id)   # jobs that belong to the short game (data/jam.json), not to the campaign
 
 
 static func district(id: String) -> Dictionary:
