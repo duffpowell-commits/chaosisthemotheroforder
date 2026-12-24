@@ -1010,48 +1010,36 @@ func test_textures_ship_lossy() -> void:
 					check(txt.contains("compress/mode=1"), "lossy import: %s/%s (run tools/texture_policy.py)" % [dir, f])
 
 
-## In a browser a dropped save is emptied, not removed: the browser's own copy trips over a file that vanishes (saved_file.gd).
-func test_browser_empties_a_dropped_save() -> void:
+## Saves are written and dropped so that a failed write loses nothing, and a browser never sees a file vanish (saved_file.gd).
+func test_saves_survive_a_failed_write() -> void:
 	const SF = preload("res://scripts/saved_file.gd")
 	var was: bool = SF.empties
 	var p := "user://test_drop.save"
-	var write := func():
-		var f := FileAccess.open(p, FileAccess.WRITE)
-		f.store_string("a run")
-		f.close()
+	var text := func() -> String: return FileAccess.get_file_as_string(p)
+	for web in [true, false]:
+		var on := "browser" if web else "phone"
+		SF.empties = web
+		check(SF.put(p, "a run".to_utf8_buffer()) and SF.has(p) and text.call() == "a run", on + ": a save is written")
+		check(SF.put(p, "a newer run".to_utf8_buffer()) and text.call() == "a newer run", on + ": over an older one")
+		for how in ["open", "short"]:
+			SF.breaks = [how]
+			check(not SF.put(p, "never kept".to_utf8_buffer()), "%s: a write that breaks (%s) says so" % [on, how])
+			check(text.call() == "a newer run", "%s: and the last good save is still there (%s)" % [on, how])
+		check(not FileAccess.file_exists(p + ".new"), on + ": no half file is left behind")
+		check(SF.put(p, "a run".to_utf8_buffer()) and text.call() == "a run", on + ": the next try works")
 	SF.empties = true
-	write.call()
-	check(SF.has(p), "a written file is a save")
-	SF.drop(p)
-	check(FileAccess.file_exists(p) and not SF.has(p), "browser: the file stays, empty, and counts as no save")
-	write.call()
-	SF.set_aside(p, p + ".old")
-	check(not SF.has(p) and FileAccess.get_file_as_string(p + ".old") == "a run", "browser: set aside is a copy, then a drop")
-	# Codex, Dec 23: when a write is refused or cut off, nothing is lost and nothing is removed instead.
-	var text := func(q: String) -> String: return FileAccess.get_file_as_string(q)
-	write.call()
-	SF.breaks = "open"
-	check(not SF.drop(p) and text.call(p) == "a run", "browser: a refused drop says so, and the save is as it was")
-	check(not SF.set_aside(p, p + ".old") and text.call(p) == "a run" and text.call(p + ".old") == "a run", "browser: a refused set-aside keeps both files")
-	var f2 := FileAccess.open(p, FileAccess.WRITE)
-	f2.store_string("a newer run")
-	f2.close()
-	for how in ["open", "short"]:
-		SF.breaks = how
-		check(not SF.set_aside(p, p + ".old"), "browser: a set-aside that breaks (%s) says so" % how)
-		check(text.call(p) == "a newer run" and text.call(p + ".old") == "a run", "browser: and keeps the save and the older one (%s)" % how)
-	SF.breaks = ""
-	check(SF.set_aside(p, p + ".old") and not SF.has(p) and text.call(p + ".old") == "a newer run", "browser: the next try works")
+	SF.breaks = ["short", "open"]   # cut off, and then it can't be put back either
+	check(not SF.put(p, "never kept".to_utf8_buffer()), "browser: a save that can't be put back is never called saved")
+	SF.breaks = []
+	check(SF.put(p, "a run".to_utf8_buffer()), "browser: and the next save goes through")
+	SF.breaks = ["open"]
+	check(not SF.drop(p) and text.call() == "a run", "browser: a refused drop says so, and the save is as it was")
+	check(SF.drop(p) and FileAccess.file_exists(p) and not SF.has(p), "browser: a dropped file stays, empty, and counts as no save")
 	SF.empties = false
-	write.call()
-	SF.set_aside(p, p + ".old")
-	check(not FileAccess.file_exists(p) and FileAccess.get_file_as_string(p + ".old") == "a run", "phone: set aside is a rename, over the older one")
-	write.call()
-	SF.drop(p)
-	SF.drop(p + ".old")
-	SF.drop(p)   # nothing there: fine
-	check(not FileAccess.file_exists(p) and not FileAccess.file_exists(p + ".old"), "phone: the file is removed")
+	SF.put(p, "a run".to_utf8_buffer())
+	check(SF.drop(p) and not FileAccess.file_exists(p) and SF.drop(p), "phone: a dropped file is removed")
 	SF.empties = was
+	SF.breaks = []
 	# Nothing else in the game removes a file by itself. The updater's APK is Android only.
 	var stack := ["res://scripts"]
 	while not stack.is_empty():

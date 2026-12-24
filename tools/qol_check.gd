@@ -375,11 +375,11 @@ func _fight_save_checks() -> void:
 	t._set_paused(true)
 	await _frames(2)
 	var out: Button = t.pause_layer.find_child("replan", true, false)
-	SF.breaks = "open"
+	SF.breaks = ["open"]
 	out.pressed.emit()
 	await _frames(6)
 	expect(current_scene == t and paused and FightSave.exists() and out.text.begins_with("Couldn't"), "browser: if the fight can't be dropped you stay in it, and the button says so")
-	SF.breaks = ""
+	SF.breaks = []
 	out.pressed.emit()
 	await _frames(6)
 	g = current_scene
@@ -387,21 +387,40 @@ func _fight_save_checks() -> void:
 	g._continue_run()
 	await _frames(3)
 	expect(g.where == "district" and g.s.week == 2 and g.plan.size() == 2, "browser: Continue replays week 2 with its plan")
-	var op: int = g.plan.keys()[1]
-	g.plan.erase(g.plan.keys()[0])
-	expect(g._save_plan(), "browser: one job is left on disk")
-	SF.breaks = "open"
-	g.screen.get_node("page")._send({"action": g.plan[op].action, "zone": g.plan[op].zone, "person": ""}, op, true)
+	var disk := func() -> String: return FileAccess.get_file_as_string(g.PLAN_PATH)
+	var op := 0
+	for pair in [[g.plan.keys()[1], ["open", "short"]], [g.plan.keys()[0], ["open"]]]:   # two jobs down to one, then to none
+		op = pair[0]
+		var job := {"action": g.plan[op].action, "zone": g.plan[op].zone, "person": ""}
+		var given: String = disk.call()
+		for how in pair[1]:
+			SF.breaks = [how]
+			g.screen.get_node("page")._send(job, op, true)
+			await _frames(3)
+			expect(g.message.text == g.CANT_SAVE and g.plan.has(op) and disk.call() == given, "browser: a job that can't be taken back stays given, on the page and on disk (%d jobs, %s)" % [g.plan.size(), how])
+		g.screen.get_node("page")._send(job, op, true)
+		await _frames(3)
+		expect(g.message.text == "" and not g.plan.has(op) and disk.call() != given, "browser: the same tap works the next time")
+	expect(g.plan.is_empty() and not SF.has(g.PLAN_PATH), "browser: both jobs are taken back")
+	var entry := {"action": "aid", "op": op, "zone": "dorms"}
+	for how in ["open", "short"]:
+		SF.breaks = [how]
+		g._commit(entry.duplicate(), "")
+		await _frames(3)
+		expect(g.message.text == g.CANT_SAVE and g.plan.is_empty() and not SF.has(g.PLAN_PATH), "browser: a job that can't be saved isn't given (%s)" % how)
+	g._commit(entry.duplicate(), "")
 	await _frames(3)
-	expect(g.message.text == g.CANT_SAVE and SF.has(g.PLAN_PATH), "browser: if taking a job back can't be saved, the page says so")
-	SF.breaks = ""
-	g.plan.clear()
-	g._save_plan()
+	expect(g.message.text == "" and g.plan.has(op) and SF.has(g.PLAN_PATH), "browser: and the next try gives it")
 	g._continue_run()
 	await _frames(3)
-	expect(g.where == "district" and g.plan.is_empty(), "browser: jobs you took back stay taken back")
-	g._set_old_save_aside()
-	expect(not g._has_save() and not g._has_save() and FileAccess.get_file_as_string("user://run.save.old") != "", "browser: an old run is set aside once, and the title offers no CONTINUE")
+	expect(g.where == "district" and g.plan.has(op), "browser: Continue has it too")
+	var old := FileAccess.open(g.SAVE_PATH, FileAccess.WRITE)
+	old.store_string("a save from an older build")
+	old.close()
+	expect(not g._has_save() and FileAccess.get_file_as_string(g.SAVE_PATH) == "a save from an older build" and g.old_save_note, "browser: an older build's save is left alone and never loaded")
+	g._new_run()
+	await _frames(3)
+	expect(g._has_save() and not SF.has(g.PLAN_PATH) and not FightSave.exists(), "browser: a new run takes its place")
 	SF.empties = OS.has_feature("web")
 	# Fight now (no run behind it) must never touch a run's saved fight.
 	var RS = load("res://scripts/sim/run_state.gd")

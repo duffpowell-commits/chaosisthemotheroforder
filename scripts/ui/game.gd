@@ -475,11 +475,16 @@ func _has_save() -> bool:
 
 
 func _set_old_save_aside() -> void:
-	if not SavedFile.set_aside(SAVE_PATH, SAVE_PATH + ".old"):
-		return   # still where it was: tried again next time
+	old_save_note = true
+	if SavedFile.empties:
+		return   # a browser trips over a renamed file: it stays where it is, never loaded, until a new run takes its place
+	var dir := DirAccess.open("user://")
+	if dir != null:
+		if dir.file_exists("run.save.old"):
+			dir.remove("run.save.old")
+		dir.rename("run.save", "run.save.old")
 	SavedFile.drop(PLAN_PATH)
 	FightSave.clear()
-	old_save_note = true
 
 
 var old_save_note := false   # the title says once that an older save was put aside
@@ -619,9 +624,7 @@ func _play_scenes(scenes: Array, entries: Array, done: Callable) -> void:
 
 
 func _save() -> void:
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(unpaid_json if unpaid_json != "" else s.to_json())
+	SavedFile.put(SAVE_PATH, (unpaid_json if unpaid_json != "" else s.to_json()).to_utf8_buffer())
 	_save_plan()
 
 
@@ -629,11 +632,7 @@ func _save() -> void:
 func _save_plan() -> bool:
 	if plan.is_empty() or s == null:
 		return SavedFile.drop(PLAN_PATH)
-	var f := FileAccess.open(PLAN_PATH, FileAccess.WRITE)
-	if f == null:
-		return false
-	f.store_string(JSON.stringify({"week": s.week, "plan": plan}))
-	return f.get_error() == OK
+	return SavedFile.put(PLAN_PATH, JSON.stringify({"week": s.week, "plan": plan}).to_utf8_buffer())
 
 
 func _load_plan() -> void:
@@ -1049,8 +1048,17 @@ func _commit(entry: Dictionary, choice: String) -> void:
 		show_district()
 		message.text = err
 		return
-	plan = trial
-	var kept := _save_plan()   # on disk now: a killed app says no goodbye
+	_change_plan(trial)
+
+
+## Takes on a changed plan once it is on disk (a killed app says no goodbye). If it can't be saved, the plan stays as it was, so
+## the page shows what is really kept and the same tap can be tried again.
+func _change_plan(changed: Dictionary) -> void:
+	var was := plan
+	plan = changed
+	var kept := _save_plan()
+	if not kept:
+		plan = was
 	show_district()
 	if not kept:
 		message.text = CANT_SAVE

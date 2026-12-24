@@ -14,10 +14,7 @@ const SavedFile = preload("res://scripts/saved_file.gd")
 static func save(meta: Dictionary, battle) -> void:
 	if not meta.has("state") or battle == null:
 		return
-	var f := FileAccess.open(PATH, FileAccess.WRITE)
-	if f == null:
-		return
-	f.store_var({
+	var data := var_to_bytes({
 		"version": VERSION,
 		"run": meta.state.to_dict(),
 		"entries": meta.entries,
@@ -25,6 +22,11 @@ static func save(meta: Dictionary, battle) -> void:
 		"params": meta.params,
 		"battle": battle.to_dict(),
 	})
+	var out := PackedByteArray()   # laid out as store_var does it: load_for reads it with get_var
+	out.resize(4)
+	out.encode_u32(0, data.size())
+	out.append_array(data)
+	SavedFile.put(PATH, out)
 
 
 ## The saved fight, or {} if there is none, it's from another version, or it doesn't

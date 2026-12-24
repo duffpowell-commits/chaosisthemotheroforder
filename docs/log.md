@@ -13,9 +13,10 @@ and the CLAUDE.md handoff; this is the why behind them.
   tap "Quit and replan the week" at once, or give a job and take it back quickly.
 - **What it cost:** Godot copies again after a removal, so it put itself right. Only a tab closed before that second copy
   brought back the fight you had left. No run save was lost in any test.
-- **Built:** in a browser a dropped save is emptied, and an empty file counts as no save (`scripts/saved_file.gd`). If that write
-  fails, nothing is removed and the game says so: you stay in the fight, or the page says it didn't save (Codex, Dec 23). Phones
-  still remove the file. `tools/web_save_check.js` fails on build 126 and passes now.
+- **Built:** in a browser a dropped save is emptied, and an empty file counts as no save (`scripts/saved_file.gd`). Phones still
+  remove the file. Every save is read back after it's written, and a write that fails leaves the last good one (Codex, Dec 23).
+  The page then says so and keeps the plan as it was; a fight that can't be dropped keeps you in it. In a browser an older build's
+  save stays where it is until a new run takes its place. `tools/web_save_check.js` fails on build 126 and passes now.
 
 ## 2026-11-30: iPhone web, the brief's Go (build 62)
 - **Report:** iPhone 11 Safari, landscape, build 62. The game loads; tapping Go on the Signal Box brief doesn't close it.

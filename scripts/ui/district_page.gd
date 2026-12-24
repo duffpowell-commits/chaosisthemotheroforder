@@ -840,11 +840,9 @@ func sheet(j: Dictionary) -> void:
 func _send(j: Dictionary, op: int, off: bool) -> void:
 	g._close_overlay()
 	if off:
-		g.plan.erase(op)
-		var kept: bool = g._save_plan()
-		g.show_district()
-		if not kept:
-			g.message.text = g.CANT_SAVE
+		var fewer: Dictionary = g.plan.duplicate()
+		fewer.erase(op)
+		g._change_plan(fewer)
 		return
 	var e := {"action": j.action, "op": op, "zone": j.zone, "choice": "", "who": j.person}
 	if g.in_yards():
