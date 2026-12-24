@@ -73,6 +73,7 @@ func _fight() -> void:
 
 func _clear(name: String) -> void:
 	where = name
+	print("night: ", name)   # tools/jam_browser_check.js reads it
 	if page != null:
 		page.queue_free()
 	page = Control.new()
