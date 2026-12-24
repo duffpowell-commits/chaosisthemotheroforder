@@ -4,6 +4,16 @@ Design decisions and idea intake, newest first. Build progress lives in `tasks/t
 and the CLAUDE.md handoff; this is the why behind them.
 
 
+## 2026-12-24: two more painted fights, and room for the rest
+- **The Permit Office and the Lantern Row March are painted** the way the Signal Box is: `tools/painted/places.py` builds each on its own
+  map, `PaintedYard.PLACES` says which lamps and stones it has. Saltmarket: striped stalls, a fish van, a tin-roofed hall, the office
+  with its lit records window. Lantern Row: student houses, paper lanterns, planted trees either side of the road, the union's columns.
+- **The march is people now**, not pins: a knot of painted students behind a NAMES banner, carrying lanterns up the road.
+- **Room:** the pole kit and the road barrier are slim copies (`tools/slim_models.gd`), 7.8 MB down to about half of one. The old
+  street looks the same.
+- **The fox no longer hangs in the air** outside the Signal Box: a player's first fight could spray it where no wall stood.
+- The baked light uses our own small ray tracer now (`tools/painted/rays.c`), so building a yard needs only numpy, pillow and gcc.
+
 ## 2026-12-24: the app has its own icon
 - **Duff: "make the sun redder", then "Clearly red".** The cracked sun over the smoke from PR #40, with the sun recoloured to the
   movement's red. Cracks, smoke and ground are the pictures from that PR, pixel for pixel. Android only: plain, layered and

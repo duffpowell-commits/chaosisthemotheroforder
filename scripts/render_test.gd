@@ -5,6 +5,8 @@ extends Node3D
 
 const TEX := "res://assets/polyhaven/textures/%s/%s.jpg"
 const MODEL := "res://assets/polyhaven/models/%s/%s.gltf"
+const SLIM := {"modular_electricity_poles": "res://assets/polyhaven/slim/modular_electricity_poles.scn",   # lighter copies (tools/slim_models.gd)
+	"concrete_road_barrier": "res://assets/polyhaven/slim/concrete_road_barrier.scn"}
 
 var liberation := 0.0
 var rng := RandomNumberGenerator.new()
@@ -94,7 +96,7 @@ func _box(size: Vector3, pos: Vector3, mat: Material, parent: Node = self) -> Me
 
 
 func _model(name: String, pos: Vector3, rot_y := 0.0, scale := 1.0, parent: Node = self) -> Node3D:
-	var ps: PackedScene = load(MODEL % [name, name])
+	var ps: PackedScene = load(SLIM.get(name, MODEL % [name, name]))
 	var n: Node3D = ps.instantiate()
 	n.position = pos
 	n.rotation.y = deg_to_rad(rot_y)

@@ -472,7 +472,11 @@ func _face(u: Unit, toward: Vector2i) -> void:
 
 ## Puts the fox on FOX_WALLS[i] (tactical.gd forces it the first time a player ever fights).
 func place_fox(i: int) -> void:
-	fox = FOX_WALLS[clampi(i, 0, FOX_WALLS.size() - 1)]
+	var wall: Vector2i = FOX_WALLS[clampi(i, 0, FOX_WALLS.size() - 1)]
+	for x in 2:   # only where the Signal Box's containers stand: on another map it hung in the air
+		if tile(wall + Vector2i(x, 0)) != FULL or tile(wall + Vector2i(x, 1)) != FLOOR:
+			return
+	fox = wall
 	fox_found = false
 
 

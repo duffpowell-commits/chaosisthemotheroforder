@@ -363,7 +363,7 @@ func _new_battle(s: int) -> void:
 	busy = false
 	if painted != null:
 		painted = PaintedYard.new()
-		painted.build(world_root, _low_graphics())
+		painted.build(world_root, _low_graphics(), battle.mission_id if PaintedYard.PLACES.has(battle.mission_id) else "signal_box")
 		_build_fox()
 	else:
 		_build_cover()
@@ -1582,6 +1582,18 @@ func _draw_march() -> void:
 	if here.x < 0:
 		return
 	var c := to_world(here)
+	if painted == null or not painted.march_to(world_root, c, busy):
+		_draw_heads(c)
+	var why: String = battle.crowd_blocked()
+	if why != "":
+		var font := _map_font()
+		var at := cam.unproject_position(c + Vector3(0, 0, 0.9))
+		var w := font.get_string_size(why, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+		overlay.draw_rect(Rect2(at.x - w / 2 - 5, at.y - 16, w + 10, 22), Color(0.05, 0.06, 0.07, 0.8))
+		overlay.draw_string(font, Vector2(at.x - w / 2, at.y), why, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, C_RED)
+
+
+func _draw_heads(c: Vector3) -> void:
 	var heads := [Vector3(-0.3, 0, -0.25), Vector3(0.05, 0, -0.3), Vector3(0.32, 0, -0.18), Vector3(-0.22, 0, 0.08),
 		Vector3(0.12, 0, 0.05), Vector3(0.3, 0, 0.22), Vector3(-0.05, 0, 0.3), Vector3(-0.34, 0, 0.3)]
 	for i in range(heads.size()):
@@ -1592,13 +1604,6 @@ func _draw_march() -> void:
 		overlay.draw_line(foot, head, tone, 6.0)
 		overlay.draw_circle(head, 6.5, Color(0.05, 0.05, 0.06))
 		overlay.draw_circle(head, 5.0, Color(0.9, 0.78, 0.66))
-	var why: String = battle.crowd_blocked()
-	if why != "":
-		var font := _map_font()
-		var at := cam.unproject_position(c + Vector3(0, 0, 0.9))
-		var w := font.get_string_size(why, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-		overlay.draw_rect(Rect2(at.x - w / 2 - 5, at.y - 16, w + 10, 22), Color(0.05, 0.06, 0.07, 0.8))
-		overlay.draw_string(font, Vector2(at.x - w / 2, at.y), why, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, C_RED)
 
 
 ## Cover on the move range (8.5 pass, veteran: "no cover markers"): a bar on each tile edge that

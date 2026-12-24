@@ -2027,21 +2027,40 @@ func test_a_rescued_squad_is_hurt_not_dead_and_the_dice_do_not_move() -> void:
 const PaintedYard = preload("res://scripts/painted/painted_yard.gd")
 
 
-func test_the_painted_yard_was_built_on_the_map_the_rules_use() -> void:
-	var def: Dictionary = Data.mission("signal_box")
+func test_the_painted_yards_were_built_on_the_maps_the_rules_use() -> void:
 	check(PaintedYard.covers("signal_box") and not PaintedYard.covers("dead_air"), "the Signal Box is painted; a mission without a yard keeps the street")
-	check(PaintedYard.probes().map == def.map, "same map: if a crate moves in missions.json, rebuild the yard (tools/painted/yard.py, pack.gd)")
+	for id in PaintedYard.PLACES:
+		check(PaintedYard.covers(id) and PaintedYard.probes(id).map == Data.mission(id).map, "%s: same map. If a crate moves in missions.json, rebuild the yard (tools/painted, pack.gd)" % id)
 	# The light people stand in comes from the same bake: bright under the south lamp, dark behind the crates.
 	check(PaintedYard.reach(Vector3(-2.7, 0, 1.7)).x > 0.4, "the south lamp reaches the tracks (%.2f)" % PaintedYard.reach(Vector3(-2.7, 0, 1.7)).x)
 	check(PaintedYard.reach(Vector3(5.0, 0, 3.0)).x < 0.3, "and not the far corner (%.2f)" % PaintedYard.reach(Vector3(5.0, 0, 3.0)).x)
 
 
-func test_the_painted_yard_stays_light_enough_for_an_old_phone() -> void:
-	# docs/painted-look.md: what stands still, whole yard. The cast comes on top.
-	for row in [["high", 60000], ["low", 26000]]:
-		var m: ArrayMesh = load("res://assets/painted/rail_yards/yard_%s.res" % row[0])
-		var tris := m.surface_get_array_index_len(0) / 3
-		check(m.get_surface_count() == 1 and tris <= row[1], "%s: %d triangles in one draw, at most %d" % [row[0], tris, row[1]])
+func test_the_painted_yards_stay_light_enough_for_an_old_phone() -> void:
+	# docs/painted-look.md: what stands still, whole yard. The cast comes on top. The march is part of its yard.
+	for id in PaintedYard.PLACES:
+		for row in [["high", 60000], ["low", 26000]]:
+			var tris := 0
+			for part in ["yard", "march"]:
+				var path := "res://assets/painted/%s/%s_%s.res" % [PaintedYard.PLACES[id].dir, part, row[0]]
+				if part == "march" and not ResourceLoader.exists(path):
+					continue
+				var m: ArrayMesh = load(path)
+				tris += m.surface_get_array_index_len(0) / 3
+				check(m.get_surface_count() == 1, "%s %s %s is one draw" % [id, part, row[0]])
+			check(tris <= row[1], "%s %s: %d triangles, at most %d" % [id, row[0], tris, row[1]])
+
+
+func test_the_fox_only_shows_where_its_wall_stands() -> void:
+	for d in Data.rows("missions", "missions"):
+		var b = Battle.create_mission({"mission": d.id, "guards": 4, "legitimacy": 1, "seed": 5, "squad": [{"name": "You", "op": 0, "is_you": true}]})
+		for i in Battle.FOX_WALLS.size():
+			b.fox = Vector2i(-1, -1)
+			b.place_fox(i)
+			if b.fox.x >= 0:
+				check(b.tile(b.fox) == Battle.FULL and b.tile(b.fox + Vector2i(1, 0)) == Battle.FULL and b.tile(b.fox + Vector2i(0, 1)) == Battle.FLOOR, "%s: the fox is on a wall somebody can see (%s)" % [d.id, b.fox])
+			elif d.id == "signal_box":
+				check(false, "the Signal Box has all its fox walls (%d)" % i)
 
 
 func test_the_painted_cast_is_light_and_brings_no_heavy_pictures() -> void:
