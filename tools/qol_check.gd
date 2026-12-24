@@ -355,6 +355,30 @@ func _fight_save_checks() -> void:
 	await _frames(3)
 	expect(g.where == "district" and g.s.week == 2 and g.s.cash == 6, "Continue replays week 2 from planning, diversion not paid")
 	expect(g.plan.size() == 2 and g.plan.values().any(func(e): return e.action == "signal_box"), "the week's plan comes back")
+	# The same way out in a browser, where a dropped save is emptied instead of removed (scripts/saved_file.gd).
+	var SF = load("res://scripts/saved_file.gd")
+	SF.empties = true
+	g._resolve(g.plan.values())
+	await _frames(25)
+	t = current_scene
+	expect(FightSave.exists(), "browser: the replanned week launches its fight and saves it")
+	t._set_paused(true)
+	await _frames(2)
+	(t.pause_layer.find_child("replan", true, false) as Button).pressed.emit()
+	await _frames(6)
+	g = current_scene
+	expect(FileAccess.file_exists("user://fight.save") and not FightSave.exists() and _has_button(g, "CONTINUE"), "browser: replan empties the saved fight; the title says CONTINUE")
+	g._continue_run()
+	await _frames(3)
+	expect(g.where == "district" and g.s.week == 2 and g.plan.size() == 2, "browser: Continue replays week 2 with its plan")
+	g.plan.clear()
+	g._save_plan()
+	g._continue_run()
+	await _frames(3)
+	expect(g.where == "district" and g.plan.is_empty(), "browser: jobs you took back stay taken back")
+	g._set_old_save_aside()
+	expect(not g._has_save() and not g._has_save() and FileAccess.get_file_as_string("user://run.save.old") != "", "browser: an old run is set aside once, and the title offers no CONTINUE")
+	SF.empties = OS.has_feature("web")
 	# Fight now (no run behind it) must never touch a run's saved fight.
 	var RS = load("res://scripts/sim/run_state.gd")
 	var keep = RS.create(5)
