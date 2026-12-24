@@ -33,6 +33,8 @@ var t := 0.0
 var done := false
 var shake := true   # Settings SHAKE off = no handheld wobble, no white cut
 var tv: Control
+var tv_set: Control     # the picture itself: as big as it takes to reach every side of the glass, never stretched
+var tv_still: TextureRect
 var phone: Control
 var title_card: Control
 var caption_box: PanelContainer
@@ -174,18 +176,29 @@ func _apply(dt: float) -> void:
 		caption_text.text = l[3]
 
 
+func _fit_tv() -> void:
+	var wide := maxf(tv.size.x, tv.size.y * 16.0 / 9.0)
+	tv_set.size = Vector2(wide, wide * 9.0 / 16.0)
+	tv_set.position = (tv.size - tv_set.size) / 2.0
+
+
 func _build_tv() -> void:
 	tv = Control.new()
 	tv.set_anchors_preset(Control.PRESET_FULL_RECT)
 	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(tv)
+	tv_set = Control.new()
+	tv_set.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tv.add_child(tv_set)
 	var frame := TextureRect.new()
 	frame.texture = load(TV_FRAME)
 	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
 	frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	frame.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tv.add_child(frame)
+	tv_set.add_child(frame)
+	tv.resized.connect(_fit_tv)
+	_fit_tv()
 	# The broadcast sits in the frame's blank screen (same rectangle the weekly report uses).
 	var screen := TextureRect.new()
 	screen.texture = load(TV_STILL)
@@ -197,7 +210,8 @@ func _build_tv() -> void:
 	screen.anchor_right = 0.795
 	screen.anchor_top = 0.30
 	screen.anchor_bottom = 0.75
-	tv.add_child(screen)
+	tv_set.add_child(screen)
+	tv_still = screen
 	var live := Label.new()
 	live.text = " LIVE · DISTRICT 7 "
 	live.add_theme_font_override("font", TYPE_FONT)
