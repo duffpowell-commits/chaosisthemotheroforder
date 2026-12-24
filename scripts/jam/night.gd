@@ -117,6 +117,7 @@ func fight_over(f, r: Dictionary) -> void:
 	told = true
 	settle(r)
 	save()
+	print("night: job over")
 	await Keep.wait(f, self)
 	if is_instance_valid(f) and f.is_inside_tree():
 		f.get_tree().paused = false

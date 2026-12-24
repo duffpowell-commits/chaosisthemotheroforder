@@ -8,6 +8,7 @@ const FightHud = preload("res://scripts/tactics/fight_hud.gd")
 const Data = preload("res://scripts/sim/data.gd")
 const SAY_MS := 700
 const ASK_MS := 8000     # after this long it's the player's choice to stay or go on
+const DRAW_MS := 400
 const RETRY_MS := 5000   # no answer in this long: the file is written once more, so the browser copies it again
 
 static var web := OS.has_feature("web")
@@ -64,6 +65,7 @@ static func wait(on: Node, night) -> bool:
 		card.queue_free()
 		return false
 	var from := Time.get_ticks_msec()
+	var drawn := from
 	var up: CanvasLayer = null
 	var answer := [""]
 	var asking := false
@@ -71,11 +73,18 @@ static func wait(on: Node, night) -> bool:
 		var ms := Time.get_ticks_msec() - from
 		if up == null and ms > SAY_MS:
 			up = _card(tree, w.wait, [], answer)
+			drawn = 0
 		elif not asking and ms > ASK_MS:
 			asking = true
 			up.queue_free()
 			up = _card(tree, w.late, [w.anyway], answer)
+			drawn = 0
+		var draw := Time.get_ticks_msec() - drawn > DRAW_MS   # on a slow phone it is the drawing that holds the browser's copy up
+		RenderingServer.render_loop_enabled = draw
+		if draw:
+			drawn = Time.get_ticks_msec()
 		await tree.process_frame
+	RenderingServer.render_loop_enabled = true
 	if up != null:
 		up.queue_free()
 	return answer[0] == ""
@@ -93,7 +102,7 @@ static func _landed(night) -> bool:
 		_id += 1
 		JavaScriptBridge.eval(ASK % [JSON.stringify(ProjectSettings.globalize_path(night.PATH)), JSON.stringify(now), _id, RETRY_MS * 4], true)
 	var a = JavaScriptBridge.eval("window.nightKept || 0", true)
-	return (a is int or a is float) and int(a) == _id
+	return (a is int or a is float) and int(a) == _id   # an older question's yes doesn't count
 
 
 static func _card(tree: SceneTree, text: String, buttons: Array, said: Array) -> CanvasLayer:

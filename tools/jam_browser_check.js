@@ -52,7 +52,7 @@ const shot = (n) => p.screenshot({ path: `/tmp/jam_${n}.png`, timeout: 60000 });
   await p.goto(url + 'index.html');
   if (!await said(/^night: title/, 120000)) bad.push('no title');
   await nap(1500); await shot('title');
-  await p.touchscreen.tap(...(process.env.CARRY_ON || '165,282').split(',').map(Number));
+  await p.touchscreen.tap(...(process.env.CARRY_ON || '110,302').split(',').map(Number));
   await nap(9000); await shot('fight');
   if (how) await p.evaluate((ms) => { window.slow = ms; }, how === 'slow' ? 3000 : -1);
   const from = Date.now();
@@ -65,13 +65,13 @@ const shot = (n) => p.screenshot({ path: `/tmp/jam_${n}.png`, timeout: 60000 });
   } else if (!shown) { bad.push('the result never came'); await shot('nothing'); }
   else {
     await kill();
-    console.log(`result ${shown[0] - from} ms after he left; the browser was killed on it`);
+    const over = await said(/^night: job over/, 1); console.log(`result ${shown[0] - over[0]} ms after the job was over (${over[0] - from} ms after the tap); the browser was killed on it`);
     await open(url + 'index.icon.png');
     const kept = JSON.parse(await stored() || '{}');
     console.log(`kept: ${kept.stage}, footage ${kept.one && kept.one.success}`);
     if (kept.stage !== 'after_one' || !kept.one.success) bad.push('the result was not in the browser');
     await p.goto(url + 'index.html'); await said(/^night: title/, 120000); await nap(1500);
-    await p.touchscreen.tap(...(process.env.CARRY_ON || '165,282').split(',').map(Number));
+    await p.touchscreen.tap(...(process.env.CARRY_ON || '110,302').split(',').map(Number));
     if (!await said(/^night: after_one/, 10000)) bad.push('and it did not open on it');
     await nap(1500); await shot('back');
   }
