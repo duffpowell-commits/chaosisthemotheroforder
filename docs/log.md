@@ -7,6 +7,23 @@ and the CLAUDE.md handoff; this is the why behind them.
 - **The fox's tip covered the defeat heading.** Tips go when the result comes up now, and no new one starts over it.
 - **Radio's Confirm ran its last line onto the button's edge** at 720x360. The button is tall enough for its words now.
 
+## 2026-12-23: a dropped save no longer trips the browser's copy
+- **Vig found it in Wildmade, and Chaos had it too.** A browser copies the saves to its own storage a moment after each write.
+  If a save is removed in that moment, the copy fails and the old file stays until the next copy. In Chaos: pause a fight and
+  tap "Quit and replan the week" at once, or give a job and take it back quickly.
+- **What it cost:** Godot copies again after a removal, so it put itself right. Only a tab closed before that second copy
+  brought back the fight you had left. No run save was lost in any test.
+- **Built:** in a browser a dropped save is emptied, and an empty file counts as no save (`scripts/saved_file.gd`). Phones still
+  remove the file. In a browser an older build's save stays where it is until a new run takes its place.
+- **Codex's rounds made failed saves safe too.** Every save is written beside the old one, read back, and only then takes its
+  place. A run, its plan and its fight stay together: if the week's result or a new run can't be saved, all three old files stay
+  and Continue still works. The page, the pause menu and the title say so, and you stay where you are to try again.
+- **A plan says whose it is.** If a new game went in but the old plan couldn't be cleared, week 1 of the new run took up the old
+  run's jobs. A plan now carries its run, and Continue uses only its own. A plan saved by an older build isn't used, once.
+- **One answer per job.** Giving a job wrote the plan twice when the run itself still had to go in, so a job could be kept after the
+  page said it wasn't. The run and the plan are each written once now.
+- **Checks:** `_saves_that_fail` in `tools/qol_check.gd`; `tools/web_save_check.js` fails on build 126 and passes now.
+
 ## 2026-11-30: iPhone web, the brief's Go (build 62)
 - **Report:** iPhone 11 Safari, landscape, build 62. The game loads; tapping Go on the Signal Box brief doesn't close it.
 - **Emulated (Playwright WebKit + Chromium, iPhone 11 landscape 800x364, touch):** one tap on Go closes the brief in both;

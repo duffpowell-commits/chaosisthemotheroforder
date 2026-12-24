@@ -93,6 +93,8 @@ static func open(game, district: String, rustle := true) -> void:
 	p.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	game.screen.add_child(p)
 	p._build()
+	if not game.run_kept:
+		game.message.text = game.RUN_NOT_SAVED
 
 
 func _measure() -> void:
@@ -840,9 +842,9 @@ func sheet(j: Dictionary) -> void:
 func _send(j: Dictionary, op: int, off: bool) -> void:
 	g._close_overlay()
 	if off:
-		g.plan.erase(op)
-		g._save_plan()
-		g.show_district()
+		var fewer: Dictionary = g.plan.duplicate()
+		fewer.erase(op)
+		g._change_plan(fewer)
 		return
 	var e := {"action": j.action, "op": op, "zone": j.zone, "choice": "", "who": j.person}
 	if g.in_yards():

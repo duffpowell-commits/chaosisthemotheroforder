@@ -16,12 +16,15 @@ const Text = preload("res://scripts/ui/text.gd")
 const Dialogue = preload("res://scripts/dialogue/dialogue.gd")
 const Story = preload("res://scripts/dialogue/story.gd")
 const FightSave = preload("res://scripts/fight_save.gd")
+const SavedFile = preload("res://scripts/saved_file.gd")
 const Sfx = preload("res://scripts/audio.gd")
 const SettingsSheet = preload("res://scripts/ui/settings_sheet.gd")
 const PlayStats = preload("res://scripts/stats.gd")
 const DistrictPage = preload("res://scripts/ui/district_page.gd")
 
 const SAVE_PATH := "user://run.save"
+const RUN_NOT_SAVED := "This run isn't saved yet. Your phone may be full."
+const CANT_SAVE := "That didn't save. Try it again."
 ## The week's half-made plan, saved when the app loses focus or the back button leaves
 ## the run (QoL step 1, Nov 25). Only kept while its week is still the run's week.
 const PLAN_PATH := "user://plan.save"
@@ -201,8 +204,8 @@ func show_title() -> void:
 		seen.custom_minimum_size.x = 190
 		row.add_child(seen)
 	box.add_child(_label("The movement shows faces. The regime never does.  ·  %s" % Config.version_label(), 18, Poster.CREAM_DARK, true))
-	if old_save_note:
-		box.add_child(_label("A save from an older build was set aside. This build starts fresh.", 20, Poster.CREAM_DARK, true))
+	if save_note != "":
+		box.add_child(_label(save_note, 20, Poster.CREAM_DARK, true))
 
 
 ## Quick launch: the Signal Box with the core four and no run behind it (the result screen
@@ -423,9 +426,8 @@ func show_ending() -> void:
 	again.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	again.custom_minimum_size.x = 280
 	box.add_child(again)
-	if FileAccess.file_exists(SAVE_PATH):   # first time this ending shows (the save goes now)
+	if SavedFile.has(SAVE_PATH) and SavedFile.drop(SAVE_PATH):   # first time this ending shows (the save goes now)
 		PlayStats.log_event("run_end", {"ending": s.ending, "week": s.week, "legitimacy": s.legitimacy, "kills": s.kills})
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 
 
 # ---------- flow ----------
@@ -435,8 +437,8 @@ func _new_run(with_opening := false) -> void:
 	unpaid_json = ""   # a run left mid-dream is not written over a different run
 	s = Campaign.new_run(int(Time.get_unix_time_from_system()) % 1000000, new_opts)
 	plan.clear()
-	FightSave.clear()
-	_save()   # saved before the opening: leaving mid-way, Continue lands on week 1
+	if _save():   # saved before the opening: leaving mid-way, Continue lands on week 1
+		FightSave.clear()
 	PlayStats.log_event("run_start", {"seed": s.run_seed})
 	if with_opening:
 		_play_opening()
@@ -464,27 +466,33 @@ func _play_opening() -> void:
 ## True when a run save from this version is on disk. A save from an older build (or a broken file) is set
 ## aside as run.save.old the first time it is seen: never loaded, never a crash (scope: "old saves don't have to load").
 func _has_save() -> bool:
-	if not FileAccess.file_exists(SAVE_PATH):
+	if not SavedFile.has(SAVE_PATH):
 		return false
-	if RunState.from_json(FileAccess.get_file_as_string(SAVE_PATH)) != null:
+	var text = SavedFile.text(SAVE_PATH)
+	if text == null:
+		save_note = "Your saved run can't be read right now. Restart the game to try again before you start a new one."
+		return false
+	if RunState.from_json(text) != null:
 		return true
 	_set_old_save_aside()
 	return false
 
 
 func _set_old_save_aside() -> void:
+	save_note = "A save from an older build was set aside. This build starts fresh."
+	if SavedFile.empties:
+		save_note = "This browser has a save from an older build. This build can't use it, and a new game replaces it."
+		return   # a browser trips over a renamed file: it stays where it is, never loaded, until a new run takes its place
 	var dir := DirAccess.open("user://")
 	if dir != null:
 		if dir.file_exists("run.save.old"):
 			dir.remove("run.save.old")
 		dir.rename("run.save", "run.save.old")
-	if FileAccess.file_exists(PLAN_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(PLAN_PATH))
+	SavedFile.drop(PLAN_PATH)
 	FightSave.clear()
-	old_save_note = true
 
 
-var old_save_note := false   # the title says once that an older save was put aside
+var save_note := ""   # what the title says about a save it can't offer
 
 
 func _continue_run() -> void:
@@ -492,11 +500,13 @@ func _continue_run() -> void:
 	if not _has_save():
 		show_title()
 		return
-	s = RunState.from_json(FileAccess.get_file_as_string(SAVE_PATH))
+	var text = SavedFile.text(SAVE_PATH)
+	s = RunState.from_json(text) if text != null else null
 	if s == null:
-		_set_old_save_aside()
+		_has_save()   # says why, and sets an older build's save aside
 		show_title()
 		return
+	run_kept = true
 	# Left mid-fight: straight back into the Signal Box at the saved turn (QoL step 4).
 	var fight := FightSave.load_for(s.run_seed, s.week)
 	if not fight.is_empty() and not s.is_over():
@@ -587,7 +597,6 @@ func _after_mission(m: Dictionary) -> void:
 
 func _after_resolve(entries: Array, before: Dictionary) -> void:
 	plan.clear()
-	_save()
 	# Rules moves to the next week unless the run ended mid-week (week six's end does move it on).
 	var done_week: int = maxi(1, s.week - 1) if (not s.is_over() or s.ending == "window_closes") else s.week
 	PlayStats.log_event("week_done", {"week": done_week, "heat": s.heat, "cash": s.cash,
@@ -600,7 +609,8 @@ func _after_resolve(entries: Array, before: Dictionary) -> void:
 	for node in Campaign.take_scenes(s):   # Act 3: Kell opening, the Square falling
 		if Story.has_node(str(node)):
 			beats.append({"node": str(node)})
-	_save()
+	if _save():
+		FightSave.clear()   # only now: until the week's result is on disk, the saved fight is the way back to it
 	# Story stills first (the picture of what just happened), then the scenes, then the report.
 	Screens.play_stills(self, func(): _play_scenes(beats, [], show_report))
 
@@ -620,30 +630,47 @@ func _play_scenes(scenes: Array, entries: Array, done: Callable) -> void:
 		_play_scenes(scenes, entries, done))
 
 
-func _save() -> void:
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(unpaid_json if unpaid_json != "" else s.to_json())
-	_save_plan()
+var told_unsaved := false
+var run_kept := true   # false while the run in play isn't the one on disk
 
 
-## Keeps the half-made plan for this week (empty plan = no file).
-func _save_plan() -> void:
+## The run, then its plan. If the run can't be written, the plan and the fight on disk are left alone: they belong to the run
+## that is still there, and Continue goes back to all three. False if the run isn't on disk.
+func _save() -> bool:
+	if _put_run():
+		_put_plan()   # if this one fails, what's left on disk is another run's or another week's plan, and _load_plan turns it down
+	return run_kept
+
+
+## Keeps the half-made plan for this week (empty plan = no file). False if the old one is still there. A run that isn't on disk
+## yet goes in first: the plan would sit beside another week's run. Either way the plan is written once, so the answer is the disk's.
+func _save_plan() -> bool:
+	if not run_kept and s != null and not _put_run():
+		return false
+	return _put_plan()
+
+
+func _put_run() -> bool:
+	var was_kept := run_kept
+	run_kept = SavedFile.put(SAVE_PATH, (unpaid_json if unpaid_json != "" else s.to_json()).to_utf8_buffer())
+	if run_kept and not was_kept:
+		FightSave.clear()   # it belonged to the run this one has just replaced
+	return run_kept
+
+
+func _put_plan() -> bool:
 	if plan.is_empty() or s == null:
-		if FileAccess.file_exists(PLAN_PATH):
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(PLAN_PATH))
-		return
-	var f := FileAccess.open(PLAN_PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify({"week": s.week, "plan": plan}))
+		return SavedFile.drop(PLAN_PATH)
+	return SavedFile.put(PLAN_PATH, JSON.stringify({"run": s.run_seed, "week": s.week, "plan": plan}).to_utf8_buffer())
 
 
+## Only this run's plan for this week. One left behind by another run, or written before a plan said whose it was, isn't used.
 func _load_plan() -> void:
 	plan.clear()
-	if not FileAccess.file_exists(PLAN_PATH):
+	if not SavedFile.has(PLAN_PATH):
 		return
 	var d = JSON.parse_string(FileAccess.get_file_as_string(PLAN_PATH))
-	if d is Dictionary and int(d.get("week", -1)) == s.week and d.get("plan") is Dictionary:
+	if d is Dictionary and int(d.get("run", -1)) == s.run_seed and int(d.get("week", -1)) == s.week and d.get("plan") is Dictionary:
 		var ready: Array = s.ready_operatives()
 		for k in d.plan:
 			var e = _fix_ints(d.plan[k])
@@ -688,8 +715,11 @@ func _go_back() -> void:
 	elif on_title:
 		get_tree().quit()
 	else:
-		if s != null and not s.is_over():
-			_save()
+		if s != null and not s.is_over() and not _save() and not told_unsaved:
+			told_unsaved = true   # you stay once, to try again; a second Back leaves for the last saved run
+			show_district()
+			return
+		told_unsaved = false
 		show_title()
 
 
@@ -1051,9 +1081,20 @@ func _commit(entry: Dictionary, choice: String) -> void:
 		show_district()
 		message.text = err
 		return
-	plan = trial
-	_save_plan()   # on disk now: a killed app says no goodbye
+	_change_plan(trial)
+
+
+## Takes on a changed plan once it is on disk (a killed app says no goodbye). If it can't be saved, the plan stays as it was, so
+## the page shows what is really kept and the same tap can be tried again.
+func _change_plan(changed: Dictionary) -> void:
+	var was := plan
+	plan = changed
+	var kept := _save_plan()
+	if not kept:
+		plan = was
 	show_district()
+	if not kept:
+		message.text = CANT_SAVE
 
 
 # ---------- widgets ----------
