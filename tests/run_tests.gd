@@ -1010,6 +1010,14 @@ func test_textures_ship_lossy() -> void:
 					check(txt.contains("compress/mode=1"), "lossy import: %s/%s (run tools/texture_policy.py)" % [dir, f])
 
 
+func test_the_launcher_icons_import_as_pictures() -> void:
+	var pre := FileAccess.get_file_as_string("res://export_presets.cfg")
+	for f in ["app_icon_192", "app_icon_fg_432", "app_icon_bg_432", "app_icon_mono_432"]:
+		var path := "res://assets/launcher/%s.png" % f
+		check(pre.contains("=\"%s\"" % path), "%s is named in the Android export" % f)
+		check(FileAccess.get_file_as_string(path + ".import").contains("compress/normal_map=2"), "%s: normal map off, not \"detect\" (standards/09)" % f)
+
+
 ## Saves are written and dropped so that a failed write loses nothing, and a browser never sees a file vanish (saved_file.gd).
 func test_saves_survive_a_failed_write() -> void:
 	const SF = preload("res://scripts/saved_file.gd")

@@ -147,8 +147,7 @@ static func act_card(g, act: int) -> void:
 	var box: VBoxContainer = g._vbox(14)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = 90
-	box.offset_right = -90
+	g.keep_clear(box, 90)
 	holder.add_child(box)
 	box.add_child(g._stamp("ACT %d" % act, g.C_STAMP, 34, -3.0))
 	box.add_child(g._typed(str(info.get("title", "")).to_upper(), 56, g.C_FG))
@@ -312,7 +311,7 @@ static func ending(g) -> void:
 	margin.anchor_bottom = 1.0
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 28)
-	margin.add_theme_constant_override("margin_left", int(g.edge(28)))
+	g.keep_clear(margin, 28, ["left"])
 	holder.add_child(margin)
 	var col: VBoxContainer = g._vbox(10)
 	margin.add_child(col)
@@ -377,7 +376,7 @@ static func standing_row(g) -> Control:
 	wrap.anchor_bottom = 1.0
 	wrap.offset_top = -176
 	wrap.offset_bottom = -14
-	wrap.offset_right = -g.edge(18)
+	g.keep_clear(wrap, 18, ["right"])
 	wrap.add_theme_constant_override("separation", 6)
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if people.is_empty():
@@ -435,8 +434,7 @@ static func credits(g) -> void:
 	var col: VBoxContainer = g._vbox(6)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.set_anchors_preset(Control.PRESET_FULL_RECT)
-	col.offset_left = 120
-	col.offset_right = -120
+	g.keep_clear(col, 120)
 	holder.add_child(col)
 	for row in Data.table("endings").get("credits", []):
 		if str(row[1]) == "":
@@ -580,8 +578,7 @@ static func new_game(g) -> void:
 	root.add_child(Poster.rays(Poster.CREAM, Poster.CREAM_DARK, Vector2(0.12, 0.2)))
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right"]:
-		margin.add_theme_constant_override("margin_" + side, int(g.edge(28)))
+	g.keep_clear(margin, 28)
 	margin.add_theme_constant_override("margin_top", 16)
 	margin.add_theme_constant_override("margin_bottom", 14)
 	root.add_child(margin)
@@ -732,8 +729,7 @@ static func play_stills(g, done: Callable) -> void:
 	row.anchor_right = 1.0
 	row.offset_top = -120
 	row.offset_bottom = -12
-	row.offset_left = g.edge(28)
-	row.offset_right = -g.edge(28)
+	g.keep_clear(row, 28)
 	holder.add_child(row)
 	var line: Label = g._label(str(info.line), 24, Poster.CREAM, true)
 	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER

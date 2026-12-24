@@ -76,8 +76,9 @@ func _ready() -> void:
 	skip_btn.custom_minimum_size = Vector2(176, 72)
 	skip_btn.anchor_left = 1.0
 	skip_btn.anchor_right = 1.0
-	skip_btn.offset_left = -200
-	skip_btn.offset_right = -24
+	var clear: float = load("res://scripts/ui/district_page.gd").edge(get_window(), 24.0)   # not under a camera hole
+	skip_btn.offset_left = -176 - clear
+	skip_btn.offset_right = -clear
 	skip_btn.offset_top = 20
 	skip_btn.offset_bottom = 92
 	skip_btn.pressed.connect(skip)

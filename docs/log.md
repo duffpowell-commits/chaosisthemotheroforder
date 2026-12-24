@@ -18,7 +18,10 @@ and the CLAUDE.md handoff; this is the why behind them.
   title, who are you, report, talk, act card, event, still, constitution, both endings and credits, on 16:9, a long phone and a tablet.
 - **Clear of the camera hole.** Those screens put words 20 to 58 px from the side, under the hole on a phone held sideways. Words and
   buttons now start past it, on both sides (`DistrictPage.edge`). Pictures still run to the glass.
-- **The title fits.** With LARGE text on a 16:9 screen the version line fell off the bottom; the name now shrinks to make room.
+- **The whole hole** (Codex, Dec 24): the first version stopped at 90 units, and a 50 px hole on an 844 px phone is 92. Pages now keep clear of all
+  of it, each side by its own depth on the district pages, and measure again when the window changes (`DistrictPage.holes`, `game.keep_clear`).
+- **The title fits.** With LARGE text on a 16:9 screen the version line fell off the bottom; the name now shrinks to make room, and if a saved
+  fight, seen endings and a save note are all there on HUGE text, the line under the name goes too. Fitted again when the phone changes shape.
 - **Credits:** the TITLE button's word was cream on cream, and the last line began with a stray colon. Both fixed.
 - **Check:** `_every_screen_fills` in `tools/qol_check.gd` (`-- wide` runs only that, in seconds).
 
