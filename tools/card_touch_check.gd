@@ -75,6 +75,94 @@ func _body_point() -> Vector2:
 	return r.position + Vector2(40, 60)
 
 
+func _drag(idx: int, at_viewport: Vector2) -> void:
+	var ev := InputEventScreenDrag.new()
+	ev.index = idx
+	ev.position = _to_window(at_viewport)
+	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+
+
+## What a hand does on the map without meaning an order (Vig, Dec 24, 2026: a pinch walked You across the yard, and a step
+## can't be taken back). Each is tried over a tile that a plain tap would send somebody to.
+func _hands_on_the_map() -> void:
+	while t.busy:
+		await process_frame
+	for u in t.battle.alive_units(t.Battle.US):
+		u.ap = 2
+	t.aimed = null
+	t._refresh()
+	await _frames(3)
+	var who = t.selected
+	var from: Vector2i = who.pos
+	var on := _reachable_point(who)
+	expect(on.x >= 0, "found a tile to send somebody to")
+	var still := func(what: String) -> void:
+		await create_timer(0.35).timeout
+		expect(who.pos == from and t.selected == who, what + " moves nobody")
+		while t.busy:
+			await process_frame
+		if who.pos != from:   # so the next one is still tried
+			who.pos = from
+			who.ap = 2
+			t.unit_nodes[who].global_position = t.to_world(from)
+			t._refresh()
+			t.cam_goal = Vector3.INF
+			t._frame_camera()
+			await _frames(3)
+	_touch(0, on, true)
+	_touch(1, on + Vector2(90, 40), true)
+	await _frames(2)
+	for i in 5:
+		_drag(0, on - Vector2(12, 5) * i)
+		_drag(1, on + Vector2(90, 40) + Vector2(12, 5) * i)
+		await process_frame
+	_touch(1, on + Vector2(140, 60), false)
+	_touch(0, on - Vector2(50, 20), false)
+	await still.call("a pinch")
+	_touch(0, on, true)
+	_touch(1, on + Vector2(90, 40), true)
+	await _frames(2)
+	_touch(0, on, false)
+	_touch(1, on + Vector2(90, 40), false)
+	await still.call("two fingers put down together")
+	_touch(0, on, true)
+	for i in 6:
+		_drag(0, on + Vector2(15, 0) * i)
+		await process_frame
+	_touch(0, on + Vector2(75, 0), false)
+	await still.call("a swipe")
+	_touch(0, on, true)
+	await _frames(2)
+	var back := InputEventScreenTouch.new()
+	back.index = 0
+	back.position = _to_window(on)
+	back.canceled = true
+	Input.parse_input_event(back)
+	Input.flush_buffered_events()
+	await still.call("a touch the phone takes back")
+	# A guard's reach is up: the first tap away only puts it away, also when the tap is a finger's (it comes as a click too).
+	t.aimed = t.battle.alive_units("regime")[0]
+	t._refresh()
+	await _frames(2)
+	_tap(0, on)
+	await still.call("the tap that puts a guard's reach away")
+	expect(t.aimed == null, "and it is away")
+	# A thumb that holds the phone rests on the map: the other hand still gives orders, and lifting the thumb gives none.
+	_touch(3, on, true)
+	await create_timer(0.5).timeout
+	expect(who.pos == from, "a thumb resting on the map moves nobody")
+	_tap(4, on)
+	await create_timer(0.2).timeout
+	expect(who.pos != from, "a tap beside a resting thumb is still an order")
+	while t.busy:
+		await process_frame
+	var there: Vector2i = who.pos
+	_touch(3, on, false)
+	await create_timer(0.3).timeout
+	expect(who.pos == there, "and the thumb coming off is not")
+
+
 ## A viewport point over an empty in-bounds tile, clear of the HUD, or (-1, -1).
 func _empty_map_point() -> Vector2:
 	for y in range(20):
@@ -333,5 +421,6 @@ func _run() -> void:
 		await _frames(5)
 		expect(mover.pos != from, "after Pause -> Resume a tap on a blue tile moves %s (%s -> %s)" % [mover.name, from, mover.pos])
 
+	await _hands_on_the_map()
 	print("CARD TOUCH PASS" if ok else "CARD TOUCH FAIL")
 	quit(0 if ok else 1)

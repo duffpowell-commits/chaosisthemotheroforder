@@ -2168,16 +2168,47 @@ func _replan_week() -> void:
 
 # ---------- input ----------
 
+## A step can't be taken back, so the map waits for the finger to lift and asks if it was a tap: one finger, put down and
+## lifted in about the same place. A pinch, two fingers landing together, a swipe, a long rest and a touch the phone takes
+## back are no order (Vig, Dec 24, 2026: a pinch walked You across the yard). A thumb that was already resting on the glass
+## doesn't stop the other hand.
+const TAP_SLOP := 30.0    # canvas pixels a thumb may wobble
+const TAP_MOST := 1000    # ms; longer is a hand holding the phone
+const TOGETHER := 250     # ms; two fingers down within this are one gesture
+var fingers := {}         # on the map now: index -> {at, when, order}
+
+
+## Where an order was given on the map, or Vector2.INF.
+func _ordered_at(event: InputEvent) -> Vector2:
+	if event is InputEventMouseButton:
+		# Godot also makes a click out of every touch: acting on both put a guard's reach away and then walked somebody.
+		var real: bool = event.pressed and event.button_index == MOUSE_BUTTON_LEFT and event.device != InputEvent.DEVICE_ID_EMULATION
+		return event.position if real else Vector2.INF
+	if event is InputEventScreenDrag:
+		if fingers.has(event.index) and fingers[event.index].at.distance_to(event.position) > TAP_SLOP:
+			for f in fingers.values():
+				f.order = false
+		return Vector2.INF
+	if not event is InputEventScreenTouch:
+		return Vector2.INF
+	var now := Time.get_ticks_msec()
+	if event.pressed:
+		var alone := true
+		for f in fingers.values():
+			alone = alone and now - f.when > TOGETHER
+			f.order = false   # it was here first, so it is resting or half of a pinch
+		fingers[event.index] = {"at": event.position, "when": now, "order": alone}
+		return Vector2.INF
+	var was = fingers.get(event.index)
+	fingers.erase(event.index)
+	if was == null or not was.order or event.canceled or now - was.when > TAP_MOST or was.at.distance_to(event.position) > TAP_SLOP:
+		return Vector2.INF
+	return was.at
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	var pressed := false
-	var at := Vector2.ZERO
-	if event is InputEventScreenTouch and event.pressed:
-		pressed = true
-		at = event.position
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		pressed = true
-		at = event.position
-	if not pressed or busy or battle.is_over() or battle.side != Battle.US:
+	var at := _ordered_at(event)
+	if at == Vector2.INF or busy or battle.is_over() or battle.side != Battle.US:
 		return
 	if (brief_panel != null and brief_panel.visible) or (regime_panel != null and regime_panel.visible):
 		_close_card()   # a tap on the map closes the card; it doesn't also move someone
