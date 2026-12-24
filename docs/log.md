@@ -9,6 +9,12 @@ and the CLAUDE.md handoff; this is the why behind them.
 - **Walking someone out** is a new kind of fight (`kind: "walk"` in battle.gd): a slow, unarmed person, a load that costs an action, and a police
   line that comes on a row a turn. It isn't a march: nobody leads her, and the street behind you is gone.
 - **Riot shields and marksmen's rifles were on their backs.** Every shield guard carried it behind him, in the full game too. They face front now.
+## 2026-12-24: a pinch is not an order
+- **The map acts when one finger taps, not when any finger lands** (Vig: a pinch walked You across the yard, and a step can't be taken
+  back). A pinch, two fingers together, a swipe, a long rest and a touch the phone takes back move nobody. A thumb resting on the glass
+  still doesn't stop the other hand.
+- **Putting a guard's reach away no longer walks somebody too.** Every touch also arrives as a click; the first put the reach away, the
+  second was read as an order.
 
 ## 2026-12-24: two more painted fights, and room for the rest
 - **The Permit Office and the Lantern Row March are painted** the way the Signal Box is: `tools/painted/places.py` builds each on its own
