@@ -1274,10 +1274,48 @@ func _every_screen_fills() -> void:
 		await _fills(g, say + "an ending", ["CASE CLOSED", "CREDITS"])
 		Screens.credits(g)
 		await _fills(g, say + "the credits", ["Duff Powell", "NEW GAME PLUS", "TITLE"])
+	await _turned_round()
 	Page.hole_px = Vector2.ZERO
 	root.size = Vector2i(1280, 720)
 	st.set_value("text_size", 0)
 	wide_done = true
+
+
+## The same page, still up, when the phone is turned round: its size stays, and only the hole changes sides (Codex, Dec 24:
+## a district page kept its old edges, and END THE WEEK ended up under the camera). Then a reading no phone gives.
+func _turned_round() -> void:
+	var Page = load("res://scripts/ui/district_page.gd")
+	var Screens = load("res://scripts/ui/screens.gd")
+	root.size = Vector2i(844, 390)
+	root.get_node("Settings").set_value("text_size", 1)
+	Page.hole_px = Vector2(50, 0)
+	change_scene_to_file("res://scenes/game.tscn")
+	await _frames(4)
+	var g = current_scene
+	for up in ["the Rail Yards", "the week's report", "the title", "the opening"]:
+		Page.hole_px = Vector2(50, 0)
+		await create_timer(0.6).timeout
+		g.s = RunState.create(11)
+		Rules.start_week(g.s)
+		match up:
+			"the Rail Yards": g.show_district()
+			"the week's report": g.show_report()
+			"the title": g.show_title()
+			"the opening": g._play_opening()
+		await _frames(14)
+		for side in [Vector2(0, 50), Vector2(50, 0), Vector2(0, 50)]:
+			Page.hole_px = side
+			await create_timer(0.6).timeout
+			var say := "844x390, turned round with the hole %s: %s" % ["right" if side.y > 0.0 else "left", up]
+			if up == "the opening":
+				var r: Rect2 = g.opening.skip_btn.get_global_rect()
+				expect(r.end.x <= root.get_visible_rect().size.x * (1.0 - side.y / 844.0), "%s keeps SKIP clear of it (%d)" % [say, int(r.end.x)])
+			else:
+				await _fills(g, say, {"the Rail Yards": ["RAIL YARDS", "END THE WEEK"], "the week's report": ["WEEK"], "the title": ["NEW GAME"]}[up])
+	g.opening.skip()
+	Page.hole_px = Vector2(700, 0)
+	var wide := root.get_visible_rect().size.x
+	expect(is_equal_approx(Page.holes(root).x, wide * 0.2) and Page.edge(root, 24.0) <= wide * 0.2 + 0.5, "a hole of 700 of 844 px is a wrong reading: a fifth of the screen at most (%d of %d)" % [int(Page.holes(root).x), int(wide)])
 
 
 ## The title with everything on it a player can have at once: a fight to go back to, endings seen, a note about the save.

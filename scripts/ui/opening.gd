@@ -76,17 +76,22 @@ func _ready() -> void:
 	skip_btn.custom_minimum_size = Vector2(176, 72)
 	skip_btn.anchor_left = 1.0
 	skip_btn.anchor_right = 1.0
-	var clear: float = load("res://scripts/ui/district_page.gd").edge(get_window(), 24.0)   # not under a camera hole
-	skip_btn.offset_left = -176 - clear
-	skip_btn.offset_right = -clear
 	skip_btn.offset_top = 20
 	skip_btn.offset_bottom = 92
 	skip_btn.pressed.connect(skip)
 	add_child(skip_btn)
+	clear_hole()
 	Sfx.music("")
 	Sfx.bed("")
 	Sfx.fx("static", -14.0)
 	_apply(0.0)
+
+
+## SKIP keeps out from under the camera hole. game.gd calls it again when the phone is turned round.
+func clear_hole() -> void:
+	var clear: float = load("res://scripts/ui/district_page.gd").edge(get_window(), 24.0)
+	skip_btn.offset_left = -176 - clear
+	skip_btn.offset_right = -clear
 
 
 func _process(delta: float) -> void:

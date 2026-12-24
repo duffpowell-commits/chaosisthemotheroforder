@@ -53,6 +53,7 @@ var support := 0
 var mood := ""
 var toast: Control
 var shape := Vector2i.ZERO   # the canvas this page was laid out for
+var hole := Vector2.ZERO     # and what the phone took off its sides then
 var misfits: Array[String] = []   # words too long for their box even at the smallest size (tools/district_check.gd)
 
 
@@ -126,7 +127,7 @@ func _measure() -> void:
 	var v := g.get_viewport_rect().size as Vector2
 	W = v.x
 	H = v.y
-	var hole := holes(g.get_window())   # keep clear of the camera hole and the rounded corners
+	hole = holes(g.get_window())   # keep clear of the camera hole and the rounded corners
 	L = maxf(24.0, hole.x)
 	R = W - maxf(24.0, hole.y)
 	B = H - 112.0

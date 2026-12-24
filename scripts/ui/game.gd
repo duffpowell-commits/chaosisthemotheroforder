@@ -107,6 +107,12 @@ func _ready() -> void:
 	add_child(screen)
 	_set_backdrop(0.0)
 	get_window().size_changed.connect(_reshape)
+	var turned := Timer.new()   # turned round, a phone keeps its size and only the camera hole changes sides: nothing announces that
+	turned.wait_time = 0.4
+	turned.timeout.connect(_look_for_hole)
+	add_child(turned)
+	turned.start()
+	holes = DistrictPage.holes(get_window())
 	if "--shots" in OS.get_cmdline_user_args():
 		_take_shots.call_deferred()
 	elif Engine.has_meta("mission") and Engine.get_meta("mission").has("result"):
@@ -1140,16 +1146,27 @@ func _teodor_status() -> String:
 			return "gone"
 
 
+var holes := Vector2.ZERO   # what the phone took off the left and the right when the page was last laid out
+
+
+func _look_for_hole() -> void:
+	if not DistrictPage.holes(get_window()).is_equal_approx(holes):
+		_reshape()
+
+
 ## The district pages fill the window, so they are laid out again when it changes shape. Every other page stretches by
 ## itself; its sides are measured again, and the title is fitted again.
 func _reshape() -> void:
+	holes = DistrictPage.holes(get_window())
+	if opening != null:
+		opening.clear_hole()
 	for c in get_tree().get_nodes_in_group("keep_clear"):
 		if is_ancestor_of(c) and (c != screen or screen.get_theme_constant("margin_left") > 0):   # a page that fills the glass set it to 0
 			keep_clear(c, c.get_meta("keep_clear")[0], c.get_meta("keep_clear")[1])
 	if on_title:
 		_fit_title()
 	var page := screen.get_node_or_null("page")
-	if page == null or page.shape == DistrictPage.canvas_for(get_window(), true):
+	if page == null or page.shape == DistrictPage.canvas_for(get_window(), true) and page.hole.is_equal_approx(holes):
 		return
 	_close_overlay()
 	DistrictPage.open(self, page.id, false)
