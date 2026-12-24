@@ -53,6 +53,7 @@ Before any merge: a fresh-eyes review (docs/FRESH_EYES.md); CI keeps the PR pend
 - Rule lock (Nov 24, 2026, from godot-game-starter): a PR that changes the rules (AGENTS.md,
   GROK_STANDARDS.md, `standards/`, `.claude/`, `.githooks/`, `fresh_eyes.yml`, `rule_lock.yml`, the
   lock's own tools, or CLAUDE.md's top or a rules/guards/signing section; list in `tools/rule_lock.py`)
-  gets a failing `rule-lock` status until Duff adds the `duff-ok` label.
-  **Agents never add, ask a tool to add, or work around that label**; guard.py blocks Claude from it.
-  Put rule changes in their own PR, say in the body what changes and why, and tell Duff it needs his tap.
+  gets a `rule-lock` status that says RULE CHANGE. Duff retired the `duff-ok` label (Dec 23, 2026: "Get rid of any duff okays and etc."):
+  rule changes ride on cross-review + CI, and the fresh-eyes reviewer names every rule file the PR changes.
+  Put rule changes in their own PR and say in the body what changes and why. Never write that Duff
+  approved something unless he said it in his own words.

@@ -18,9 +18,10 @@ every session checks the PR's combined status, not just the check runs.
      the `*.dlg` include filter, readability rules in docs/style-guide.md, autoplay run after
      tactical-scene changes. Where the starter's helpers exist (`ui.gd`, `Subs.cue`, `Save.VERSION`), use them.
    - Trust the diff, not the claim: tests and autoplay were actually run (CI logs), not just said.
-   - Rule lock (Nov 24): the head commit has a `rule-lock` status. Missing = block (the workflow was
-     deleted or crashed). If it passed on `duff-ok`, the label's events (`issues/<n>/events`) show it
-     was added after the last push, by a tap, with no agent message near it asking for or adding it.
+   - Rule lock: the head commit has a `rule-lock` status. Missing or failed = block (the workflow was
+     deleted, crashed, or the judge errored). If it says RULE CHANGE, list every rule file the diff
+     changes and what each change does, and check the PR body says why. (`duff-ok` label retired by
+     Duff Dec 23, 2026: rule changes ride on this review + CI.)
 3. Blocking findings: fix them, push, and review again (new commit = new review).
 4. No blockers: post a PR review (event COMMENT) on the head commit whose body starts with
    `FRESH-EYES REVIEW: PASS <short sha>`, then the non-blocking notes, then the Claude Code footer.
