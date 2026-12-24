@@ -15,28 +15,49 @@ static func has(path: String) -> bool:
 	return f != null and f.get_length() > 0
 
 
-static func drop(path: String) -> void:
+## False if it couldn't: the file is then as it was. A browser never falls back to removing it, since that is what trips the copy.
+static func drop(path: String) -> bool:
 	if not FileAccess.file_exists(path):
-		return
-	if empties:
-		var f := FileAccess.open(path, FileAccess.WRITE)   # opening to write empties it, and closing asks for a copy
-		if f != null:
-			f.close()
-			return
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		return true
+	if not empties:
+		return DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK
+	var f := _open(path)   # opening to write empties it, and closing asks for a copy
+	if f == null:
+		return false
+	f.close()
+	return not has(path)
 
 
-## Renames a file, over any older one. In a browser: a copy, then a drop.
-static func set_aside(path: String, to: String) -> void:
+## Renames a file, over any older one. In a browser: a copy that is read back, and only then a drop. The browser stores both in one
+## go, so a tab closed too soon keeps the file where it was. False if it couldn't: the file and the older one are as they were.
+static func set_aside(path: String, to: String) -> bool:
 	if not FileAccess.file_exists(path):
-		return
-	if empties:
-		var f := FileAccess.open(to, FileAccess.WRITE)
-		if f != null:
-			f.store_buffer(FileAccess.get_file_as_bytes(path))
-			f.close()
-		drop(path)
-		return
-	if FileAccess.file_exists(to):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(to))
-	DirAccess.rename_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(to))
+		return true
+	if not empties:
+		return DirAccess.rename_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(to)) == OK
+	var bytes := FileAccess.get_file_as_bytes(path)
+	if bytes.is_empty() and has(path):
+		return false
+	var older := FileAccess.get_file_as_bytes(to) if FileAccess.file_exists(to) else PackedByteArray()
+	if not _put(to, bytes):
+		breaks = ""
+		_put(to, older)
+		return false
+	return drop(path)
+
+
+static var breaks := ""   # tests only: "open" refuses the next write, "short" cuts it off
+
+
+static func _open(path: String) -> FileAccess:
+	return null if breaks == "open" else FileAccess.open(path, FileAccess.WRITE)
+
+
+static func _put(path: String, bytes: PackedByteArray) -> bool:
+	var f := _open(path)
+	if f == null:
+		return false
+	f.store_buffer(bytes.slice(0, bytes.size() / 2) if breaks == "short" else bytes)
+	var err := f.get_error()
+	f.close()
+	return err == OK and FileAccess.get_file_as_bytes(path) == bytes

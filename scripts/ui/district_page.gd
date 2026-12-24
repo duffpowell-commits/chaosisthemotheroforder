@@ -841,8 +841,10 @@ func _send(j: Dictionary, op: int, off: bool) -> void:
 	g._close_overlay()
 	if off:
 		g.plan.erase(op)
-		g._save_plan()
+		var kept: bool = g._save_plan()
 		g.show_district()
+		if not kept:
+			g.message.text = g.CANT_SAVE
 		return
 	var e := {"action": j.action, "op": op, "zone": j.zone, "choice": "", "who": j.person}
 	if g.in_yards():

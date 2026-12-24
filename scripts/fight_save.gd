@@ -49,5 +49,6 @@ static func exists() -> bool:
 	return SavedFile.has(PATH)
 
 
-static func clear() -> void:
-	SavedFile.drop(PATH)
+## False if the saved fight is still there.
+static func clear() -> bool:
+	return SavedFile.drop(PATH)

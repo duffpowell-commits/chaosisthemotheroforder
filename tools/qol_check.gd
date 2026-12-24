@@ -374,13 +374,27 @@ func _fight_save_checks() -> void:
 	expect(FightSave.exists(), "browser: the replanned week launches its fight and saves it")
 	t._set_paused(true)
 	await _frames(2)
-	(t.pause_layer.find_child("replan", true, false) as Button).pressed.emit()
+	var out: Button = t.pause_layer.find_child("replan", true, false)
+	SF.breaks = "open"
+	out.pressed.emit()
+	await _frames(6)
+	expect(current_scene == t and paused and FightSave.exists() and out.text.begins_with("Couldn't"), "browser: if the fight can't be dropped you stay in it, and the button says so")
+	SF.breaks = ""
+	out.pressed.emit()
 	await _frames(6)
 	g = current_scene
 	expect(FileAccess.file_exists("user://fight.save") and not FightSave.exists() and _has_button(g, "CONTINUE"), "browser: replan empties the saved fight; the title says CONTINUE")
 	g._continue_run()
 	await _frames(3)
 	expect(g.where == "district" and g.s.week == 2 and g.plan.size() == 2, "browser: Continue replays week 2 with its plan")
+	var op: int = g.plan.keys()[1]
+	g.plan.erase(g.plan.keys()[0])
+	expect(g._save_plan(), "browser: one job is left on disk")
+	SF.breaks = "open"
+	g.screen.get_node("page")._send({"action": g.plan[op].action, "zone": g.plan[op].zone, "person": ""}, op, true)
+	await _frames(3)
+	expect(g.message.text == g.CANT_SAVE and SF.has(g.PLAN_PATH), "browser: if taking a job back can't be saved, the page says so")
+	SF.breaks = ""
 	g.plan.clear()
 	g._save_plan()
 	g._continue_run()

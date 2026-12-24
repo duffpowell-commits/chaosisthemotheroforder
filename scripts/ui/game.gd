@@ -23,6 +23,7 @@ const PlayStats = preload("res://scripts/stats.gd")
 const DistrictPage = preload("res://scripts/ui/district_page.gd")
 
 const SAVE_PATH := "user://run.save"
+const CANT_SAVE := "That didn't save. Try it again."
 ## The week's half-made plan, saved when the app loses focus or the back button leaves
 ## the run (QoL step 1, Nov 25). Only kept while its week is still the run's week.
 const PLAN_PATH := "user://plan.save"
@@ -474,7 +475,8 @@ func _has_save() -> bool:
 
 
 func _set_old_save_aside() -> void:
-	SavedFile.set_aside(SAVE_PATH, SAVE_PATH + ".old")
+	if not SavedFile.set_aside(SAVE_PATH, SAVE_PATH + ".old"):
+		return   # still where it was: tried again next time
 	SavedFile.drop(PLAN_PATH)
 	FightSave.clear()
 	old_save_note = true
@@ -623,14 +625,15 @@ func _save() -> void:
 	_save_plan()
 
 
-## Keeps the half-made plan for this week (empty plan = no file).
-func _save_plan() -> void:
+## Keeps the half-made plan for this week (empty plan = no file). False if the old one is still there.
+func _save_plan() -> bool:
 	if plan.is_empty() or s == null:
-		SavedFile.drop(PLAN_PATH)
-		return
+		return SavedFile.drop(PLAN_PATH)
 	var f := FileAccess.open(PLAN_PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify({"week": s.week, "plan": plan}))
+	if f == null:
+		return false
+	f.store_string(JSON.stringify({"week": s.week, "plan": plan}))
+	return f.get_error() == OK
 
 
 func _load_plan() -> void:
@@ -1047,8 +1050,10 @@ func _commit(entry: Dictionary, choice: String) -> void:
 		message.text = err
 		return
 	plan = trial
-	_save_plan()   # on disk now: a killed app says no goodbye
+	var kept := _save_plan()   # on disk now: a killed app says no goodbye
 	show_district()
+	if not kept:
+		message.text = CANT_SAVE
 
 
 # ---------- widgets ----------

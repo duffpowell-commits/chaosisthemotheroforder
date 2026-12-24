@@ -31,6 +31,11 @@ const open = async () => {
   await p.waitForFunction(() => { const e = document.getElementById('status'); return !e || getComputedStyle(e).visibility === 'hidden'; }, null, { timeout: 120000 });
   await nap(5000);
 };
+const kill = async () => {
+  try { execSync('pkill -9 -f ' + dir); } catch (e) { /* it reports the browser it killed */ }
+  await nap(1200);
+  for (const f of ['SingletonLock', 'SingletonCookie', 'SingletonSocket']) fs.rmSync(path.join(dir, f), { force: true });
+};
 // What the browser itself holds, not what the game thinks.
 const plan = () => p.evaluate(() => new Promise((r) => {
   const o = indexedDB.open('/userfs');
@@ -57,13 +62,23 @@ const until = async (test, ms) => { for (const t = Date.now(); Date.now() - t < 
   await p.evaluate(() => { window.hold = false; });
   await nap(6000);
   say(trips.length === 0, 'the copy goes through' + (trips.length ? ': ' + trips[0] : ''));
-  try { execSync('pkill -9 -f ' + dir); } catch (e) { /* it reports the browser it killed */ }
-  await nap(1200);
-  for (const f of ['SingletonLock', 'SingletonCookie', 'SingletonSocket']) fs.rmSync(path.join(dir, f), { force: true });
+  await kill();
   await open();
   say(!/"op"/.test(await plan()), 'after a kill the job is still taken back');
+  // The other way round: killed before the browser has copied it, you get the job back as it was, never half a save.
+  await tap(300, 311, 6000);                                                       // CONTINUE
+  await tap(450, 55, 2500); await tap(296, 150, 500);
+  say(await until(async () => /"op":0/.test(await plan()), 20000), 'given again, and kept');
+  const whole = await plan();
+  await until(() => p.evaluate(() => window.copying === 0), 10000);
+  await p.evaluate(() => { window.hold = true; });
+  await tap(450, 55, 2500); await tap(296, 150, 4000);                             // taken back, but the copy is held
+  say(await until(() => p.evaluate(() => window.copying > 0), 10000), 'taken back, and the browser is killed before it copies that');
+  await kill();
+  await open();
+  say(await plan() === whole, 'the job is back, whole');
   console.log(ok ? 'WEB SAVE PASS' : 'WEB SAVE FAIL');
-  try { execSync('pkill -9 -f ' + dir); } catch (e) { /* same */ }
+  await kill();
   fs.rmSync(dir, { recursive: true, force: true });
   process.exit(ok ? 0 : 1);
 })().catch((e) => { console.error(e); process.exit(1); });

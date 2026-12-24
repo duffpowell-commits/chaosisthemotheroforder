@@ -1027,6 +1027,21 @@ func test_browser_empties_a_dropped_save() -> void:
 	write.call()
 	SF.set_aside(p, p + ".old")
 	check(not SF.has(p) and FileAccess.get_file_as_string(p + ".old") == "a run", "browser: set aside is a copy, then a drop")
+	# Codex, Dec 23: when a write is refused or cut off, nothing is lost and nothing is removed instead.
+	var text := func(q: String) -> String: return FileAccess.get_file_as_string(q)
+	write.call()
+	SF.breaks = "open"
+	check(not SF.drop(p) and text.call(p) == "a run", "browser: a refused drop says so, and the save is as it was")
+	check(not SF.set_aside(p, p + ".old") and text.call(p) == "a run" and text.call(p + ".old") == "a run", "browser: a refused set-aside keeps both files")
+	var f2 := FileAccess.open(p, FileAccess.WRITE)
+	f2.store_string("a newer run")
+	f2.close()
+	for how in ["open", "short"]:
+		SF.breaks = how
+		check(not SF.set_aside(p, p + ".old"), "browser: a set-aside that breaks (%s) says so" % how)
+		check(text.call(p) == "a newer run" and text.call(p + ".old") == "a run", "browser: and keeps the save and the older one (%s)" % how)
+	SF.breaks = ""
+	check(SF.set_aside(p, p + ".old") and not SF.has(p) and text.call(p + ".old") == "a newer run", "browser: the next try works")
 	SF.empties = false
 	write.call()
 	SF.set_aside(p, p + ".old")
