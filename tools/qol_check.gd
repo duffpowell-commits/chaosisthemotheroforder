@@ -1275,6 +1275,7 @@ func _every_screen_fills() -> void:
 		Screens.credits(g)
 		await _fills(g, say + "the credits", ["Duff Powell", "NEW GAME PLUS", "TITLE"])
 	await _turned_round()
+	await _fight_fills()
 	Page.hole_px = Vector2.ZERO
 	root.size = Vector2i(1280, 720)
 	st.set_value("text_size", 0)
@@ -1303,10 +1304,10 @@ func _turned_round() -> void:
 			"the title": g.show_title()
 			"the opening": g._play_opening()
 		await _frames(14)
-		for side in [Vector2(0, 50), Vector2(50, 0), Vector2(0, 50)]:
+		for side in [Vector2(0, 50), Vector2(50, 0), Vector2.ZERO, Vector2(0, 50)]:   # and none, then one: a page even on both sides has to move too
 			Page.hole_px = side
 			await create_timer(0.6).timeout
-			var say := "844x390, turned round with the hole %s: %s" % ["right" if side.y > 0.0 else "left", up]
+			var say := "844x390, turned round with the hole %s: %s" % ["right" if side.y > 0.0 else ("left" if side.x > 0.0 else "gone"), up]
 			if up == "the opening":
 				var r: Rect2 = g.opening.skip_btn.get_global_rect()
 				expect(r.end.x <= root.get_visible_rect().size.x * (1.0 - side.y / 844.0), "%s keeps SKIP clear of it (%d)" % [say, int(r.end.x)])
@@ -1316,6 +1317,59 @@ func _turned_round() -> void:
 	Page.hole_px = Vector2(700, 0)
 	var wide := root.get_visible_rect().size.x
 	expect(is_equal_approx(Page.holes(root).x, wide * 0.2) and Page.edge(root, 24.0) <= wide * 0.2 + 0.5, "a hole of 700 of 844 px is a wrong reading: a fifth of the screen at most (%d of %d)" % [int(Page.holes(root).x), int(wide)])
+
+
+## The fight on a long phone, turned round while it's up: its buttons, the squad's faces, the news, the card for a tapped guard
+## and the names over people all keep clear of the camera hole, and none of the buttons lies on another.
+func _fight_fills() -> void:
+	var Page = load("res://scripts/ui/district_page.gd")
+	root.size = Vector2i(844, 390)
+	for size in [0, 2]:
+		root.get_node("Settings").set_value("text_size", size)
+		Page.hole_px = Vector2.ZERO
+		var crew := []
+		for n in ["You", "Mara", "Kesh", "Teodor"]:
+			crew.append({"name": n, "class": "shooter", "hp": 2, "persuade_pct": 40, "trait": ""})
+		Engine.set_meta("mission", {"params": {"mission": "lantern_march", "guards": 6, "extra_pct": 100, "wave_n": 2, "legitimacy": 2, "seed": 4, "squad": crew}})
+		change_scene_to_file("res://scenes/tactical.tscn")
+		await _frames(20)
+		var t = current_scene
+		t._close_card()
+		await _frames(8)
+		t.log_label.text = "Somebody on the corner heard that and is coming to look."
+		for u in t.battle.units:
+			if u.side != t.Battle.US and t.aimed == null:
+				t.aimed = u
+		t._refresh_column()
+		for side in [Vector2.ZERO, Vector2(0, 50), Vector2(50, 0), Vector2(190.0 * 844.0 / 2340.0, 0), Vector2.ZERO]:
+			Page.hole_px = side
+			await create_timer(0.6).timeout
+			await _frames(3)
+			var canvas := root.get_visible_rect()
+			var hole: Vector2 = side * canvas.size.x / root.size.x
+			var clear := Rect2(hole.x, 0, canvas.size.x - hole.x - hole.y, canvas.size.y)
+			var wrong: Array[String] = []
+			var pressable: Array[Control] = []
+			for c: Control in t.hud_layer.find_children("*", "Control", true, false):
+				if not c.is_visible_in_tree() or c.modulate.a < 0.1 or not (c is BaseButton or c is Label and c.text != "" or c == t.noise):
+					continue
+				var r := c.get_global_rect()
+				if r.position.x < clear.position.x - 0.5 or r.end.x > clear.end.x + 0.5:
+					wrong.append("'%s' runs under the camera (%d to %d)" % [str(c.text).left(16) if "text" in c and c.text != "" else str(c.name), int(r.position.x), int(r.end.x)])
+				if c is BaseButton:
+					for o in pressable:
+						if o.get_global_rect().grow(-1).intersects(r):
+							wrong.append("two buttons lie on each other at %s" % r)
+					pressable.append(c)
+			for r: Rect2 in t.drawn_tags:
+				if r.position.x < clear.position.x or r.end.x > clear.end.x:
+					wrong.append("a name runs under the camera (%d to %d)" % [int(r.position.x), int(r.end.x)])
+			if pressable.size() < 6 or t.drawn_tags.is_empty() or t.column.get_child_count() == 0:
+				wrong.append("the fight isn't all there (%d buttons, %d names, %d on the card)" % [pressable.size(), t.drawn_tags.size(), t.column.get_child_count()])
+			expect(wrong.is_empty(), "844x390, text size %d, a hole %d left, %d right: the fight keeps clear of it%s" % [size, int(side.x), int(side.y), "" if wrong.is_empty() else ": " + "; ".join(wrong)])
+			if "shots" in OS.get_cmdline_user_args():
+				root.get_texture().get_image().save_png("/tmp/lp/f_%d_%d_%d.png" % [size, int(side.x), int(side.y)])
+		Engine.remove_meta("mission")
 
 
 ## The title with everything on it a player can have at once: a fight to go back to, endings seen, a note about the save.

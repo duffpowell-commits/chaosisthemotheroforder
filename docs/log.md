@@ -12,6 +12,9 @@ and the CLAUDE.md handoff; this is the why behind them.
 - **Room:** the pole kit and the road barrier are slim copies (`tools/slim_models.gd`), 7.8 MB down to about half of one. The old
   street looks the same.
 - **The fox no longer hangs in the air** outside the Signal Box: a player's first fight could spray it where no wall stood.
+- **The fight keeps clear of the camera hole too:** the goal, the faces, the news, pause, END TURN, the action tiles, a guard's card and
+  the names over people move in past it, the same on both sides, and again when the phone is turned round.
+- **A riot shield is painted** on a painted street; engine light turned it to chalk.
 - The baked light uses our own small ray tracer now (`tools/painted/rays.c`), so building a yard needs only numpy, pillow and gcc.
 
 ## 2026-12-24: shields face front
