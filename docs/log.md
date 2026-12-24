@@ -8,7 +8,8 @@ and the CLAUDE.md handoff; this is the why behind them.
 - **The Permit Office and the Lantern Row March are painted** the way the Signal Box is: `tools/painted/places.py` builds each on its own
   map, `PaintedYard.PLACES` says which lamps and stones it has. Saltmarket: striped stalls, a fish van, a tin-roofed hall, the office
   with its lit records window. Lantern Row: student houses, paper lanterns, planted trees either side of the road, the union's columns.
-- **The march is people now**, not pins: a knot of painted students behind a NAMES banner, carrying lanterns up the road.
+- **The march is people now**, not pins: a knot of painted students behind a NAMES banner, carrying lanterns up the road. The crowd hid
+  that banner from where you look (Vig), so the people at the back hold the word up too, leaning toward you.
 - **Room:** the pole kit and the road barrier are slim copies (`tools/slim_models.gd`), 7.8 MB down to about half of one. The old
   street looks the same.
 - **The fox no longer hangs in the air** outside the Signal Box: a player's first fight could spray it where no wall stood.
