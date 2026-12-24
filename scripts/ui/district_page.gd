@@ -58,8 +58,8 @@ var misfits: Array[String] = []   # words too long for their box even at the sma
 
 # ---------- opening it ----------
 
-## The canvas is as wide as the phone, so a long phone shows more of the place instead of black bars. Between 4:3 and
-## a bit past 20:9; anything beyond that gets bars. Every other screen stays 1280x720 (game.gd _clear puts it back).
+## The canvas is as wide as the phone, so a long phone shows more of the place instead of black bars. The other screens
+## start from 1280x720 and grow the same way (project.godot, stretch aspect "expand"; game.gd _clear puts it back).
 static func canvas_for(win: Window, wide: bool) -> Vector2i:
 	if not wide:
 		return Vector2i(1280, 720)
@@ -73,6 +73,20 @@ static func fit_canvas(win: Window, wide: bool) -> void:
 	var base := canvas_for(win, wide)
 	if win.content_scale_size != base:
 		win.content_scale_size = base
+
+
+static var hole_px := 0.0   # tools/qol_check.gd: a camera hole this many pixels deep at the side
+
+## How far words and buttons keep from the sides on every other screen: `least`, or past the camera hole and the
+## rounded corners. The same on both sides, so turning the phone round never puts the hole over a word.
+static func edge(win: Window, least: float) -> float:
+	var hole := hole_px
+	if OS.has_feature("mobile") and win.size.x > 0:
+		var safe := DisplayServer.get_display_safe_area()
+		hole = maxf(safe.position.x, win.size.x - safe.end.x)
+	if hole <= 0.0:
+		return least
+	return maxf(least, minf(hole * win.get_visible_rect().size.x / maxf(1.0, win.size.x) + 8.0, 90.0))
 
 
 static func open(game, district: String, rustle := true) -> void:

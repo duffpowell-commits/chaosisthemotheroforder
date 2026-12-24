@@ -56,4 +56,19 @@ Rule tests hold the yard and the cast to these. The same fight before this drew 
 1. `tools/painted/yard.py` builds the yard on the mission's own map and bakes what each lamp reaches; `pack.gd` saves a high and a low copy. A test fails if the map moves and the yard doesn't.
 2. Every painted shader ends in `paint()`. Android and the browser read colour numbers differently, and without it a phone shows the yard washed-out grey.
 3. Look at it in both renderers before showing it: `--rendering-method mobile` and `--rendering-method gl_compatibility`.
-4. Watch the browser pack: with this yard and the twelve districts it is 48.9 MB, and CI stops at 50. The next yard (about 1.5 MB) needs room made first; the pole kit (6 MB) and the old cast (5 MB) are the biggest things only the older-style fights use.
+4. Watch the browser pack: with this yard and the twelve districts it is 48.9 MB, and CI stops at 50. The plan below makes the room.
+
+
+## The other eleven fights: how they fit (plan, Dec 23)
+Measured on `c45bbd4`: the pack is 48.9 MB. The painted yard is 1.4 MB of it and the painted people 4.3, shared by every fight.
+The old street costs 23: its models 10.0, its textures 3.4, its skies 1.0, its people 8.5. Only the unpainted fights use it.
+
+1. **First, slim two models.** The power-pole kit holds 200,610 triangles, and most of it is spare parts; one pole and a lighter road
+   barrier do the same job. Together they weigh 7.8 MB now and under 0.3 after. The pack drops to about 41.4.
+2. **Then six fights, one at a time**, at about 1.4 MB each: the Permit Office, the Lantern Row March, the Customs Gate, the Foundry
+   Picket, Sanctuary, the Garden Party. After the sixth the pack is about 49.6.
+3. **Then the last five together**: the Ledger Room, the Motor Pool, Dead Air, Kell Gate, the Square. They go in with the old street
+   taken out, because nothing uses it any more. The pack ends near 41 MB, smaller than today.
+
+Nothing is split into a second download and nobody waits on a loading bar. Each fight is checked by eye in both renderers and by the
+same limits as the first one (table above). If a fight comes out bigger than 1.4 MB, it moves to the last group.
