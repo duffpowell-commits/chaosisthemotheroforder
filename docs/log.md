@@ -3,6 +3,10 @@
 Design decisions and idea intake, newest first. Build progress lives in `tasks/todo.md`
 and the CLAUDE.md handoff; this is the why behind them.
 
+## 2026-12-23: two fixes from Vig's play of the painted fight
+- **The fox's tip covered the defeat heading.** Tips go when the result comes up now, and no new one starts over it.
+- **Radio's Confirm ran its last line onto the button's edge** at 720x360. The button is tall enough for its words now.
+
 ## 2026-12-23: a dropped save no longer trips the browser's copy
 - **Vig found it in Wildmade, and Chaos had it too.** A browser copies the saves to its own storage a moment after each write.
   If a save is removed in that moment, the copy fails and the old file stays until the next copy. In Chaos: pause a fight and

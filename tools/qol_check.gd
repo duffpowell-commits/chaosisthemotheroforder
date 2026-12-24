@@ -116,6 +116,7 @@ func _run() -> void:
 	await _tips_uncover()
 	await _cards_hold_the_floor()
 	await _result_without_a_tip()
+	await _confirm_holds_its_words()
 	await _beside_the_box()
 	expect(tips_done, "tip checks ran to the end")
 	await _taken_back()
@@ -895,6 +896,29 @@ func _result_without_a_tip() -> void:
 		t._show_tip("nerve")
 		await _frames(2)
 		expect(up and gone and not t.tip_label.visible, "text size %d: the tip goes when the result comes up, and no new one covers it" % size)
+	st.values = st.DEFAULTS.duplicate()
+	st.save_settings()
+
+
+## Radio's Confirm says the most of any: its last line sat on the button's edge (seen in a browser at 720x360, Dec 23).
+func _confirm_holds_its_words() -> void:
+	var st = root.get_node("Settings")
+	for size in [0, 2]:
+		st.values = st.DEFAULTS.duplicate()
+		st.set_value("text_size", size)
+		await _fresh_fight()
+		var t = current_scene
+		var tight := []
+		for tool in ["smoke", "flash", "lights", "radio"]:
+			t.tool_mode = tool
+			t.tool_at = Vector2i(6, 8)
+			t._refresh()
+			await _frames(3)
+			for b in t.column.find_children("aim_*", "Button", true, false):
+				var says: Control = b.get_child(0)
+				if says.get_combined_minimum_size().y > b.size.y - 12.0:
+					tight.append("%s %s" % [tool, b.name])
+		expect(tight.is_empty(), "text size %d: every Confirm holds its words%s" % [size, "" if tight.is_empty() else ", but not " + str(tight)])
 	st.values = st.DEFAULTS.duplicate()
 	st.save_settings()
 

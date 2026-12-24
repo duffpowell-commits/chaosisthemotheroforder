@@ -174,7 +174,7 @@ static func choice(title: String, notes: Array, red: bool, warn: bool, cb: Calla
 	var tall := 58.0 if red else 50.0
 	var font := ThemeDB.fallback_font
 	for n in notes:
-		tall += 25.0 * maxf(1.0, ceilf(font.get_string_size(str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x / (width - 34.0)))
+		tall += -3.0 + 28.0 * maxf(1.0, ceilf(font.get_string_size(str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x / (width - 34.0)))
 		var l := Label.new()
 		l.text = str(n)
 		l.add_theme_font_size_override("font_size", 18)
