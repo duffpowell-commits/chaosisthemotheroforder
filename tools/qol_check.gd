@@ -23,7 +23,15 @@ var taken_done := false
 
 
 func _init() -> void:
-	_run.call_deferred()
+	(_only_saves if "saves" in OS.get_cmdline_user_args() else _run).call_deferred()
+
+
+## `-- saves`: just the failed saves, in under a minute.
+func _only_saves() -> void:
+	await _saves_that_fail()
+	expect(fails_done, "failed save checks ran to the end")
+	print("SAVES PASS" if ok else "SAVES FAIL")
+	quit(0 if ok else 1)
 
 
 func _frames(n: int) -> void:
@@ -1055,6 +1063,37 @@ func _saves_that_fail() -> void:
 			g._go_back()
 			await _frames(3)
 			expect(stayed and g.on_title and g.run_kept and _has_button(g, "CONTINUE"), "%s, %s: Back stays when the run can't be saved, then leaves once it is" % [on, how])
+		# The run goes in, but the last run's plan can't be cleared: it is never taken for this run's.
+		for how in ["open", "move"]:   # an empty file can't be cut short
+			change_scene_to_file("res://scenes/game.tscn")
+			await _frames(5)
+			var g = current_scene
+			g._new_run()
+			g.s.run_seed = 41
+			var op: int = g.s.ready_operatives()[0]
+			g._commit({"action": "aid", "op": op, "zone": "dorms"}, "")
+			var old: String = read.call(g_path("plan"))
+			g.new_opts = {"tutorial": false}
+			SF.breaks = ["", how]
+			g._new_run()   # another run, week 1 again, the same people
+			var both: bool = SF.breaks.is_empty() and g.run_kept and old != "" and read.call(g_path("plan")) == old and op in g.s.ready_operatives()
+			change_scene_to_file("res://scenes/game.tscn")   # killed here
+			await _frames(5)
+			g = current_scene
+			g._continue_run()
+			await _frames(3)
+			expect(both and g.s.week == 1 and g.s.run_seed != 41 and g.plan.is_empty(), "%s, %s: a new run never picks up the last run's jobs" % [on, how])
+			g._save()
+			expect(not SF.has(g_path("plan")), "%s, %s: and they're cleared by the next save" % [on, how])
+			g._commit({"action": "aid", "op": op, "zone": "dorms"}, "")
+			change_scene_to_file("res://scenes/game.tscn")
+			await _frames(5)
+			g = current_scene
+			g._continue_run()
+			await _frames(3)
+			expect(g.plan.has(op), "%s, %s: its own jobs come back" % [on, how])
+			g._go_back()
+			await _frames(3)
 		# A save that can't be read isn't an old one.
 		var run: String = read.call(g_path("run"))
 		SF.breaks = ["read"]

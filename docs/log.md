@@ -18,6 +18,8 @@ and the CLAUDE.md handoff; this is the why behind them.
 - **Codex's rounds made failed saves safe too.** Every save is written beside the old one, read back, and only then takes its
   place. A run, its plan and its fight stay together: if the week's result or a new run can't be saved, all three old files stay
   and Continue still works. The page, the pause menu and the title say so, and you stay where you are to try again.
+- **A plan says whose it is.** If a new game went in but the old plan couldn't be cleared, week 1 of the new run took up the old
+  run's jobs. A plan now carries its run, and Continue uses only its own. A plan saved by an older build isn't used, once.
 - **Checks:** `_saves_that_fail` in `tools/qol_check.gd`; `tools/web_save_check.js` fails on build 126 and passes now.
 
 ## 2026-11-30: iPhone web, the brief's Go (build 62)

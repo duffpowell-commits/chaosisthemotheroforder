@@ -642,7 +642,7 @@ func _save() -> bool:
 	if run_kept:
 		if not was_kept:
 			FightSave.clear()   # it belonged to the run this one has just replaced
-		_save_plan()
+		_save_plan()   # if this one fails, what's left on disk is another run's or another week's plan, and _load_plan turns it down
 	return run_kept
 
 
@@ -652,15 +652,16 @@ func _save_plan() -> bool:
 		return false   # this plan would sit beside another week's run
 	if plan.is_empty() or s == null:
 		return SavedFile.drop(PLAN_PATH)
-	return SavedFile.put(PLAN_PATH, JSON.stringify({"week": s.week, "plan": plan}).to_utf8_buffer())
+	return SavedFile.put(PLAN_PATH, JSON.stringify({"run": s.run_seed, "week": s.week, "plan": plan}).to_utf8_buffer())
 
 
+## Only this run's plan for this week. One left behind by another run, or written before a plan said whose it was, isn't used.
 func _load_plan() -> void:
 	plan.clear()
 	if not SavedFile.has(PLAN_PATH):
 		return
 	var d = JSON.parse_string(FileAccess.get_file_as_string(PLAN_PATH))
-	if d is Dictionary and int(d.get("week", -1)) == s.week and d.get("plan") is Dictionary:
+	if d is Dictionary and int(d.get("run", -1)) == s.run_seed and int(d.get("week", -1)) == s.week and d.get("plan") is Dictionary:
 		var ready: Array = s.ready_operatives()
 		for k in d.plan:
 			var e = _fix_ints(d.plan[k])

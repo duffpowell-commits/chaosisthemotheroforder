@@ -43,7 +43,11 @@ static func put(path: String, bytes: PackedByteArray) -> bool:
 static func drop(path: String) -> bool:
 	if not FileAccess.file_exists(path):
 		return true
-	return put(path, PackedByteArray()) if empties else DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK
+	if empties:
+		return put(path, PackedByteArray())
+	if not breaks.is_empty() and breaks.pop_front() != "":
+		return false
+	return DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK
 
 
 static func _write(path: String, bytes: PackedByteArray, fault: String) -> bool:
