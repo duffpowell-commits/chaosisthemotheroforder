@@ -13,7 +13,8 @@ and the CLAUDE.md handoff; this is the why behind them.
   street looks the same.
 - **The fox no longer hangs in the air** outside the Signal Box: a player's first fight could spray it where no wall stood.
 - **The fight keeps clear of the camera hole too:** the goal, the faces, the news, pause, END TURN, the action tiles, a guard's card and
-  the names over people move in past it, the same on both sides, and again when the phone is turned round.
+  the names over people move in past it, the same on both sides, and again when the phone is turned round. The view steps back with them,
+  so nobody who stood clear ends up under a button (Codex: about one squad layout in three did).
 - **The opening's state TV fills a long phone** (Vig: black sides on 931e99b). The picture grows to reach every side, unstretched, and the
   raid sits in the set's own screen on every shape. The phone video after it stays narrow: it's a phone.
 - **A riot shield is painted** on a painted street; engine light turned it to chalk.

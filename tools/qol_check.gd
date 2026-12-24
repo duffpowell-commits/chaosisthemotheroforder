@@ -1369,7 +1369,57 @@ func _fight_fills() -> void:
 			expect(wrong.is_empty(), "844x390, text size %d, a hole %d left, %d right: the fight keeps clear of it%s" % [size, int(side.x), int(side.y), "" if wrong.is_empty() else ": " + "; ".join(wrong)])
 			if "shots" in OS.get_cmdline_user_args():
 				root.get_texture().get_image().save_png("/tmp/lp/f_%d_%d_%d.png" % [size, int(side.x), int(side.y)])
+		await _view_steps_back(t, size)
 		Engine.remove_meta("mission")
+
+
+## The buttons moving in takes ground from the view, and nothing else says so: same window, no tap, no turn (Codex, Dec 24).
+## Somebody who stood clear of them at the edge must still be clear once the hole is there, whichever way the squad is spread.
+func _view_steps_back(t, size: int) -> void:
+	var Page = load("res://scripts/ui/district_page.gd")
+	var ours: Array = t.battle.alive_units(t.Battle.US)
+	t.aimed = null
+	t._refresh_column()
+	var moved := 0
+	for spread in [[Vector2i(0, 11), Vector2i(2, 6), Vector2i(10, 7), Vector2i(13, 3)], [Vector2i(4, 3), Vector2i(9, 13), Vector2i(8, 13), Vector2i(13, 12)],
+			[Vector2i(13, 6), Vector2i(4, 12), Vector2i(7, 7), Vector2i(1, 10)], [Vector2i(1, 10), Vector2i(8, 7), Vector2i(12, 3), Vector2i(1, 7)]]:
+		for i in 4:
+			ours[i].pos = spread[i]
+			t.unit_nodes[ours[i]].global_position = t.to_world(spread[i])
+		Page.hole_px = Vector2.ZERO
+		await create_timer(0.6).timeout
+		t.cam_goal = Vector3.INF
+		t._frame_camera()
+		await _frames(3)
+		var say := "844x390, text size %d, the squad at %s" % [size, spread]
+		var before := _under(t, ours)
+		expect(before.is_empty(), "%s: all in view with no hole %s" % [say, before])
+		var stood: Vector3 = t.cam.global_position
+		for side in [Vector2(0, 50), Vector2.ZERO, Vector2(190.0 * 844.0 / 2340.0, 0)]:
+			Page.hole_px = side
+			await create_timer(1.4).timeout   # it is noticed, then the view glides there
+			var lost := _under(t, ours)
+			expect(lost.is_empty(), "%s: and still in view with a hole %d left, %d right %s" % [say, int(side.x), int(side.y), lost])
+			moved += int(side != Vector2.ZERO and not stood.is_equal_approx(t.cam.global_position))
+	expect(moved > 0, "844x390, text size %d: the view had to move for some of them, so this looked at something (%d)" % [size, moved])
+	Page.hole_px = Vector2.ZERO
+
+
+## Whose feet or head is off the clear part of the glass, or under the faces or the buttons.
+func _under(t, who: Array) -> Array[String]:
+	var canvas := root.get_visible_rect()
+	var hole: Vector2 = load("res://scripts/ui/district_page.gd").hole_px * canvas.size.x / root.size.x
+	var out: Array[String] = []
+	for u in who:
+		for high in [0.0, 1.9]:
+			var at: Vector2 = t.cam.unproject_position(t.to_world(u.pos) + Vector3(0, t._ground(u.pos) + high, 0))
+			var where := "feet" if high == 0.0 else "head"
+			if at.x < hole.x or at.x > canvas.size.x - hole.y or at.y < 0.0 or at.y > canvas.size.y:
+				out.append("%s's %s off the glass at %s" % [u.name, where, at.round()])
+			for c in [t.squad_row, t.acts, t.end_btn, t.goal_btn, t.pause_btn]:
+				if c.get_global_rect().has_point(at):
+					out.append("%s's %s under %s at %s" % [u.name, where, c.name, at.round()])
+	return out
 
 
 ## The title with everything on it a player can have at once: a fight to go back to, endings seen, a note about the save.

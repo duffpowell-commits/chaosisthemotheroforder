@@ -767,6 +767,8 @@ func _clear_hole() -> void:
 	column.offset_left = -e - AIM_W
 	column.offset_right = -e
 	_place_noise(noise_slot)
+	if battle != null and cam_goal != Vector3.INF:   # what the buttons took from the view, somebody may be standing in
+		get_tree().process_frame.connect(_frame_camera.bind(true), CONNECT_ONE_SHOT)   # once they are laid out
 
 
 func _panel_style() -> StyleBoxFlat:
@@ -1162,7 +1164,8 @@ func _apply_dark() -> void:
 		junction_lamp.emission_energy_multiplier = 0.0 if off or battle.lights_used else 2.5
 
 
-func _frame_camera() -> void:
+## `must`: the clear part of the screen changed, so even a small step is taken.
+func _frame_camera(must := false) -> void:
 	if not is_inside_tree():
 		return   # the phone was turned as the fight closed
 	var ours: Array = battle.alive_units(Battle.US)
@@ -1218,7 +1221,7 @@ func _frame_camera() -> void:
 	cam.global_transform = Transform3D(Basis(), goal).looking_at(target)
 	_place_noise(_noise_slot())
 	cam.global_transform = keep
-	if cam_goal != Vector3.INF and goal.distance_to(cam_goal) < 0.3:
+	if not must and cam_goal != Vector3.INF and goal.distance_to(cam_goal) < 0.3:
 		return
 	var first := cam_goal == Vector3.INF
 	cam_goal = goal
