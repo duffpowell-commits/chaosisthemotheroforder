@@ -368,7 +368,7 @@ def plate_row():
     for k in range(4): box(m,(.23,.07,2.2),(3.11+k*.26,.07,-2.5),WOOD*u(.7,1.0),ch=.012,step=.5)
     box(m,(.16,.34,2.3),(2.95,.1,-2.5),TEAL*.7,ch=.03,step=.5);tube(m,[(4.06,.1,zN),(4.06,.92,zN),(4.06,.92,zS),(4.06,.1,zS)],.032,OCHRE,8)
     tube(m,[(4.06,.52,zN),(4.06,.52,zS)],.024,OCHRE,6)
-    for zz,sg in((zN+.10,-1),(zS-.10,1)): tube(m,[(2.62,.1,zz),(2.62,.72,zz)],.05,IRON*1.5,8);tube(m,[(2.62,.74,zz-.2),(2.62,.74,zz+.2)],.022,RED,6);tube(m,[(2.44,.74,zz),(2.80,.74,zz)],.022,RED,6)
+    for zz,sg in((zN+.10,-1),(zS-.10,1)): tube(m,[(2.62,.1,zz),(2.62,.72,zz)],.05,IRON*1.5,8);tube(m,[(2.62,.74,zz-.2),(2.62,.74,zz+.2)],.028,IRON*1.7,6);tube(m,[(2.44,.74,zz),(2.80,.74,zz)],.028,IRON*1.7,6)
     barge(m,-1.75,1.35,-2.62,hexc('7a2f2a'));barge(m,5.0,10.4,-2.7,hexc('2f5a57'),False);barge(m,-13.4,-8.2,-2.5,hexc('46506b'))
     # north: the print works, its presses still warm, and the street the police come down
     box(m,(7.0,7.4,4),(-4.6,3.7,-12.7),BRICK*.74,ch=.05,step=.6);box(m,(7.3,.28,4.2),(-4.6,7.45,-12.7),STONE*.85,ch=.04,step=.7);box(m,(7.05,.7,.1),(-4.6,.35,-10.67),STONE*.5,ch=.03,step=.7)
