@@ -1021,19 +1021,16 @@ func test_saves_survive_a_failed_write() -> void:
 		SF.empties = web
 		check(SF.put(p, "a run".to_utf8_buffer()) and SF.has(p) and text.call() == "a run", on + ": a save is written")
 		check(SF.put(p, "a newer run".to_utf8_buffer()) and text.call() == "a newer run", on + ": over an older one")
-		for how in ["open", "short"]:
+		for how in ["open", "short", "move"]:
 			SF.breaks = [how]
 			check(not SF.put(p, "never kept".to_utf8_buffer()), "%s: a write that breaks (%s) says so" % [on, how])
 			check(text.call() == "a newer run", "%s: and the last good save is still there (%s)" % [on, how])
 		check(not FileAccess.file_exists(p + ".new"), on + ": no half file is left behind")
 		check(SF.put(p, "a run".to_utf8_buffer()) and text.call() == "a run", on + ": the next try works")
 	SF.empties = true
-	SF.breaks = ["short", "open"]   # cut off, and then it can't be put back either
-	check(not SF.put(p, "never kept".to_utf8_buffer()), "browser: a save that can't be put back is never called saved")
-	SF.breaks = []
-	check(SF.put(p, "a run".to_utf8_buffer()), "browser: and the next save goes through")
-	SF.breaks = ["open"]
-	check(not SF.drop(p) and text.call() == "a run", "browser: a refused drop says so, and the save is as it was")
+	for how in ["open", "move"]:
+		SF.breaks = [how]
+		check(not SF.drop(p) and text.call() == "a run", "browser: a drop that breaks (%s) says so, and the save is as it was" % how)
 	check(SF.drop(p) and FileAccess.file_exists(p) and not SF.has(p), "browser: a dropped file stays, empty, and counts as no save")
 	SF.empties = false
 	SF.put(p, "a run".to_utf8_buffer())

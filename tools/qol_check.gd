@@ -389,7 +389,7 @@ func _fight_save_checks() -> void:
 	expect(g.where == "district" and g.s.week == 2 and g.plan.size() == 2, "browser: Continue replays week 2 with its plan")
 	var disk := func() -> String: return FileAccess.get_file_as_string(g.PLAN_PATH)
 	var op := 0
-	for pair in [[g.plan.keys()[1], ["open", "short"]], [g.plan.keys()[0], ["open"]]]:   # two jobs down to one, then to none
+	for pair in [[g.plan.keys()[1], ["open", "short", "move"]], [g.plan.keys()[0], ["open", "move"]]]:   # two jobs down to one, then to none
 		op = pair[0]
 		var job := {"action": g.plan[op].action, "zone": g.plan[op].zone, "person": ""}
 		var given: String = disk.call()
@@ -403,7 +403,7 @@ func _fight_save_checks() -> void:
 		expect(g.message.text == "" and not g.plan.has(op) and disk.call() != given, "browser: the same tap works the next time")
 	expect(g.plan.is_empty() and not SF.has(g.PLAN_PATH), "browser: both jobs are taken back")
 	var entry := {"action": "aid", "op": op, "zone": "dorms"}
-	for how in ["open", "short"]:
+	for how in ["open", "short", "move"]:
 		SF.breaks = [how]
 		g._commit(entry.duplicate(), "")
 		await _frames(3)
