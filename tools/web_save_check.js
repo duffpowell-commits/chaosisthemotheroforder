@@ -1,10 +1,10 @@
 // Taking a job back while the browser is still copying your saves must not trip that copy (scripts/saved_file.gd; Vig's find in
 // Wildmade, Dec 23, 2026). Only a real browser shows it, so this isn't in CI.
 //   Serve a web export, then: CHROME=<path to a Chromium> node tools/web_save_check.js http://localhost:8041/   -> WEB SAVE PASS
-// Needs playwright-core. Fresh profile, 663x390, new game, week 1. The browser's storage is made slow, like a busy phone's.
+// Needs playwright-core. Fresh profile, 663x390, new game, week 1. The browser is held in the middle of a copy.
 const pw = require('playwright-core'), fs = require('fs'), os = require('os'), path = require('path');
 const { execSync } = require('child_process');
-const SLOW = 3000, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'web_save_'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'web_save_'));
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 let p, trips = [];
 const open = async () => {
@@ -12,7 +12,7 @@ const open = async () => {
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
   p = c.pages()[0];
   p.on('console', (m) => { if (/Failed to save|SCRIPT ERROR/.test(m.text())) trips.push(m.text().slice(0, 120)); });
-  await p.addInitScript((ms) => {   // the copy lists the stored files with a cursor, then reads the game's: wait between the two
+  await p.addInitScript(() => {   // the copy lists the stored files with a cursor, then reads the game's: window.hold stops it between the two
     const real = IDBIndex.prototype.openKeyCursor;
     window.copying = 0;
     IDBIndex.prototype.openKeyCursor = function (...a) {
@@ -20,12 +20,13 @@ const open = async () => {
       q.onsuccess = (e) => {
         if (e.target.result) return out.onsuccess(e);
         window.copying++;
-        setTimeout(() => { window.copying--; out.onsuccess({ target: { result: null } }); }, ms);
+        const go = () => { if (window.hold) return setTimeout(go, 50); window.copying--; out.onsuccess({ target: { result: null } }); };
+        go();
       };
       q.onerror = (e) => out.onerror && out.onerror(e);
       return out;
     };
-  }, SLOW);
+  });
   await p.goto(process.argv[2]);
   await p.waitForFunction(() => { const e = document.getElementById('status'); return !e || getComputedStyle(e).visibility === 'hidden'; }, null, { timeout: 120000 });
   await nap(5000);
@@ -47,13 +48,14 @@ const until = async (test, ms) => { for (const t = Date.now(); Date.now() - t < 
   await tap(202, 311, 2500); await tap(580, 354, 5000); await tap(600, 25, 6000);   // NEW GAME, BEGIN, SKIP
   await tap(450, 55, 2000); await tap(296, 150, 500);                              // FEED PEOPLE, You
   say(await until(async () => /"op":0/.test(await plan()), 20000), 'the browser keeps the job you gave');
-  await until(() => p.evaluate(() => window.copying === 0), 10000);
-  await tap(450, 55, 2000); await tap(430, 150, 300);                              // Mara goes too: a new copy starts
-  const mid = await until(() => p.evaluate(() => window.copying > 0), 5000);
-  await tap(450, 55, 500); await tap(296, 150, 400);                               // take You back,
-  await tap(450, 55, 500); await tap(430, 150, 300);                               // then Mara
-  say(mid && await p.evaluate(() => window.copying > 0), 'and is busy copying when you take it back');
-  await nap(3 * SLOW + 3000);
+  await p.evaluate(() => { window.hold = true; });
+  await tap(450, 55, 2500); await tap(430, 150, 2500);                             // Mara goes too: a new copy starts, and is held
+  say(await until(() => p.evaluate(() => window.copying > 0), 10000), 'and is in the middle of copying');
+  await tap(450, 55, 2500); await tap(296, 150, 2500);                             // take You back,
+  await tap(450, 55, 2500); await tap(430, 150, 4000);                             // then Mara
+  say(/"op"/.test(await plan()), 'while you take it back');
+  await p.evaluate(() => { window.hold = false; });
+  await nap(6000);
   say(trips.length === 0, 'the copy goes through' + (trips.length ? ': ' + trips[0] : ''));
   try { execSync('pkill -9 -f ' + dir); } catch (e) { /* it reports the browser it killed */ }
   await nap(1200);

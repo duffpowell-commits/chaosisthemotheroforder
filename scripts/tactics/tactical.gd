@@ -1878,6 +1878,7 @@ func _result_button(t: String, cb: Callable) -> Button:
 
 
 func _show_result() -> void:
+	_drop_tip()
 	for c in result_buttons.get_children():
 		c.queue_free()
 	if not battle.mission:
@@ -3416,6 +3417,8 @@ var _tip_fade: Tween
 
 
 func _show_tip(key: String) -> void:
+	if result_panel != null and result_panel.visible:
+		return   # the fight is over: nothing goes over its result, and the tip keeps for next time
 	tip_seen[key] = true
 	var cfg := ConfigFile.new()
 	cfg.load(COACH_FILE)
@@ -3470,6 +3473,13 @@ func _place_tip() -> void:
 	tip_label.size = best.size
 
 
+func _drop_tip() -> void:
+	if _tip_fade != null:
+		_tip_fade.kill()
+	if tip_label != null and is_instance_valid(tip_label):
+		tip_label.visible = false
+
+
 ## People walk and the camera follows them while a tip is up: it steps aside again, but only once it hides something.
 var _tip_looked := 0
 
@@ -3478,8 +3488,7 @@ func _keep_tip_clear() -> void:
 	if tip_label == null or not is_instance_valid(tip_label) or not tip_label.visible or tip_label.modulate.a < 0.9:
 		return
 	if not _tip_for.is_empty() and _tip_for != [selected, aimed]:
-		_tip_fade.kill()
-		tip_label.visible = false
+		_drop_tip()
 		return
 	if Time.get_ticks_msec() - _tip_looked < 150:
 		return

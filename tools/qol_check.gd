@@ -115,6 +115,7 @@ func _run() -> void:
 	await _swipe_lists()
 	await _tips_uncover()
 	await _cards_hold_the_floor()
+	await _result_without_a_tip()
 	await _beside_the_box()
 	expect(tips_done, "tip checks ran to the end")
 	await _taken_back()
@@ -872,6 +873,30 @@ func _fresh_fight() -> void:
 	current_scene._close_card()
 	await create_timer(0.55).timeout
 	await _frames(2)
+
+
+## The result has the screen to itself: Vig went down with the fox's tip still up, and it covered the heading (Dec 23).
+func _result_without_a_tip() -> void:
+	var st = root.get_node("Settings")
+	for size in [0, 2]:
+		st.values = st.DEFAULTS.duplicate()
+		st.set_value("text_size", size)
+		await _fresh_fight()
+		var t = current_scene
+		t._show_tip("fox")
+		await _frames(2)
+		var up: bool = t.tip_label.visible
+		for u in t.battle.alive_units("us"):
+			u.hp = 0
+			u.dead = true
+		t._refresh()
+		await _frames(2)
+		var gone: bool = t.result_panel.visible and not t.tip_label.visible
+		t._show_tip("nerve")
+		await _frames(2)
+		expect(up and gone and not t.tip_label.visible, "text size %d: the tip goes when the result comes up, and no new one covers it" % size)
+	st.values = st.DEFAULTS.duplicate()
+	st.save_settings()
 
 
 ## Nobody has got as far as playing the row beside the box by hand (Vig went down on the way, twice). So You are put there
