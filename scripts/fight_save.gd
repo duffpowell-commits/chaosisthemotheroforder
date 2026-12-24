@@ -8,6 +8,7 @@ extends RefCounted
 
 const PATH := "user://fight.save"
 const VERSION := 2
+const SavedFile = preload("res://scripts/saved_file.gd")
 
 
 static func save(meta: Dictionary, battle) -> void:
@@ -29,7 +30,7 @@ static func save(meta: Dictionary, battle) -> void:
 ## The saved fight, or {} if there is none, it's from another version, or it doesn't
 ## belong to this run (a different seed or week: a stale file from an older run).
 static func load_for(run_seed: int, week: int) -> Dictionary:
-	if not FileAccess.file_exists(PATH):
+	if not SavedFile.has(PATH):
 		return {}
 	var f := FileAccess.open(PATH, FileAccess.READ)
 	if f == null:
@@ -45,9 +46,8 @@ static func load_for(run_seed: int, week: int) -> Dictionary:
 
 
 static func exists() -> bool:
-	return FileAccess.file_exists(PATH)
+	return SavedFile.has(PATH)
 
 
 static func clear() -> void:
-	if FileAccess.file_exists(PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+	SavedFile.drop(PATH)

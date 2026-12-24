@@ -16,6 +16,7 @@ const Text = preload("res://scripts/ui/text.gd")
 const Dialogue = preload("res://scripts/dialogue/dialogue.gd")
 const Story = preload("res://scripts/dialogue/story.gd")
 const FightSave = preload("res://scripts/fight_save.gd")
+const SavedFile = preload("res://scripts/saved_file.gd")
 const Sfx = preload("res://scripts/audio.gd")
 const SettingsSheet = preload("res://scripts/ui/settings_sheet.gd")
 const PlayStats = preload("res://scripts/stats.gd")
@@ -423,9 +424,9 @@ func show_ending() -> void:
 	again.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	again.custom_minimum_size.x = 280
 	box.add_child(again)
-	if FileAccess.file_exists(SAVE_PATH):   # first time this ending shows (the save goes now)
+	if SavedFile.has(SAVE_PATH):   # first time this ending shows (the save goes now)
 		PlayStats.log_event("run_end", {"ending": s.ending, "week": s.week, "legitimacy": s.legitimacy, "kills": s.kills})
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+		SavedFile.drop(SAVE_PATH)
 
 
 # ---------- flow ----------
@@ -464,7 +465,7 @@ func _play_opening() -> void:
 ## True when a run save from this version is on disk. A save from an older build (or a broken file) is set
 ## aside as run.save.old the first time it is seen: never loaded, never a crash (scope: "old saves don't have to load").
 func _has_save() -> bool:
-	if not FileAccess.file_exists(SAVE_PATH):
+	if not SavedFile.has(SAVE_PATH):
 		return false
 	if RunState.from_json(FileAccess.get_file_as_string(SAVE_PATH)) != null:
 		return true
@@ -473,13 +474,8 @@ func _has_save() -> bool:
 
 
 func _set_old_save_aside() -> void:
-	var dir := DirAccess.open("user://")
-	if dir != null:
-		if dir.file_exists("run.save.old"):
-			dir.remove("run.save.old")
-		dir.rename("run.save", "run.save.old")
-	if FileAccess.file_exists(PLAN_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(PLAN_PATH))
+	SavedFile.set_aside(SAVE_PATH, SAVE_PATH + ".old")
+	SavedFile.drop(PLAN_PATH)
 	FightSave.clear()
 	old_save_note = true
 
@@ -630,8 +626,7 @@ func _save() -> void:
 ## Keeps the half-made plan for this week (empty plan = no file).
 func _save_plan() -> void:
 	if plan.is_empty() or s == null:
-		if FileAccess.file_exists(PLAN_PATH):
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(PLAN_PATH))
+		SavedFile.drop(PLAN_PATH)
 		return
 	var f := FileAccess.open(PLAN_PATH, FileAccess.WRITE)
 	if f:
@@ -640,7 +635,7 @@ func _save_plan() -> void:
 
 func _load_plan() -> void:
 	plan.clear()
-	if not FileAccess.file_exists(PLAN_PATH):
+	if not SavedFile.has(PLAN_PATH):
 		return
 	var d = JSON.parse_string(FileAccess.get_file_as_string(PLAN_PATH))
 	if d is Dictionary and int(d.get("week", -1)) == s.week and d.get("plan") is Dictionary:

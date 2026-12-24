@@ -3,6 +3,15 @@
 Design decisions and idea intake, newest first. Build progress lives in `tasks/todo.md`
 and the CLAUDE.md handoff; this is the why behind them.
 
+## 2026-12-23: a dropped save no longer trips the browser's copy
+- **Vig found it in Wildmade, and Chaos had it too.** A browser copies the saves to its own storage a moment after each write.
+  If a save is removed in that moment, the copy fails and the old file stays until the next copy. In Chaos: pause a fight and
+  tap "Quit and replan the week" at once, or give a job and take it back quickly.
+- **What it cost:** Godot copies again after a removal, so it put itself right. Only a tab closed before that second copy
+  brought back the fight you had left. No run save was lost in any test.
+- **Built:** in a browser a dropped save is emptied, and an empty file counts as no save (`scripts/saved_file.gd`). Phones
+  still remove the file. `tools/web_save_check.js` fails on build 126 and passes now.
+
 ## 2026-11-30: iPhone web, the brief's Go (build 62)
 - **Report:** iPhone 11 Safari, landscape, build 62. The game loads; tapping Go on the Signal Box brief doesn't close it.
 - **Emulated (Playwright WebKit + Chromium, iPhone 11 landscape 800x364, touch):** one tap on Go closes the brief in both;
