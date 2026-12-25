@@ -88,7 +88,11 @@ var tile_fill := {}     # Vector2i -> Color for this frame
 var selected = null
 var aimed = null
 var sneaking := false
-var busy := false
+var busy := false:
+	set(on):
+		if on != busy:
+			_no_orders()   # whatever finger is down was put down for something else
+		busy = on
 var feel: Feel   # shake, hit-stop, buzz, flashes (scripts/tactics/feel.gd)
 var alarm_heard := true   # the alarm sounds once, when it trips (a resumed alarmed fight stays quiet)
 var world_root: Node3D
@@ -2077,6 +2081,7 @@ func _set_paused(on: bool) -> void:
 		return
 	if on and (pause_layer != null or (result_panel and result_panel.visible)):
 		return
+	fingers.clear()   # their lifts won't reach us while it's paused
 	if not on:
 		if pause_layer:
 			pause_layer.queue_free()
@@ -2175,7 +2180,41 @@ func _replan_week() -> void:
 const TAP_SLOP := 30.0    # canvas pixels a thumb may wobble
 const TAP_MOST := 1000    # ms; longer is a hand holding the phone
 const TOGETHER := 250     # ms; two fingers down within this are one gesture
-var fingers := {}         # on the map now: index -> {at, when, order}
+var fingers := {}         # on the glass, wherever they are: index -> {at, when, order, key, up}
+
+
+## Every finger, before the buttons see it: a button keeps its touches to itself, and the other half of a pinch may land on one
+## (Codex, Dec 25). It only watches; what the touch does is still up to the button or the map.
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenDrag:
+		if fingers.has(event.index) and fingers[event.index].at.distance_to(event.position) > TAP_SLOP:
+			_no_orders()
+	elif event is InputEventScreenTouch and not event.pressed:
+		if fingers.has(event.index):
+			fingers[event.index].up = true
+	elif event is InputEventScreenTouch:
+		var now := Time.get_ticks_msec()
+		var alone := true
+		for i in fingers.keys():
+			if i == event.index or fingers[i].up:
+				fingers.erase(i)   # gone, or its lift never reached us
+				continue
+			alone = alone and now - fingers[i].when > TOGETHER
+			fingers[i].order = false   # it was here first, so it is resting or half of a pinch
+		fingers[event.index] = {"at": event.position, "when": now, "order": alone, "key": [], "up": false}
+
+
+func _no_orders() -> void:
+	for f in fingers.values():
+		f.order = false
+
+
+## What an order given now would be about: this turn, with this card open or none. Empty when nobody takes orders. A finger has
+## to come up on the same one it went down on.
+func _order_key() -> Array:
+	if busy or battle == null or battle.is_over() or battle.side != Battle.US:
+		return []
+	return [battle.turn, brief_panel.get_instance_id() if brief_panel != null else 0, regime_panel.get_instance_id() if regime_panel != null else 0]
 
 
 ## Where an order was given on the map, or Vector2.INF.
@@ -2184,26 +2223,17 @@ func _ordered_at(event: InputEvent) -> Vector2:
 		# Godot also makes a click out of every touch: acting on both put a guard's reach away and then walked somebody.
 		var real: bool = event.pressed and event.button_index == MOUSE_BUTTON_LEFT and event.device != InputEvent.DEVICE_ID_EMULATION
 		return event.position if real else Vector2.INF
-	if event is InputEventScreenDrag:
-		if fingers.has(event.index) and fingers[event.index].at.distance_to(event.position) > TAP_SLOP:
-			for f in fingers.values():
-				f.order = false
+	if not event is InputEventScreenTouch or not fingers.has(event.index):
 		return Vector2.INF
-	if not event is InputEventScreenTouch:
-		return Vector2.INF
-	var now := Time.get_ticks_msec()
+	var f: Dictionary = fingers[event.index]
 	if event.pressed:
-		var alone := true
-		for f in fingers.values():
-			alone = alone and now - f.when > TOGETHER
-			f.order = false   # it was here first, so it is resting or half of a pinch
-		fingers[event.index] = {"at": event.position, "when": now, "order": alone}
+		f.key = _order_key()
 		return Vector2.INF
-	var was = fingers.get(event.index)
 	fingers.erase(event.index)
-	if was == null or not was.order or event.canceled or now - was.when > TAP_MOST or was.at.distance_to(event.position) > TAP_SLOP:
+	if not f.order or f.key.is_empty() or f.key != _order_key() or event.canceled \
+			or Time.get_ticks_msec() - f.when > TAP_MOST or f.at.distance_to(event.position) > TAP_SLOP:
 		return Vector2.INF
-	return was.at
+	return f.at
 
 
 func _unhandled_input(event: InputEvent) -> void:

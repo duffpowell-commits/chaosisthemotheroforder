@@ -7,7 +7,8 @@ and the CLAUDE.md handoff; this is the why behind them.
 ## 2026-12-24: a pinch is not an order
 - **The map acts when one finger taps, not when any finger lands** (Vig: a pinch walked You across the yard, and a step can't be taken
   back). A pinch, two fingers together, a swipe, a long rest and a touch the phone takes back move nobody. A thumb resting on the glass
-  still doesn't stop the other hand.
+  still doesn't stop the other hand. Fingers on the buttons count too, and a finger has to come up on the same turn, with the same card
+  open or none, as it went down (Codex).
 - **Putting a guard's reach away no longer walks somebody too.** Every touch also arrives as a click; the first put the reach away, the
   second was read as an order.
 
