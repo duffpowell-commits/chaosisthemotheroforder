@@ -134,6 +134,8 @@ var card_closed_ms := -100000  # when a card last closed: the taps right after i
 var card_closed_frame := -100
 const CARD_TAP_GUARD_MS := 450  # a second tap on Go (slow phone, double tap) mustn't move or deselect anyone
 const CARD_TAP_GUARD_FRAMES := 3  # ...also counted in frames: on a slow frame the queued taps land after 450 ms
+var line_bodies: Array = []       # walk: the police line that comes down the street, one row a turn (never units: nobody can shoot it)
+var line_shown := -99
 var tip_label: Label              # 8.5 pass: one-time tips (?, Wavering, ALARM, nerve)
 
 
@@ -347,7 +349,7 @@ func _new_battle(s: int) -> void:
 			cfg.load(COACH_FILE)
 			cfg.set_value("tips", "fox_forced", true)
 			cfg.save(COACH_FILE)
-		PlayStats.log_event("fight_start", {"kind": "run" if mission_meta.has("state") else "fight now",
+		PlayStats.log_event("fight_start", {"kind": "run" if mission_meta.has("state") else "night" if mission_meta.has("night") else "fight now",
 			"guards": int(mission_meta.params.get("guards", 0)), "squad": mission_meta.params.get("squad", []).size()})
 	unit_nodes.clear()
 	unit_tags.clear()
@@ -381,6 +383,9 @@ func _new_battle(s: int) -> void:
 		Cel.apply(world_root, not _low_graphics())   # cover, the objective, props
 		_district_tint()
 	result_panel.visible = false
+	line_bodies.clear()
+	line_shown = -99
+	_place_line(false)
 	_refresh()
 
 
@@ -509,6 +514,8 @@ func _cast_model(u) -> String:
 		return "teodor" if u.name.length() % 2 == 0 else "kesh"   # helmet off: a face (the helmet rule)
 	if u.is_you and not _your_look().is_empty():
 		return str(_your_look().model)
+	if u.asset:
+		return str(mission_def().get("asset", {}).get("model", "mara"))
 	var c := _cast_row(u)
 	if not c.is_empty():
 		return str(c.get("model", "kesh"))
@@ -539,6 +546,9 @@ func _cast_tint(u) -> Color:
 			"rookie": Color(1.0, 1.0, 1.15)}.get(u.kind, Color.WHITE)
 	if u.defected:
 		return Color(0.8, 0.85, 1.0)
+	if u.asset:
+		var at: Array = mission_def().get("asset", {}).get("tint", [1, 1, 1])
+		return Color(float(at[0]), float(at[1]), float(at[2]))
 	var t: Array = (_your_look() if u.is_you and not _your_look().is_empty() else _cast_row(u)).get("tint", [1, 1, 1])
 	return Color(float(t[0]), float(t[1]), float(t[2]))
 
@@ -570,6 +580,32 @@ func _kind_props(u, n: Node3D) -> void:
 			_box(Vector3(0.44, 0.07, 0.3), Vector3(0, 1.52, 0.0), _flat(Color(0.95, 0.75, 0.2), 0.4, Color(0.95, 0.75, 0.2), 0.6), n)
 		"marksman":
 			_box(Vector3(0.05, 0.05, 0.95), Vector3(0.2, 1.3, -0.45), _flat(Color(0.05, 0.05, 0.06), 0.4), n)
+
+
+## The plates, in a leather case across the back of whoever has them.
+func _show_load(n: Node3D, on: bool) -> void:
+	var c: Node3D = n.get_meta("load") if n.has_meta("load") else null
+	if c == null:
+		if not on:
+			return
+		# Tied to the spine, so it bends with her. The skeleton is in centimetres and faces +Z.
+		var skel: Skeleton3D = n.find_children("*", "Skeleton3D", true, false)[0]
+		var back := BoneAttachment3D.new()
+		back.bone_name = "Spine01"
+		skel.add_child(back)
+		c = Node3D.new()
+		back.add_child(c)
+		c.transform = skel.get_bone_global_rest(skel.find_bone("Spine01")).affine_inverse() * Transform3D(Basis(Vector3.BACK, 0.2).scaled(Vector3.ONE * 100.0), Vector3(0, 114, -18))
+		n.set_meta("load", c)
+		for part in [[Vector3(0.50, 0.42, 0.11), Vector3.ZERO, Color(0.17, 0.085, 0.035)], [Vector3(0.51, 0.05, 0.12), Vector3(0, 0.08, 0), Color(0.33, 0.20, 0.09)],
+				[Vector3(0.07, 0.07, 0.13), Vector3(0.12, 0.08, 0), Color(0.62, 0.46, 0.18)], [Vector3(0.07, 0.07, 0.13), Vector3(-0.12, 0.08, 0), Color(0.62, 0.46, 0.18)]]:
+			var b := _box(part[0], part[1], _flat(part[2], 0.8), c)
+			if painted != null:
+				var m := StandardMaterial3D.new()
+				m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				m.albedo_color = part[2]
+				b.material_override = m
+	c.visible = on
 
 
 ## A riot shield, held in front of him (a body looks down its own -Z). On a painted street its colours are paint too: engine light would turn it to chalk.
@@ -851,7 +887,9 @@ func _refresh() -> void:
 			say = "%d of %d places manned (need %d)" % [battle.picket_count(), battle.pickets.size(), battle.hold_need]
 		elif battle.kind == "escort" and not done:
 			say = "The march broke: get out south" if battle.crowd_broken else "The march's nerve %s" % _pips(maxi(0, battle.crowd_morale), "♥")
-		if battle.alarm:
+		if battle.kind == "walk":
+			say = "The line moves down %d %s a turn" % [battle.line_next() - battle.line_y, "row" if battle.line_next() - battle.line_y == 1 else "rows"]
+		elif battle.alarm:
 			say = "ALARM" + (": %d more in %d" % [battle.reinforcements, battle.reinforce_in] if battle.reinforce_in > 0 else "")
 		elif battle.nonviolent and battle.shots_fired:
 			say = "SHOTS FIRED"
@@ -876,7 +914,7 @@ func _refresh() -> void:
 	_refresh_tiles()
 	_refresh_column()
 	end_btn.disabled = busy or over
-	if over and not result_panel.visible:
+	if over and not result_panel.visible and not (mission_meta.has("night") and mission_meta.night.told):
 		_show_result()
 	if over and coach != null and is_instance_valid(coach):
 		coach.visible = false  # no "Tap a blue tile" over a result (e.g. a resumed, finished fight)
@@ -885,8 +923,10 @@ func _refresh() -> void:
 ## The job in three or four words and how far along it is.
 func _goal_line() -> String:
 	var said: String = _obj("goal", mission_name())
-	if battle.objective_done() or battle.crowd_broken:
+	if battle.objective_done() or battle.crowd_broken or battle.lost:
 		return "GET OUT SOUTH"
+	if battle.kind == "walk":
+		return said.to_upper()
 	var n := "%d/%d" % [battle.upload, battle.upload_turns]
 	if battle.kind == "escort":
 		n = "%d/%d" % [battle.crowd_i, battle.crowd_route.size() - 1]
@@ -904,6 +944,8 @@ func _refresh_squad() -> void:
 			note = "OUT"
 		elif u.dead:
 			note = "OUT COLD" if battle.rescue else "DEAD"
+		elif u.cuffed:
+			note = "TAKEN"
 		elif u.downed():
 			note = "STABLE" if u.stabilized else "DOWN: %d" % u.bleed
 		var b := FightHud.face(_cast_model(u), _cast_tint(u), _short_name(u), _hearts(u.hp) if u.alive() else "", u.ap, note,
@@ -915,6 +957,11 @@ func _refresh_squad() -> void:
 func _short_name(u) -> String:
 	var c := _cast_row(u)
 	return str(c.get("short", u.name))
+
+
+## Somebody's name on the yard, and what they carry.
+func _tag_name(u) -> String:
+	return _short_name(u) + (" + " + str(_obj("load", "it")).trim_prefix("the ") if u.carries else "")
 
 
 ## Sneaking, but a guard who is already looking for the squad has them in reach: he can shoot, so they aren't hidden.
@@ -938,16 +985,16 @@ func _refresh_units() -> void:
 			if not n.has_meta("anim"):
 				n.rotation.x = deg_to_rad(-88)  # downed (the Meshy cast plays its death clip instead)
 			if u.side == Battle.US and u.downed():
-				unit_tags[u] = ["%s %s" % [u.name, "stable" if u.stabilized else "bleeding"], C_FG if u.stabilized else C_RED, "%s +" % u.name.left(1)]
+				unit_tags[u] = ["%s %s" % [u.name, "taken" if u.cuffed else "stable" if u.stabilized else "bleeding"], C_FG if u.stabilized else C_RED, "%s +" % u.name.left(1)]
 			elif u.surrendered:
 				unit_tags[u] = ["⚐ hands up", C_FG, "⚐"]  # White Flag: a prisoner, not a body
 			continue
 		var text := ""
 		var col := C_FG
 		if u.side == Battle.US:
-			text = _short_name(u)   # hearts and moves are on their face, bottom left
+			text = _tag_name(u)   # hearts and moves are on their face, bottom left
 			col = C_ACCENT if u == selected else C_FG
-			if u.hidden and not _given_away(u):
+			if u.hidden and not u.asset and not _given_away(u):
 				text += " (hidden)"
 			if u.overwatch:
 				text += " ◎"
@@ -979,8 +1026,13 @@ func _refresh_units() -> void:
 			col = C_RING_WAVER if u.wavering else C_RING_REGIME.lightened(0.35)
 		unit_tags[u] = [text.to_upper(), col, _short_tag(u).to_upper()]
 		_face(u)
+		if u.side == Battle.US and battle.kind == "walk":
+			_show_load(n, u.carries)
 
 
+const LINE_XS := [0, 2, 3, 4, 6, 8, 10, 11, 13]
+const LINE_STEP := 0.9
+const C_LINE := Color(0.95, 0.18, 0.10, 0.26)
 const C_PICKET := Color(1.0, 0.82, 0.3, 0.34)
 
 
@@ -990,9 +1042,14 @@ func _refresh_tiles() -> void:
 	if battle.mission and battle.kind == "hold" and not battle.objective_done():
 		for p in battle.pickets:
 			tile_fill[p] = C_PICKET
-	if battle.mission and (battle.objective_done() or battle.crowd_broken):
+	if battle.mission and (battle.objective_done() or battle.crowd_broken or battle.lost):
 		for x in range(Battle.W):
 			tile_fill[Vector2i(x, Battle.H - 1)] = C_EXIT
+	if battle.kind == "walk" and not battle.is_over():
+		for y in range(maxi(0, battle.line_y), mini(Battle.H - 1, battle.line_next()) + 1):
+			for x in range(Battle.W):
+				if battle.tile(Vector2i(x, y)) in [Battle.FLOOR, Battle.HIGH]:
+					tile_fill[Vector2i(x, y)] = C_LINE   # whoever ends the turn here is taken
 	threat = {}
 	_apply_dark()
 	if battle.mission and battle.dark > 0:
@@ -1013,7 +1070,9 @@ func _refresh_tiles() -> void:
 				tile_fill[p] = C_SNEAK if battle.sneak_spotters(selected, p).is_empty() else C_SPOTTED
 		else:
 			for p in battle.reachable(selected, selected.ap):
-				tile_fill[p] = C_MOVE
+				if tile_fill.get(p) == C_LINE:
+					continue
+				tile_fill[p] = C_SPOTTED if selected.asset and not battle.sneak_spotters(selected, p).is_empty() else C_MOVE
 	if selected != null and threat.is_empty():
 		tile_fill[selected.pos] = Color(1.0, 0.85, 0.5, 0.05)
 	if aimed != null:
@@ -1036,6 +1095,8 @@ func _refresh_column() -> void:
 		_tool_column(u)
 		return
 	if battle.mission:
+		if battle.can_take_load(u):
+			acts.add_child(FightHud.act("Take %s" % str(_obj("load", "it")).trim_prefix("the "), "action_scavenge", false, _on_take_load))
 		if battle.smoke_left > 0 and u.ap >= 1:
 			acts.add_child(FightHud.act("Smoke", "tool_smoke", false, func(): _start_tool("smoke")))
 		if battle.can_lights_out(u):
@@ -1044,7 +1105,7 @@ func _refresh_column() -> void:
 			acts.add_child(FightHud.act("Radio %d%%" % battle.radio_chance(), "tool_radio_call", false, func(): _start_tool("radio")))
 		if u.flash > 0 and u.ap >= 1:
 			acts.add_child(FightHud.act("Flash", "tool_flashbang", false, func(): _start_tool("flash")))
-		if u.ap >= Battle.AP_PER_TURN:
+		if not u.asset and u.ap >= battle.ap_full(u):
 			acts.add_child(FightHud.act("Sneak", "action_lay_low", sneaking, _on_sneak_toggle))
 		if battle.can_upload(u):
 			acts.add_child(FightHud.act(str(_obj("verb", "Upload")), "action_expose", true, _on_upload))
@@ -1056,7 +1117,7 @@ func _refresh_column() -> void:
 			acts.add_child(FightHud.act("Get up", "action_recruit", true, _on_revive))
 		if battle.can_leave(u):
 			acts.add_child(FightHud.act("Leave", "▼", battle.objective_done(), _on_leave))
-		if u.ap >= 1 and not (battle.nonviolent and not battle.shots_fired):
+		if u.ap >= 1 and not u.asset and not (battle.nonviolent and not battle.shots_fired):
 			acts.add_child(FightHud.act("Overwatch", "◎", false, _on_overwatch))
 	if aimed == null:
 		return   # nobody tapped: the yard keeps that side of the screen
@@ -1077,6 +1138,8 @@ func _refresh_column() -> void:
 			var sb2 := FightHud.choice("Subdue", ["His shield: get behind him" if battle.shield_blocks(u, aimed) else "Needs both moves"], false, false, _on_subdue, AIM_W)
 			sb2.disabled = true
 			column.add_child(sb2)
+	if u.asset:
+		return   # she carries no gun: tapping a guard only shows his reach
 	var pv: Dictionary = battle.shot_preview(u, aimed)
 	var c: int = pv.chance
 	var title := "Shoot %d%%" % c
@@ -1430,7 +1493,7 @@ func _draw_overlay() -> void:
 
 ## Until the job is done the way out is a thin green line along the south edge: under people's feet, not over them.
 func _exit_line() -> Array:
-	if not battle.mission or battle.objective_done() or battle.crowd_broken:
+	if not battle.mission or battle.objective_done() or battle.crowd_broken or battle.lost:
 		return []   # then the whole row is marked instead (C_EXIT)
 	var z := Battle.H - 1 - 9.5
 	return [[Vector3(-7.0, 0.024, z), Vector3(Battle.W - 7.0, 0.024, z), Color(C_GOOD, 0.55), 0.05]]
@@ -1550,7 +1613,7 @@ func _draw_map_labels() -> void:
 ## The mission's goal on the map (8.5 pass): where to upload, where to get out.
 func _draw_goal_markers() -> void:
 	var font := _map_font()
-	var aired: bool = battle.objective_done() or battle.crowd_broken
+	var aired: bool = battle.objective_done() or battle.crowd_broken or battle.lost
 	for m in _kind_markers():
 		_marker(font, m[0], m[1], m[2])
 	_draw_march()
@@ -1603,7 +1666,7 @@ func _goal_marker_rects_now() -> Array[Rect2]:
 	if battle == null or not battle.mission:
 		return out
 	var font := _map_font()
-	var aired: bool = battle.objective_done() or battle.crowd_broken
+	var aired: bool = battle.objective_done() or battle.crowd_broken or battle.lost
 	for m in _kind_markers():
 		out.append(_marker_layout(font, m[0], m[1])[0])
 	if not aired and battle.box.x >= 0:
@@ -1619,7 +1682,9 @@ func _kind_markers() -> Array:
 	var out := []
 	if battle == null or not battle.mission or battle.objective_done():
 		return out
-	if battle.kind == "hold" and not battle.pickets.is_empty():
+	if battle.kind == "walk" and battle.load_at.x >= 0:
+		out.append([cam.unproject_position(to_world(battle.load_at) + Vector3(0, 0.9, 0)), "▣ %s" % str(_obj("load", "it")).trim_prefix("the ").to_upper(), Color(1.0, 0.7, 0.35)])
+	elif battle.kind == "hold" and not battle.pickets.is_empty():
 		var mid: Vector2i = battle.pickets[battle.pickets.size() / 2]
 		var at := cam.unproject_position(to_world(mid) + Vector3(-0.5, 2.2, 0))
 		out.append([at, "✊ %s %d/%d" % [_obj("marker", "HOLD THE LINE"), battle.upload, battle.upload_turns], Color(1.0, 0.82, 0.3)])
@@ -1773,7 +1838,7 @@ func _update_beams() -> void:
 
 
 func _lit(from: Vector2i, to: Vector2i) -> bool:
-	return to == from or (Battle.in_bounds(to) and not battle._blocks(to) and battle.line_of_sight(from, to))
+	return to == from or (Battle.in_bounds(to) and battle.tile(to) != Battle.WATER and not battle._blocks(to) and battle.line_of_sight(from, to))
 
 
 ## A tool being aimed: a white outer ring on every guard it would affect.
@@ -1957,6 +2022,9 @@ func _show_result() -> void:
 		result_panel.visible = true
 		return
 	var r: Dictionary = battle.mission_result()
+	if mission_meta.has("night"):
+		mission_meta.night.fight_over(self, r)   # the short game keeps the result first and shows its own page
+		return
 	if not resumed_over:
 		PlayStats.log_event("fight_end", {"kind": "run" if mission_meta.has("state") else "fight now", "aired": r.aired,
 			"out": r.out.size(), "hurt": r.hurt.size(), "dead": r.dead.size(), "kills": r.kills, "turns": battle.turn,
@@ -1993,14 +2061,19 @@ func _show_result() -> void:
 	result_panel.visible = true
 
 
+## Where this fight goes back to: the campaign's title or desk, or the short game that sent it (scripts/jam/jam.gd).
+func _home() -> String:
+	return str(mission_meta.get("home", "res://scenes/game.tscn"))
+
+
 func _return_to_run(r: Dictionary) -> void:
-	if mission_meta.has("state"):
+	if mission_meta.has("state") or mission_meta.has("night"):
 		# The saved fight stays until the week's result is on disk (game.gd _after_resolve): killed now, you're back at this result.
 		mission_meta["result"] = r
 		Engine.set_meta("mission", mission_meta)
 	else:
 		Engine.remove_meta("mission")  # a test launch with no run behind it
-	get_tree().change_scene_to_file("res://scenes/game.tscn")
+	get_tree().change_scene_to_file(_home())
 
 
 # ---------- pause (QoL step 1, Nov 25) ----------
@@ -2082,6 +2155,8 @@ func _exit_tree() -> void:
 func _save_fight() -> bool:
 	if "--autoplay" in OS.get_cmdline_user_args() or battle == null:
 		return true
+	if mission_meta.has("night"):
+		return mission_meta.night.keep_fight(battle)
 	return FightSave.save(mission_meta, battle)
 
 
@@ -2130,7 +2205,8 @@ func _set_paused(on: bool) -> void:
 	settings.custom_minimum_size = Vector2(360, 72)
 	box.add_child(settings)
 	var run := mission_meta.has("state")
-	var quit := _hud_button("Save and quit to title" if run else "Quit to title", _quit_fight)
+	var night := mission_meta.has("night")
+	var quit := _hud_button("Save and quit to title" if run or night else "Quit to title", _quit_fight)
 	quit.name = "quit"
 	quit.custom_minimum_size = Vector2(360, 72)
 	box.add_child(quit)
@@ -2168,7 +2244,7 @@ func _quit_unsaved_offer() -> void:
 func _leave_fight() -> void:
 	get_tree().paused = false
 	Engine.remove_meta("mission")
-	get_tree().change_scene_to_file("res://scenes/game.tscn")
+	get_tree().change_scene_to_file(_home())
 
 
 func _replan_week() -> void:
@@ -2360,6 +2436,12 @@ func _on_persuade() -> void:
 	_refresh()
 
 
+func _on_take_load() -> void:
+	battle.take_load(selected)
+	Sfx.fx("paper")
+	_refresh()
+
+
 func _on_overwatch() -> void:
 	battle.overwatch(selected)
 	_refresh()
@@ -2501,6 +2583,9 @@ func _on_end_turn() -> void:
 	for i in shots.size():
 		_flash_from_line(shots[i], shots.slice(i + 1))
 		await get_tree().create_timer(ENEMY_SHOT_GAP, false, false, true).timeout
+	var come := _place_line(true)
+	if come != null:
+		await come.finished
 	busy = false
 	var lines: Array = battle.log.slice(log_start)
 	if not lines.is_empty() and not battle.is_over() and not "--autoplay" in OS.get_cmdline_user_args():
@@ -2510,6 +2595,47 @@ func _on_end_turn() -> void:
 		selected = left[0] if not left.is_empty() else null
 	_refresh()
 	_save_fight()  # checkpoint at the start of each of your turns
+
+
+## The police line (kind "walk"): a rank of painted bodies on the row the rules say it holds, walking when it comes on. North of
+## the map they are only boots in the dark. Whoever it has reached is gone from the street with it.
+func _place_line(walk: bool) -> Tween:
+	if battle == null or battle.kind != "walk":
+		return null
+	var row: int = battle.line_y
+	if row == line_shown:
+		return null
+	var z := row - 9.0
+	if line_bodies.is_empty():
+		for i in LINE_XS.size():
+			var n := _meshy_person("guard", Vector3(LINE_XS[i] - 6.5, 0.0, z - 0.25 * (i % 2)), 0, world_root)
+			if painted != null:
+				painted.dress(n, true, Color(0.72, 0.78, 1.0))
+			else:
+				Cel.apply(n, not _low_graphics())
+			for g in n.find_children("ghost", "MeshInstance3D", true, false):
+				g.visible = false   # they come round things, never through them
+			_shield(n)
+			line_bodies.append(n)
+	line_shown = row
+	var tw: Tween = create_tween().set_parallel(true) if walk else null
+	for i in line_bodies.size():
+		var n: Node3D = line_bodies[i]
+		var spot := Vector2i(LINE_XS[i], clampi(row, 0, Battle.H - 1))
+		n.visible = row == -1 or row >= 0 and battle.tile(spot) in [Battle.FLOOR, Battle.HIGH]
+		var to := Vector3(n.position.x, _ground(spot) if row >= 0 else 0.0, z - 0.25 * (i % 2))
+		if walk:
+			tw.tween_property(n, "position", to, LINE_STEP)
+			(n.get_meta("anim") as AnimationPlayer).play("c/walk", 0.1)
+		else:
+			n.position = to
+	if walk:
+		for k in 4:
+			tw.tween_callback(Sfx.fx.bind("step", 1.0)).set_delay(k * LINE_STEP / 4.0)
+		tw.chain().tween_callback(func():
+			for n in line_bodies:
+				(n.get_meta("anim") as AnimationPlayer).play("c/idle", 0.2))
+	return tw
 
 
 ## Someone walking tile by tile, boots and all.
@@ -3238,7 +3364,8 @@ var sneak_walk := false   # the move now playing was a sneak (sneaking resets as
 func _build_coach(ui: CanvasLayer) -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(COACH_FILE)
-	if cfg.get_value("seen", "move", false) or "--autoplay" in OS.get_cmdline_user_args():
+	var night: bool = Engine.get_meta("mission", {}).has("night")   # the short game talks its player through (night.gd hint)
+	if (cfg.get_value("seen", "move", false) and not night) or "--autoplay" in OS.get_cmdline_user_args():
 		return
 	coach = _hud_label("TAP INSIDE THE LINE TO MOVE", 26, Poster.CREAM)
 	coach.add_theme_font_override("font", Poster.FONT)
@@ -3268,6 +3395,13 @@ func _keep_coach_clear() -> void:
 	if coach == null or not is_instance_valid(coach) or battle == null:
 		return
 	coach.visible = aimed == null
+	if mission_meta.has("night"):
+		var say: String = mission_meta.night.hint(self).to_upper()
+		coach.visible = coach.visible and say != "" and brief_panel == null and regime_panel == null
+		if say != "" and coach.text != say:
+			coach.text = say
+			coach.reset_size()
+			_coach_view = Vector2.ZERO
 	var view := get_viewport().get_visible_rect().size
 	if not coach.visible or (Time.get_ticks_msec() - _coach_looked < 150 and view == _coach_view):
 		return
@@ -3298,7 +3432,7 @@ func _clear_spot(box: Vector2, home: Vector2, me: Control) -> Array:
 
 ## The first move teaches it: the hint goes, for good.
 func _coach_done() -> void:
-	if coach == null:
+	if coach == null or mission_meta.has("night"):
 		return
 	coach.queue_free()
 	coach = null
@@ -3440,6 +3574,10 @@ func _close_card() -> void:
 func _show_brief() -> void:
 	if battle == null or not battle.mission:
 		return
+	if mission_meta.has("night"):
+		var said: Array = mission_meta.night.brief(battle)
+		_show_card(said[0], said[1], [["Go", func(): _close_card(); cam_goal = Vector3.INF; _frame_camera()]], 640)
+		return
 	if not battle.mission_id in ["", "signal_box"]:
 		var def := mission_def()
 		var text := str(def.get("brief", "")) + "\n\n"
@@ -3508,6 +3646,8 @@ func _obj(key: String, fallback: String) -> String:
 
 
 func _exit_note() -> String:
+	if battle.kind == "walk":
+		return ""
 	return " (after the upload)" if battle.mission_id in ["", "signal_box"] else " (after the job)"
 
 

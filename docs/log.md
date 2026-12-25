@@ -4,6 +4,11 @@ Design decisions and idea intake, newest first. Build progress lives in `tasks/t
 and the CLAUDE.md handoff; this is the why behind them.
 
 
+## 2026-12-24: One Night in Port Varga, the jam entry
+- **A second game in the same project** (`docs/jam.md`): two jobs, a choice, a front page. It never touches the full game's title or saves.
+- **Walking someone out** is a new kind of fight (`kind: "walk"` in battle.gd): a slow, unarmed person, a load that costs an action, and a police
+  line that comes on a row a turn. It isn't a march: nobody leads her, and the street behind you is gone.
+- **Riot shields and marksmen's rifles were on their backs.** Every shield guard carried it behind him, in the full game too. They face front now.
 ## 2026-12-24: a pinch is not an order
 - **The map acts when one finger taps, not when any finger lands** (Vig: a pinch walked You across the yard, and a step can't be taken
   back). A pinch, two fingers together, a swipe, a long rest and a touch the phone takes back move nobody. A thumb resting on the glass

@@ -185,7 +185,7 @@ def build(tier):
     for y in range(14):
         for x in range(14):
             p=W(x,y);k=(np.abs(V[:,0]-p[0])<.42)&(np.abs(V[:,2]-p[2])<.42)&(V[:,1]<3.4);top=V[k][:,1].max() if k.any() else 0;t=MAP[y][x]
-            want={'.':(0,.25),'h':(.55,1.5),'F':(1.5,3.0),'G':(.8,2.0),'B':(2.0,9),'J':(1.0,4)}[t]
+            want={'.':(0,.25),'h':(.55,1.5),'F':(1.5,3.0),'G':(.8,2.0),'B':(2.0,9),'J':(1.0,4),'~':(0,9)}[t]
             assert want[0]<=top<=want[1] or (t=='.' and _over(V[k])),(tier,x,y,t,top)
     gq=(np.array([[-9,-.012,-26],[14,-.012,-26],[14,-.012,8],[-9,-.012,8]],float),np.array([[0,2,1],[0,3,2]]))
     I=caster([(V,F),gq]);u,F2=seen(V,N,F);V,N,C,E,G,EM=[x[u] for x in(V,N,C,E,G,EM)]

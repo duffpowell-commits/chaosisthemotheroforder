@@ -15,6 +15,7 @@ uniform vec4 flash = vec4(0.0);
 uniform float paving = 0.0;        // 0 gravel and two tracks, 1 cobbles, 2 a paved road through setts
 uniform vec3 stone_a = vec3(0.11);
 uniform vec3 stone_b = vec3(0.08);
+uniform vec2 canal = vec2(0.0);     // water between these two z's, right across (0,0 none)
 varying vec3 wp;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 // Rows of stones laid like bricks, their edges pushed about by the brush: x how dark the joint is, y this stone's own shade.
@@ -62,5 +63,22 @@ void fragment() {
 	vec3 c = base * light;
 	c += wet * (shine(vec3(-5.2, 4.55, 1.2), CAMERA_POSITION_WORLD, warm, 260.0) * on.x + shine(vec3(-5.2, 4.55, -6.6), CAMERA_POSITION_WORLD, warm, 260.0) * on.y
 		+ shine(vec3(5.4, 5.1, -4.4), CAMERA_POSITION_WORLD, cold, 260.0) * on.y) * 0.35;
+	if (canal.x != canal.y && wp.z > canal.x && wp.z < canal.y) {
+		// The far bank's wall down to the water, then the water: long dark strokes, and every lamp drawn out into a trembling streak.
+		float wall = 1.0 - smoothstep(0.46, 0.50, wp.z - canal.x);
+		vec2 st = stones(vec2(wp.x, (wp.z - canal.x) * 0.9), vec2(0.62, 0.17), (b2.rg - 0.5) * 0.12);
+		vec3 brick = vec3(0.060, 0.052, 0.046) * mix(0.7, 1.3, st.y) * mix(1.0, 0.45, st.x) * mix(1.0, 0.35, smoothstep(0.1, 0.5, wp.z - canal.x));
+		float r1 = texture(brush, vec2(wp.x * 0.10 + TIME * 0.006, wp.z * 0.70)).r;
+		float r2 = texture(brush, vec2(wp.x * 0.23 - TIME * 0.009, wp.z * 1.60)).g;
+		vec3 water = mix(vec3(0.006, 0.014, 0.022), vec3(0.030, 0.052, 0.064), smoothstep(0.42, 0.72, r1 * 0.6 + r2 * 0.4));
+		vec3 glint = vec3(0.0);
+		float wob = (r1 - 0.5) * 1.1 + (r2 - 0.5) * 0.7;
+		glint += warm * on.x * exp(-pow((wp.x + 5.0 + wob) / 0.42, 2.0)) * 0.55;
+		glint += warm * on.y * exp(-pow((wp.x + 1.9 + wob) / 0.50, 2.0)) * 0.42;
+		glint += warm * on.y * exp(-pow((wp.x - 5.1 + wob) / 0.36, 2.0)) * 0.50;
+		glint += cold * on.y * exp(-pow((wp.x - 6.4 + wob) / 0.45, 2.0)) * 0.55;
+		glint *= smoothstep(0.40, 0.62, r2) * 0.62 + 0.10;
+		c = mix(water * (light * 0.55 + 0.45) + glint * 0.34, brick * light * 1.3, wall);
+	}
 	ALBEDO = paint(c);
 }

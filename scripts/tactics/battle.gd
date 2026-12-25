@@ -121,6 +121,12 @@ const ROOKIE_NERVE := 2
 const BATON_HIT := 70
 const LINKED_ARMS := 25       # off a baton swing at someone with one of yours next to them
 const CROWD_MORALE := 3
+## Walking somebody out ("walk", the printer's street): she is slow and unarmed, what she carries costs whoever has it one
+## action a turn, and a line of police comes down the street behind you, a row at a time. Nobody can shoot a line like that.
+const WATER := 6            # a canal: nobody walks on it, everybody sees across it, and it hides nobody
+const ASSET_PACE := 3       # tiles per action for someone you are walking out (everyone else: TILES_PER_AP)
+const LINE_PACE := 1        # rows the line comes down after every regime turn
+const LINE_RUN := 2         # ...once the alarm has gone
 const MARSHAL_RANGE := 3      # the march only moves with one of yours this close
 
 
@@ -160,6 +166,8 @@ class Unit:
 	var facing := Vector2i.ZERO  # ZERO = facing doesn't apply to this unit
 	var revives := 0         # a medic's one "get them back up"
 	var cuffed := false      # beaten down with a baton and dragged off: arrested, never dead
+	var asset := false       # the one being walked out: no gun, no orders to give
+	var carries := false     # carrying what she won't leave behind: one action fewer a turn
 
 	func alive() -> bool:
 		return hp > 0 and not escaped
@@ -221,6 +229,10 @@ var crowd_broken := false
 var wave_n := 0              # nonviolent missions: police who arrive at the end of every regime turn...
 var wave_until := 0         # ...up to and including this turn
 var wave_pct := 0           # ...each wave with this chance of one more (the balance knob)
+var line_y := -99           # walk: the row the police line stands on; everyone of yours on it or north of it has been taken (-99 = no line)
+var load_at := Vector2i(-1, -1)  # walk: where the load lies if whoever had it went down
+var load_out := false       # walk: it got off the map
+var lost := false           # walk: the one you came for won't be leaving
 var baton_hit := BATON_HIT  # a mission can make its police hit harder or softer (balance knob)
 
 
@@ -361,6 +373,7 @@ static func create_from_def(def: Dictionary, params: Dictionary) -> RefCounted:
 				"J":
 					b.set_tile(p, JUNCTION)
 					b.junction = p
+				"~": b.set_tile(p, WATER)
 	b.upload_turns = int(def.get("work_turns", UPLOAD_TURNS))
 	b.reinforcements = int(def.get("reinforcements", REINFORCEMENTS))
 	b.reinforce_delay = int(def.get("reinforce_delay", REINFORCE_DELAY))
@@ -374,8 +387,17 @@ static func create_from_def(def: Dictionary, params: Dictionary) -> RefCounted:
 		u.op = int(m.get("op", -1))
 		u.is_you = bool(m.get("is_you", false))
 		b._enlist(u, str(m.get("cls", "")))
+		u.hp = clampi(int(m.get("hp", u.hp)), 1, u.hp)   # somebody who was hurt earlier tonight
 	b.deep = true
 	b.kind = str(def.get("kind", "upload"))
+	if b.kind == "walk":
+		var who: Dictionary = def.get("asset", {})
+		var a = b.add_unit(str(who.get("name", "The printer")), US, _v(who.get("at", [6, 1])))
+		a.facing = Vector2i.DOWN
+		a.asset = true
+		a.carries = true
+		a.ap = b.ap_full(a)
+		b.line_y = int(params.get("line_from", def.get("line_from", -2)))
 	b.nonviolent = b.kind in ["hold", "escort"]
 	b.pickets = (def.get("pickets", []) as Array).map(func(w): return _v(w))
 	b.hold_need = int(def.get("hold_need", 3))
@@ -385,7 +407,7 @@ static func create_from_def(def: Dictionary, params: Dictionary) -> RefCounted:
 	b.baton_hit = int(params.get("baton", def.get("baton", BATON_HIT)))
 	b.hold_need = int(params.get("hold_need", b.hold_need))
 	if b.kind != "upload":
-		b.upload_turns = int(params.get("work_turns", def.get("work_turns", 4 if b.kind == "hold" else 1)))
+		b.upload_turns = int(params.get("work_turns", def.get("work_turns", 4 if b.kind == "hold" else 1)))   # a walk is one: she's out
 	var kinds: Array = def.get("kinds", [])
 	var routes: Array = def.get("routes", [])
 	var n := int(params.get("guards", int(def.get("guards", 4)))) + int(def.get("extra", 0))
@@ -441,6 +463,16 @@ func _post(g: Unit, kind: String) -> void:
 			g.wavering = true
 		"officer":
 			g.wavering = false
+
+
+## Actions a turn: two, and one fewer for whoever carries the load.
+func ap_full(u: Unit) -> int:
+	return AP_PER_TURN - (1 if u.carries else 0)
+
+
+## Tiles one action is good for.
+func pace(u: Unit) -> int:
+	return ASSET_PACE if u.asset else TILES_PER_AP
 
 
 func max_hp(u: Unit) -> int:
@@ -603,7 +635,7 @@ func _blocks(p: Vector2i) -> bool:
 ## Tiles reachable with `ap` action points: {Vector2i: steps}. 4-way steps,
 ## cover and units block. Excludes the unit's own tile.
 func reachable(u: Unit, ap: int) -> Dictionary:
-	return _reach(u, TILES_PER_AP * mini(ap, u.ap))
+	return _reach(u, pace(u) * mini(ap, u.ap))
 
 
 ## Tiles within `limit` steps. Climbing onto high ground costs CLIMB_COST steps (deep rules).
@@ -643,8 +675,8 @@ func sneak_spotters(u: Unit, p: Vector2i) -> Array:
 
 
 func sneak_reach(u: Unit) -> Dictionary:
-	if u.ap < AP_PER_TURN:
-		return {}
+	if u.asset or u.ap < ap_full(u):
+		return {}   # she only ever walks one way, and it is quiet (move)
 	return _reach(u, SCOUT_SNEAK if deep and u.cls == "scout" else TILES_PER_AP)
 
 
@@ -722,7 +754,7 @@ func cover_against(target: Vector2i, shooter: Vector2i) -> int:
 func _has_any_cover(p: Vector2i) -> bool:
 	for d in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
 		var n: Vector2i = p + d
-		if in_bounds(n) and tile(n) != FLOOR and tile(n) != HIGH and tile(n) != JUNCTION:
+		if in_bounds(n) and tile(n) != FLOOR and tile(n) != HIGH and tile(n) != JUNCTION and tile(n) != WATER:
 			return true
 	return false
 
@@ -832,10 +864,10 @@ func move(u: Unit, dest: Vector2i) -> bool:
 	var r := reachable(u, u.ap)
 	if not r.has(dest):
 		return false
-	u.ap -= ceili(float(r[dest]) / TILES_PER_AP)
+	u.ap -= ceili(float(r[dest]) / pace(u))
 	_face(u, dest)
 	u.pos = dest
-	u.hidden = false
+	u.hidden = u.asset   # thirty years of night shifts: patrols notice her as late as they would a sneaker
 	if u.side == REGIME:
 		_trigger_overwatch(u)
 	check_fox(u)
@@ -845,7 +877,7 @@ func move(u: Unit, dest: Vector2i) -> bool:
 ## Returns true on a hit. Shooting (and being shot at) alerts every guard.
 func shoot(u: Unit, target: Unit) -> bool:
 	var c := chance(u, target)
-	if not u.alive() or u.ap < 1 or c <= 0 or not target.alive():
+	if not u.alive() or u.asset or u.ap < 1 or c <= 0 or not target.alive():
 		return false
 	u.ap -= 1
 	return _fire(u, target, c)
@@ -877,6 +909,7 @@ func _fire(u: Unit, target: Unit, c: int) -> bool:
 				_shake_near(target.pos, 1)
 			else:
 				target.bleed = BLEED_TURNS
+				_drop_load(target)
 	else:
 		log.append("%s %s %s (%d%%)" % [u.name, _verb(u, "misses"), target.name, c])
 	return hit
@@ -887,7 +920,7 @@ func _fire(u: Unit, target: Unit, c: int) -> bool:
 ## One silent move of up to 4 tiles for both AP. Patrols only spot a sneaking
 ## unit from HIDDEN_SIGHT tiles away.
 func sneak(u: Unit, dest: Vector2i) -> bool:
-	if not mission or u.ap < AP_PER_TURN or not sneak_reach(u).has(dest):
+	if not mission or u.ap < ap_full(u) or not sneak_reach(u).has(dest):
 		return false
 	u.ap = 0
 	_face(u, dest)
@@ -898,7 +931,7 @@ func sneak(u: Unit, dest: Vector2i) -> bool:
 
 
 func can_subdue(u: Unit, target: Unit) -> bool:
-	return mission and u.alive() and target != null and u.ap >= subdue_cost(u, target) and target.alive() \
+	return mission and u.alive() and not u.asset and target != null and u.ap >= subdue_cost(u, target) and target.alive() \
 		and target.side != u.side and _cheb(u.pos, target.pos) == 1 and not shield_blocks(u, target)
 
 
@@ -933,7 +966,7 @@ func subdue(u: Unit, target: Unit) -> bool:
 ## Spend the rest of the turn watching: the first guard that moves where this
 ## unit can see it draws a shot.
 func overwatch(u: Unit) -> bool:
-	if not mission or not u.alive() or u.ap < 1:
+	if not mission or not u.alive() or u.asset or u.ap < 1:
 		return false
 	u.ap = 0
 	u.overwatch = true
@@ -955,7 +988,7 @@ func _trigger_overwatch(g: Unit) -> void:
 
 
 func can_upload(u: Unit) -> bool:
-	return mission and u.alive() and u.ap >= 1 and upload < upload_turns \
+	return mission and u.alive() and box.x >= 0 and u.ap >= 1 and upload < upload_turns \
 		and last_upload_turn != turn and _cheb(u.pos, box) == 1
 
 
@@ -1041,8 +1074,73 @@ func leave(u: Unit) -> bool:
 		return false
 	u.ap = 0
 	u.escaped = true
-	log.append("%s %s out" % [u.name, _verb(u, "gets")])
+	log.append("%s %s out%s" % [u.name, _verb(u, "gets"), " with %s" % obj.get("load", "it") if u.carries else ""])
+	if u.carries:
+		load_out = true
+	if u.asset:
+		upload = upload_turns
+		log.append(str(obj.get("done", "She's out")))
 	return true
+
+
+## Hand it over: anyone next to whoever has it (or to where it fell) can take it for one action. Smoke-free, no dice.
+func can_take_load(u: Unit) -> bool:
+	return kind == "walk" and u.alive() and not u.carries and u.ap >= 1 and _load_from(u) != Vector2i(-1, -1)
+
+
+func _load_from(u: Unit) -> Vector2i:
+	if load_at.x >= 0 and _cheb(u.pos, load_at) <= 1:
+		return load_at
+	for o in alive_units(US):
+		if o.carries and _cheb(o.pos, u.pos) <= 1:
+			return o.pos
+	return Vector2i(-1, -1)
+
+
+func take_load(u: Unit) -> bool:
+	if not can_take_load(u):
+		return false
+	u.ap -= 1
+	for o in alive_units(US):
+		o.carries = false
+	load_at = Vector2i(-1, -1)
+	u.carries = true
+	log.append("%s %s %s" % [u.name, _verb(u, "takes"), obj.get("load", "it")])
+	return true
+
+
+func _drop_load(u: Unit) -> void:
+	if u.carries:
+		u.carries = false
+		load_at = u.pos
+
+
+## The row the line will stand on when their turn is over: anyone of yours still on it, or behind it, is taken.
+func line_next() -> int:
+	return line_y + (LINE_RUN if alarm else LINE_PACE)
+
+
+## The line comes down the street. It takes whoever it reaches, without a shot: shields in front, vans behind.
+func _sweep() -> void:
+	if kind != "walk":
+		return
+	line_y = line_next()
+	for g in alive_units(REGIME):
+		if g.pos.y <= line_y:
+			g.escaped = true   # he falls in with the line
+	for u in units:
+		if u.side == US and not u.escaped and not u.cuffed and u.pos.y <= line_y:
+			_drop_load(u)
+			u.hp = 0
+			u.cuffed = true
+			u.stabilized = true
+			log.append("The line reaches %s" % u.name)
+	if load_at.x >= 0 and load_at.y <= line_y:
+		load_at = Vector2i(-1, -1)
+		log.append("The line has %s" % obj.get("load", "it"))
+	for u in units:
+		if u.asset and not u.escaped and (u.cuffed or u.dead):
+			lost = true
 
 
 func persuade_chance(u: Unit = null) -> int:
@@ -1157,7 +1255,7 @@ func radio_chance() -> int:
 
 
 func can_radio(u: Unit) -> bool:
-	return mission and u.alive() and u.is_you and u.ap >= 1 and not radio_used and _cheb(u.pos, box) == 1
+	return mission and u.alive() and u.is_you and box.x >= 0 and u.ap >= 1 and not radio_used and _cheb(u.pos, box) == 1
 
 
 ## Who a successful call would send away: the guards nearest You who aren't
@@ -1258,7 +1356,10 @@ func add_noise(n: int, at: Vector2i) -> void:
 			log.append("%s hears something" % g.name)
 	if noise >= NOISE_MAX and not alarm:
 		alarm = true
-		reinforce_in = reinforce_delay
+		if kind == "walk":
+			log.append("The line breaks into a run")
+		else:
+			reinforce_in = reinforce_delay
 		log.append("The alarm sounds")
 		alert_all("the alarm")
 
@@ -1299,6 +1400,10 @@ func mission_result() -> Dictionary:
 	var out: Array = []
 	var subdued := 0
 	var rescued := false
+	var left := []   # who the regime has when it's over: taken by the line, or down where nobody could carry them
+	for u in units:
+		if u.side == US and not u.defected and not u.escaped and (u.cuffed or not (u.stabilized and anyone_out)):
+			left.append(u.name)
 	for u in units:
 		if u.subdued:
 			subdued += 1
@@ -1321,14 +1426,14 @@ func mission_result() -> Dictionary:
 		"kills": kills, "defections": defections,
 		"subdued": subdued, "dead": dead, "hurt": hurt, "out": out,
 		"you_dead": dead.has(_you_name()), "rescued": rescued, "prisoners": prisoners, "fled": fled,
-		"radio_used": radio_used, "turns": turn}
+		"radio_used": radio_used, "turns": turn, "left": left, "load_out": load_out, "alarm": alarm}
 
 
 ## "You" takes the plain verb: "You hit", "Mara hits".
 static func _verb(u: Unit, third: String) -> String:
 	if u.name != "You":
 		return third
-	return {"is": "are", "hits": "hit", "misses": "miss", "gets": "get", "passes": "pass"}.get(third, third.trim_suffix("s"))
+	return {"is": "are", "hits": "hit", "misses": "miss", "gets": "get", "takes": "take", "passes": "pass"}.get(third, third.trim_suffix("s"))
 
 
 func _you_name() -> String:
@@ -1390,10 +1495,11 @@ func end_turn() -> void:
 			var more := wave_n + (1 if wave_pct > 0 and rng.randi_range(1, 100) <= wave_pct else 0)
 			if more > 0:
 				_reinforce(more)
+	_sweep()
 	fresh = []
 	side = US
 	for u in alive_units(US):
-		u.ap = AP_PER_TURN
+		u.ap = ap_full(u)
 		u.overwatch = false
 	_mark_calm()
 	turn += 1
