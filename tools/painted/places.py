@@ -6,14 +6,14 @@ import json,os,sys,math
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import kit,yard as Y
 from kit import *
-from yard import W,RUST,TEAL,SLATE,OCHRE,BRICK,CONC,WOOD,IRON,CREAM,RED,TARP,BLACK,crate,barrel,barrier,tarp,lampmast
+from yard import container,W,RUST,TEAL,SLATE,OCHRE,BRICK,CONC,WOOD,IRON,CREAM,RED,TARP,BLACK,crate,barrel,barrier,tarp,lampmast
 a_=np.array;GOLD=hexc('d59a2f');STONE=hexc('a89f8c');PLUM=hexc('5f4557');WARMGLASS=hexc('ffb760');LANTERN=hexc('ff9a3c');GREEN=hexc('4d6b45');NIGHTGLASS=hexc('1c2830');STEEL=hexc('8d949c');NAVY=hexc('33425c')
 rnd=lambda:kit.rng
 def u(a,b): return kit.rng.uniform(a,b)
 def lamp(p,power,reach,size=.12,to=None,cone=None): return dict(pos=p,to=to,cone=cone,reach=reach,power=power,size=size)
 
 # ---------- things more than one place uses ----------
-FONT={'P':'1110 1001 1110 1000 1000','E':'111 100 110 100 111','R':'1110 1001 1110 1010 1001','M':'10001 11011 10101 10001 10001','I':'1 1 1 1 1','T':'111 010 010 010 010','S':'0111 1000 0110 0001 1110','O':'0110 1001 1001 1001 0110','F':'111 100 110 100 100','C':'0111 1000 1000 1000 0111','D':'1110 1001 1001 1001 1110','N':'1001 1101 1011 1001 1001','L':'100 100 100 100 111','B':'1110 1001 1110 1001 1110','A':'0110 1001 1111 1001 1001','U':'1001 1001 1001 1001 0110','K':'1001 1010 1100 1010 1001','Y':'101 101 010 010 010',' ':'00 00 00 00 00'}
+FONT={' ':'00 00 00 00 00','G':'0111 1000 1011 1001 0111','H':'1001 1001 1111 1001 1001','W':'10001 10001 10101 11011 10001','P':'1110 1001 1110 1000 1000','E':'111 100 110 100 111','R':'1110 1001 1110 1010 1001','M':'10001 11011 10101 10001 10001','I':'1 1 1 1 1','T':'111 010 010 010 010','S':'0111 1000 0110 0001 1110','O':'0110 1001 1001 1001 0110','F':'111 100 110 100 100','C':'0111 1000 1000 1000 0111','D':'1110 1001 1001 1001 1110','N':'1001 1101 1011 1001 1001','L':'100 100 100 100 111','B':'1110 1001 1110 1001 1110','A':'0110 1001 1111 1001 1001','U':'1001 1001 1001 1001 0110','K':'1001 1010 1100 1010 1001','Y':'101 101 010 010 010',' ':'00 00 00 00 00'}
 def sign(m,text,x,y,z,h,c,em=0):
     """block letters standing off a wall that faces south; x is the middle"""
     s=h/5;cells=[FONT[t].split() for t in text];w=sum(len(r[0])+1 for r in cells)-1;px=x-w*s/2
@@ -192,6 +192,202 @@ def permit_office():
     masts(m)
     return m
 
+# ---------- Harbor Gate: the picket across the customs gate ----------
+def fire(m,x,z):
+    """an oil drum with holes punched in it and wood burning on top: a picket's fire"""
+    barrel(m,x,z,RUST*.7)
+    for k in range(7):
+        t=k*2.4;box(m,(.05,.05,.03),(x+.285*math.cos(t),.28+.18*(k%3),z+.285*math.sin(t)),hexc('ff8a2c'),R(0,-math.degrees(t)+90,0),ch=0,em=1)
+    for k in range(6): box(m,(.09,.5,.09),(x+u(-.1,.1),.9,z+u(-.1,.1)),WOOD*.35,R(u(-50,50),u(0,180),u(-40,40)),ch=0)
+    lathe(m,[(.20,.84),(.17,1.0),(.09,1.18),(0,1.36)],(x,0,z),hexc('ff9a35'));m.em[-1][:]=1
+    lathe(m,[(.11,.86),(.09,1.02),(0,1.2)],(x+.05,0,z+.09),hexc('ffd27a'));m.em[-1][:]=1
+def placard(m,x,y,z,word,rot=0,lean=-44,c=CREAM,ink=BLACK*.5,s=.16,w=None):
+    """a sign on a stick, propped up so the people who hold the line can read it"""
+    b=M();w=w or .2+s*.94*len(word);box(b,(w,s*2.1,.03),(0,0,0),c*1.05,ch=0,step=.4,em=.32);box(b,(w,s*.22,.035),(0,s*.95,.003),RED,ch=0,em=.2);sign(b,word,0,-s*.62,.02,s,ink)
+    tube(b,[(0,-s,-.03),(0,-.75,-.03)],.02,WOOD,5);V,N,C,E,G,EM,F=b.cat();Q=R(0,rot,0)@R(lean,0,0);m.add(V@Q.T+a_([x,y,z]),N@Q.T,C,E,F,G,EM)
+def truck(m,x,z,c,load,w=2.0):
+    """a lorry waiting to come through, nose and lamps to the south"""
+    box(m,(w,1.15,1.25),(x,1.25,z-.75),c,ch=.09);box(m,(w*.96,.75,1.0),(x,2.15,z-.85),c*.95,ch=.12);box(m,(w*.86,.56,.05),(x,2.16,z-.33),NIGHTGLASS*1.6,ch=0,step=.5)
+    box(m,(w*1.02,.26,.16),(x,.62,z-.08),IRON*1.5,ch=.03);box(m,(w*.5,.42,.04),(x,1.18,z-.11),IRON*.9,ch=0)
+    for k in range(4): box(m,(w*.5,.035,.03),(x,1.04+k*.1,z-.085),STEEL*.7,ch=0)
+    for sx in(-1,1):
+        lathe(m,[(0,.05),(.15,.04),(.19,0)],(x+sx*w*.36,1.05,z-.12),hexc('fff0c4'),rot=R(90,0,0));m.em[-1][:]=1
+        for zz in(-.8,-3.0,-4.0): tube(m,[(x+sx*(w/2-.22),.46,z+zz),(x+sx*(w/2+.02),.46,z+zz)],.46,BLACK,16,edge=.2)
+        box(m,(.06,.34,.2),(x+sx*(w/2+.1),2.05,z-.4),BLACK,ch=0)
+    box(m,(w,.18,3.9),(x,.95,z-3.35),IRON,ch=.02,step=.6);corr(m,a_([x-w/2,1.05,z-1.45]),a_([w,0,0]),a_([0,1.9,0]),a_([0,0,1.]),load);box(m,(w,1.9,3.8),(x,2.0,z-3.4),load,ch=.03,step=.6)
+def bollard(m,x,z,rope=None):
+    lathe(m,[(0,0),(.26,0),(.27,.06),(.17,.12),(.16,.42),(.25,.5),(.25,.58),(.12,.63),(0,.64)],(x,0,z),IRON*1.5,edge=[0,.5,.8,.2,.2,1,.6,.3,0])
+    if rope is not None:
+        for k in range(3): tube(m,[(x+.2*math.cos(t),.18+k*.07,z+.2*math.sin(t)) for t in np.linspace(0,6.28,9)],.035,WOOD*1.1,5,cap=False)
+        tube(m,[(x,.3,z),tuple((a_([x,.3,z])+a_(rope))/2-a_([0,.35,0])),rope],.035,WOOD*1.1,5,sub=1)
+def coil(m,x,z,c=WOOD*1.1,r=.40,n=5):
+    for k in range(n): tube(m,[(x+(r-.02*(k%2))*math.cos(t),.06+k*.115,z+(r-.02*(k%2))*math.sin(t)) for t in np.linspace(0,6.28,11)],.062,c*u(.85,1.1),6,cap=False)
+def drum(m,x,z,c,wrap=hexc('4a4038')):
+    """a cable drum standing on its end, as tall as a man"""
+    lathe(m,[(0,0),(.86,0),(.88,.04),(.88,.12),(.70,.13),(.76,.2),(.76,1.42),(.70,1.48),(.88,1.49),(.88,1.6),(.84,1.63),(.16,1.63),(.15,1.5),(0,1.5)],(x,0,z),[c]*4+[wrap]*4+[c]*4+[BLACK]*2,edge=[0,.2,1,.8,.3,.2,.2,.3,.8,1,.4,.3,0,0])
+    for k in range(8): box(m,(.012,.02,.66),a_([x,1.635,z])+R(0,k*45,0)@a_([0,0,.5]),c*.45,R(0,k*45,0),ch=0)
+    for k in range(6): box(m,(.09,.03,.09),a_([x,1.64,z])+R(0,22+k*60,0)@a_([0,0,.42]),IRON*1.6,R(0,22+k*60,0),ch=0)
+    for k in range(7): tube(m,[(x+.775*math.cos(t),.26+k*.165,z+.775*math.sin(t)) for t in np.linspace(0,6.28,13)],.05,wrap*(1.25 if k%2 else .85),5,cap=False)
+HULL=hexc('23272e')
+def customs_gate():
+    m=M()
+    # full cover: a container, a covered stack of coffee, the customs van, cable drums, and two walls of crates at the south
+    container(m,*mid(2,3,1,2),1.86,1.86,2.15,TEAL);tarp(m,*mid(10,11,1,2),1.72,1.72,1.75,TARP)
+    x,z=mid(0,1,6,7);van(m,x,z,hexc('47536a'),CREAM);box(m,(1.1,.13,.2),(x,2.0,z-.1),IRON,ch=0);box(m,(.8,.14,.18),(x,2.1,z-.1),GOLD,ch=0,em=.7)
+    x,z=mid(12,13,6,7);drum(m,x,z,WOOD*1.05)
+    x,z=mid(1,2,11,11)
+    for sx in(-.47,.47):
+        for j in range(2): crate(m,x+sx+u(-.02,.02),j*.83,z,(.9,.82,.86),u(-3,3),WOOD*u(.85,1.1))
+    x,z=mid(11,12,11,11)
+    for k,sx in enumerate((-.47,.47)):
+        for j in range(6): box(m,(.88,.26,.84),(x+sx,.16+j*.275,z),[hexc('8f7c52'),hexc('857350')][k]*u(.85,1.08),R(0,u(-4,4),0),ch=.09,step=.3)
+    box(m,(1.9,.1,.9),(x,.05,z),WOOD*.6,ch=0)
+    # half cover: the barrier the trucks stopped at, drums, rope, sacks, the fire everybody stands round
+    x,z=mid(6,7,3,3);barrier(m,x-.5,z,0);barrier(m,x+.5,z,0)
+    for k in range(4): box(m,(.24,.2,.02),(x-.75+k*.5,.62,z+.135),RED,R(-14,0,0),ch=0)
+    p=W(1,5);barrel(m,p[0]-.2,p[2]+.1,TEAL*.95);barrel(m,p[0]+.27,p[2]-.15,OCHRE*.95);p=W(12,5);coil(m,p[0],p[2])
+    p=W(2,9);sacks(m,p[0],p[2]);p=W(9,9);crate(m,p[0],0,p[2],(.88,.62,.8),6);pile(m,p[0],.64,p[2],.6,.5,[hexc('a9b9c4'),hexc('9fb2bc')],20,.13)
+    p=W(3,12);fire(m,p[0],p[2]);p=W(10,12);crate(m,p[0],0,p[2],(.84,.66,.8),-8);placard(m,p[0]-.03,1.02,p[2]+.12,'STRIKE',4)
+    # the loading platform the strike is run from
+    a=W(5,9);b=W(6,10);deck(m,a[0]-.5,b[0]+.5,a[2]-.5,b[2]+.5);x=(a[0]+b[0])/2
+    b_=M();box(b_,(1.86,.46,.03),(0,0,0),CREAM*1.05,ch=0,step=.25,em=.32);box(b_,(1.86,.06,.035),(0,.2,.003),RED,ch=0,em=.2);sign(b_,'DOCK OUT',0,-.16,.02,.27,BLACK*.5)
+    V,N,C,E,G,EM,F=b_.cat();Q=R(-42,0,0);m.add(V@Q.T+a_([x,1.62,a[2]-.36]),N@Q.T,C,E,F,G,EM)
+    box(m,(.34,.5,.3),(a[0]-.22,1.15,a[2]-.18),IRON*1.3,R(0,14,0),ch=.03);box(m,(.26,.3,.02),(a[0]-.18,1.2,a[2]-.02),STEEL*.8,R(0,14,0),ch=0);box(m,(.46,.3,.34),(b[0]+.2,1.05,a[2]-.15),WOOD*.9,R(0,-12,0),ch=0)
+    junction(m)
+    # the road in, and the line somebody has painted right across it
+    for sx in(-1.75,.75): box(m,(.16,.06,30),(sx,.02,-10),STONE*.7,ch=.02,step=.6)
+    for k in range(12): box(m,(.46,.012,.12),(-2.75+k*.5,.004,-1.42),CREAM*.8,R(0,-38,0),ch=0)
+    # north: the gate. Customs house to the west, a hut to the east, the pole up between them, and the lorries that can't get through
+    truck(m,-.5,-10.6,hexc('7a4a35'),OCHRE*.85);truck(m,-.5,-16.6,TEAL*.8,RUST*.95)
+    box(m,(5.4,5.6,3.2),(-5.0,2.8,-11.9),BRICK*.9,ch=.06,step=.55);box(m,(5.7,.26,3.5),(-5.0,5.7,-11.9),STONE*.8,ch=.05,step=.7);box(m,(5.5,.5,.14),(-5.0,.25,-10.26),STONE*.6,ch=.03,step=.7)
+    windows(m,-7.0,1.75,-10.28,4,1,1.32,1,.66,1.15,.75);windows(m,-7.0,4.55,-10.28,4,1,1.32,1,.66,.9,.35)
+    box(m,(4.3,.78,.12),(-4.95,3.18,-10.2),hexc('24303f'),ch=.02);sign(m,'CUSTOMS',-4.95,2.92,-10.12,.52,CREAM,.35)
+    box(m,(1.5,2.5,1.5),(2.0,1.25,-10.9),STONE*.85,ch=.04);box(m,(1.8,.14,1.8),(2.0,2.56,-10.9),TEAL*.8,ch=.03);box(m,(1.1,.8,.05),(2.0,1.6,-10.13),WARMGLASS,ch=0,em=.8);box(m,(.05,.8,1.0),(1.23,1.6,-10.9),WARMGLASS,ch=0,em=.8)
+    for k in(-.28,.28): box(m,(.05,.8,.04),(2.0+k,1.6,-10.1),STONE*.5,ch=0)
+    box(m,(.3,1.1,.3),(1.05,.55,-9.95),RED*.8,ch=.03)
+    for k in range(8): d=a_([-.28,.42,0]);q=a_([1.05,1.0,-9.95])+d*(k+.5);box(m,(.11,.5,.08),q,[RED,CREAM][k%2],R(0,0,33.7),ch=0)
+    box(m,(6.4,4.4,3),(6.6,2.2,-12.6),hexc('5c6f73')*.8,ch=.05,step=.6);windows(m,4.3,1.7,-11.08,4,1,1.45,1,.7,1.0,.4)
+    corr(m,a_([3.3,4.45,-14.2]),a_([6.6,0,0]),a_([0,.5,3.2]),a_([0,1,-.1]),RUST*.75,pitch=.25,depth=.03,sv=.8)
+    # west: the long transit shed, its doors numbered, two of them open and lit
+    wx=-7.45;box(m,(3.2,5.0,30),(wx-1.6,2.5,-10),BRICK*.72,ch=.05,step=.8);corr(m,a_([wx-3.3,6.3,4.8]),a_([0,0,-30]),a_([3.75,-1.2,0]),a_([.3,.95,0]),hexc('6b777a')*.8,pitch=.3,depth=.04,sv=1.0)
+    for k in range(6):
+        zc=2.2-k*4.6;on=k%2==0;box(m,(.12,3.1,2.9),(wx+.02,1.55,zc),STONE*.6,ch=0,step=.6);box(m,(.1,2.8,2.5),(wx+.06,1.4,zc),hexc('d98a3e') if on else TEAL*.55,ch=0,step=.6,em=.30 if on else 0)
+        if on:
+            for j in range(3): box(m,(.08,.8,.7),(wx+.1,.4+(j%2)*.8,zc-.7+j*.62),WOOD*.8,ch=0)
+        else:
+            for j in range(6): box(m,(.03,2.8,.03),(wx+.12,1.4,zc-1.0+j*.4),TEAL*.3,ch=0)
+        box(m,(.05,.62,.62),(wx+.1,3.62,zc),CREAM*.8,ch=0)
+        for j in range(k%3+1): box(m,(.04,.36,.08),(wx+.14,3.62,zc-.16+j*.16),hexc('24303f'),ch=0)
+    # east: the edge of the quay, a ship tied up along it with her deck lights on, and the crane over the gate
+    ex=7.35;box(m,(.5,.3,30),(ex,.15,-10),STONE*.75,ch=.05,step=.6)
+    for k in range(13): box(m,(.12,.02,.5),(ex+.02,.31,3.6-k*2.2),GOLD*.8,ch=0)
+    box(m,(8,.02,34),(11.8,.012,-11),hexc('0e1a22'),ch=0,step=.8)
+    for k in range(26): box(m,(u(.5,1.6),.012,.05),(u(8.0,8.9),.03,u(-24,4)),hexc('2c4250')*u(.7,1.3),R(0,u(-12,12),0),ch=0)
+    hx=9.3;box(m,(.3,2.7,25),(hx+.15,1.35,-10),HULL,ch=.05,step=.6);box(m,(.32,.5,25),(hx+.13,.25,-10),RUST*.9,ch=0,step=.7);box(m,(.36,.16,25.1),(hx+.14,2.72,-10),CREAM*.8,ch=.02,step=.8)
+    box(m,(5,.1,25),(hx+2.7,2.5,-10),hexc('5a4433')*.8,ch=0,step=.8)
+    for k in range(11): lathe(m,[(0,.02),(.13,.02),(.16,0)],(hx-.01,1.75,1.4-k*2.2),WARMGLASS if k%3 else NIGHTGLASS,rot=R(0,0,90));m.em[-1][:]=.8 if k%3 else 0
+    for k in range(15): tube(m,[(hx+.15,2.75,2.2-k*1.75),(hx+.15,3.45,2.2-k*1.75)],.025,CREAM*.8,5,cap=False)
+    for yy in(3.1,3.44): tube(m,[(hx+.15,yy,2.3),(hx+.15,yy,-22.4)],.018,CREAM*.8,4,sub=2,cap=False)
+    box(m,(3.4,2.4,4.2),(hx+2.4,3.7,-15.5),CREAM*.7,ch=.05,step=.6)
+    for q in(-1.3,0,1.3): box(m,(.06,.8,.8),(hx+.68,4.0,-15.5+q),WARMGLASS,ch=0,em=.6)
+    for k in range(3): n_=len(m.v);container(m,hx+1.6,-1.5-k*3.1,1.7,2.7,1.3,[RUST,OCHRE*.9,SLATE][k]);m.v[n_:]=[v+a_([0,2.5,0]) for v in m.v[n_:]]
+    for (zc,to) in((1.2,(hx+.1,2.6,2.6)),(-3.6,(hx+.1,2.6,-1.6)),(-8.6,(hx+.1,2.6,-6.8))): bollard(m,8.02,zc,to)
+    cx=4.9;cz=-16.5
+    for (sx,sz) in((-1.7,-1.6),(1.7,-1.6),(-1.7,1.6),(1.7,1.6)): tube(m,[(cx+sx,0,cz+sz),(cx+sx*.55,7.2,cz+sz*.5)],[.17,.12],OCHRE*.85,8)
+    for yy in(3.0,5.6): box(m,(3.0-yy*.12,.14,.14),(cx,yy,cz+1.1-yy*.04),OCHRE*.8,ch=0)
+    box(m,(2.4,1.5,2.2),(cx,8.0,cz),OCHRE*.9,ch=.05);box(m,(1.4,.7,.05),(cx,8.1,cz+1.12),WARMGLASS,ch=0,em=.7);tube(m,[(cx,8.4,cz),(cx+3.8,11.6,cz+3.6)],.12,OCHRE*.85,7);tube(m,[(cx+3.8,11.5,cz+3.6),(cx+3.8,5.0,cz+3.6)],.02,BLACK,4,cap=False)
+    masts(m)
+    return m
+
+# ---------- Foundry Flats: the picket at the gate ----------
+COKE=hexc('26262b');HOT=hexc('ff7a26')
+def ladle(m,x,z):
+    """a pouring ladle set down in its cradle: as big as a small car, cold inside"""
+    lathe(m,[(0,.30),(.62,.30),(.70,.42),(.80,1.55),(.88,1.60),(.88,1.72),(.76,1.72),(.70,1.45),(0,1.40)],(x,0,z),[IRON*1.5]*4+[RUST*1.05]*3+[COKE]*2,edge=[0,.3,.6,.3,.9,1,.5,.2,0])
+    lathe(m,[(.77,.95),(.83,.97),(.84,1.12),(.79,1.14)],(x,0,z),RUST*.9,edge=[.6,1,1,.6])
+    for sx in(-1,1):
+        tube(m,[(x+sx*.78,1.04,z),(x+sx*.98,1.04,z)],.12,STEEL*.8,10);box(m,(.14,1.0,.5),(x+sx*.92,.5,z),OCHRE*.8,ch=.03);box(m,(.2,.12,1.3),(x+sx*.92,.06,z),OCHRE*.7,ch=.02)
+def heap(m,x,z,w,d,h,c,n,s=.2):
+    """a heap of coke or slag against nothing: lumps on a mound"""
+    lathe(m,[(1.0,0),(.8,.35),(.45,.8),(.12,1.0),(0,1.02)],(0,0,0),c*.8);k=len(m.v)-1;m.v[k]=m.v[k]*a_([w/2,h*.92,d/2])+a_([x,0,z])
+    for _ in range(int(n*(.35 if kit.LOW else 1))):
+        t=u(0,6.28);q=u(.0,.95)**.7;px=x+q*w/2*math.cos(t);pz=z+q*d/2*math.sin(t);box(m,(s*u(.7,1.3),s,s),(px,h*.9*(1-q)+.04,pz),c*u(.7,1.35),R(u(0,90),u(0,90),u(0,90)),ch=0)
+def pipes(m,x0,x1,z,h,c):
+    """pipes racked on their sides, long ways across: iron posts either end hold them"""
+    xs=x1-x0;xm=(x0+x1)/2;n=0
+    for row in range(5):
+        for k in range(4-(row%2)):
+            tube(m,[(x0+u(.02,.12),.24+row*.29,z-.45+(k+.5*(row%2))*.30),(x1-u(.02,.12),.24+row*.29,z-.45+(k+.5*(row%2))*.30)],.145,c*u(.75,1.2),9,edge=.12,sub=.25)
+            for xx in(x0+.05,x1-.05): tube(m,[(xx-.01,.24+row*.29,z-.45+(k+.5*(row%2))*.30),(xx+.01,.24+row*.29,z-.45+(k+.5*(row%2))*.30)],.10,BLACK,8)
+    for xx in np.linspace(x0+.4,x1-.4,3):
+        for sz in(-.52,.52): box(m,(.09,h,.09),(xx,h/2,z+sz*.9),OCHRE*.75,ch=.012,step=.6)
+        box(m,(.1,.1,1.0),(xx,.05,z),OCHRE*.6,ch=0)
+def ingots(m,x,z,w,n,c=STEEL):
+    """pigs of iron stacked crosswise"""
+    for j in range(n):
+        for k in range(5):
+            f=(k-2)*.2
+            if j%2: box(m,(w*.96,.17,.16),(x,.1+j*.185,z+f*.95),c*u(.65,1.05),R(0,u(-2,2),0),ch=.03,step=.6)
+            else:
+                for q in range(max(1,int(round(w/.92)))): box(m,(.16,.17,.88),(x-w/2+.46+q*.92+f*.95,.1+j*.185,z),c*u(.65,1.05),R(0,u(-2,2),0),ch=.03,step=.6)
+def foundry_gate():
+    m=M()
+    # full cover: pipe racks to the north, a ladle either side, stacked iron, mould boxes, two walls at the south
+    pipes(m,W(2,1)[0]-.48,W(5,1)[0]+.48,W(2,1)[2],1.75,hexc('86654c'));pipes(m,W(8,1)[0]-.48,W(11,1)[0]+.48,W(8,1)[2],1.75,SLATE)
+    ladle(m,*mid(0,1,3,4));ladle(m,*mid(12,13,3,4))
+    for col,c in((3,hexc('7d6a55')),(10,hexc('6f6257'))):
+        x,z=mid(col,col,6,7)
+        for sz in(-.48,.48):
+            for j in range(3): box(m,(.88,.5,.88),(x+u(-.02,.02),.27+j*.52,z+sz),c*u(.8,1.1),R(0,u(-3,3),0),ch=.04,step=.5);box(m,(.92,.07,.92),(x,.27+j*.52+.24,z+sz),hexc('77604f'),ch=.012,step=.6)
+            for sx in(-.46,.46): box(m,(.05,.12,.3),(x+sx,1.2,z+sz),IRON*1.5,ch=0)
+    x,z=mid(0,1,11,11);ingots(m,x,z,1.86,9);x,z=mid(12,13,11,11);ingots(m,x,z,1.86,9,hexc('7d6353'))
+    # half cover: the barrow and coke, drums, and the picket's two fires
+    x,z=mid(6,7,3,3);barrier(m,x-.5,z,0);barrier(m,x+.5,z,0)
+    for k in range(4): box(m,(.24,.2,.02),(x-.75+k*.5,.62,z+.135),GOLD,R(-14,0,0),ch=0)
+    p=W(1,9);heap(m,p[0],p[2],.95,.95,.9,COKE*1.6,46,.17);p=W(12,9);barrel(m,p[0]-.2,p[2]+.1,TEAL*.95);barrel(m,p[0]+.27,p[2]-.15,RUST*1.1)
+    p=W(4,12);fire(m,p[0],p[2]);p=W(9,12);crate(m,p[0],0,p[2],(.84,.66,.8),-8);placard(m,p[0]-.03,1.05,p[2]+.08,'STRIKE',4)
+    # the flat wagon the shift committee stands on
+    a=W(6,7);b=W(7,8);deck(m,a[0]-.5,b[0]+.5,a[2]-.5,b[2]+.5);x=(a[0]+b[0])/2
+    b_=M();box(b_,(1.86,.46,.03),(0,0,0),CREAM*1.05,ch=0,step=.25,em=.32);box(b_,(1.86,.06,.035),(0,.2,.003),RED,ch=0,em=.2);sign(b_,'SHIFT OUT',0,-.145,.02,.23,BLACK*.5)
+    V,N,C,E,G,EM,F=b_.cat();Q=R(-42,0,0);m.add(V@Q.T+a_([x,1.62,a[2]-.36]),N@Q.T,C,E,F,G,EM)
+    box(m,(.34,.5,.3),(a[0]-.22,1.15,a[2]-.18),IRON*1.3,R(0,14,0),ch=.03);box(m,(.26,.3,.02),(a[0]-.18,1.2,a[2]-.02),STEEL*.8,R(0,14,0),ch=0)
+    junction(m)
+    # the works railway, let into the stones, and the painted line at the gate
+    for sx in(-1.35,.35):
+        for q in(-.36,.36): box(m,(.07,.05,30),(sx+q,.012,-10),STEEL*.75,ch=0,step=.7)
+    for k in range(15): box(m,(.42,.012,.12),(-2.75+k*.5*.8,.004,1.62),CREAM*.8,R(0,-38,0),ch=0)
+    # north: the casting hall. One great arched door stands open on the furnaces, going cold behind it
+    hz=-10.35;box(m,(4.7,7.4,3),(-5.35,3.7,hz-1.5),BRICK*.8,ch=.06,step=.6);box(m,(4.7,7.4,3),(4.35,3.7,hz-1.5),BRICK*.8,ch=.06,step=.6);box(m,(5.0,2.6,3),(-.5,6.1,hz-1.5),BRICK*.8,ch=.03,step=.6)
+    for sx in(-1,1): box(m,(.36,4.9,.3),(-.5+sx*2.6,2.45,hz+.06),STONE*.75,ch=.04,step=.6)
+    for k in range(7): t=math.pi*(k+.5)/7;box(m,(1.12,.36,.3),(-.5+2.45*math.cos(t),4.55+.75*math.sin(t),hz+.06),STONE*.8,R(0,0,math.degrees(math.atan2(.75*math.cos(t),-2.45*math.sin(t)))),ch=.03)
+    box(m,(5.2,5.2,.1),(-.5,2.6,hz-3.4),hexc('5b2413'),ch=0,step=.6,em=.25)
+    for sx in(-1.45,.45): box(m,(1.35,2.0,1.0),(sx,1.0,hz-2.8),IRON*1.1,ch=.05);box(m,(.8,.9,.06),(sx,1.1,hz-2.28),HOT,ch=0,em=.95);box(m,(.98,.12,.1),(sx,1.62,hz-2.26),RUST,ch=0);box(m,(1.3,.012,3.2),(sx,.006,hz-.8),hexc('7a2d12'),ch=0,step=.5,em=.22)
+    box(m,(5.6,.92,.14),(-.5,6.1,hz+.06),hexc('241c1a'),ch=.02);sign(m,'FOUNDRY',-.5,5.78,hz+.15,.62,CREAM,.4)
+    windows(m,-7.0,2.3,hz+.0,3,2,1.45,2.5,.95,1.7,.45,IRON*1.6);windows(m,2.95,2.3,hz+.0,3,2,1.45,2.5,.95,1.7,.3,IRON*1.6)
+    for k in range(5): x=-7.6+k*3.55;box(m,(3.5,.12,2.4),(x+.3,8.0,hz-1.3),SLATE*.7,R(0,0,20),ch=.02,step=.8);box(m,(.1,1.15,2.4),(x-1.35,7.95,hz-1.3),WARMGLASS if k%2 else NIGHTGLASS,ch=0,em=.35 if k%2 else 0)
+    for (x,z,h) in((-5.6,-15.2,12.5),(3.4,-15.8,13.5),(7.0,-14.8,11.0)): tube(m,[(x,0,z),(x,h,z)],[1.05,.7],BRICK*.75,16,sub=1.2);tube(m,[(x,h-.5,z),(x,h,z)],.82,STONE*.6,16)
+    # west: the coke store, a conveyor over it, its bins open to the yard
+    wx=-7.35;box(m,(.5,5.4,30),(wx-3.4,2.7,-10),BRICK*.6,ch=.05,step=.8)
+    for k in range(7):
+        z1=4.4-k*4.2;box(m,(3.3,2.3,.34),(wx-1.6,1.15,z1),CONC*.75,ch=.05,step=.6);zc=z1-2.1
+        if k<6: heap(m,wx-1.8,zc,3.0,3.5,1.9,[COKE*1.5,hexc('6a4632'),COKE*1.3][k%3],60,.3);box(m,(.1,.5,.9),(wx+.02,.25,zc-1.2),OCHRE*.7,ch=0)
+        tube(m,[(wx-.05,0,z1),(wx-.05,4.6,z1)],[.12,.1],IRON*1.5,8)
+    box(m,(1.5,.3,30),(wx-1.3,4.75,-10),IRON*1.3,ch=.03,step=.8);corr(m,a_([wx-2.2,5.7,4.6]),a_([0,0,-29.5]),a_([2.0,-.35,0]),a_([.17,.98,0]),RUST*.85,pitch=.3,depth=.04,sv=1.0)
+    for k in range(5): box(m,(.12,.12,.12),(wx-.35,4.45,2.2-k*4.6),hexc('ffd08a'),ch=0,em=1)
+    # east: the siding. A string of slag pots on wagons, one of them still glowing, and the yard engine
+    ex=7.4;box(m,(.35,.3,30),(ex,.15,-10),STONE*.6,ch=.05,step=.6)
+    for q in(-.62,.62): box(m,(.09,.12,34),(9.6+q,.08,-10),STEEL*.7,ch=0,step=.8)
+    for k in range(22): box(m,(2.0,.07,.3),(9.6,.03,4-k*1.45),WOOD*.4,ch=0,step=.8)
+    for k in range(4):
+        z=1.6-k*3.5;box(m,(1.9,.22,2.7),(9.6,.72,z),IRON*1.3,ch=.03,step=.6)
+        for sz in(-.85,.85):
+            for q in(-.72,.72): tube(m,[(9.6+q-.06,.38,z+sz),(9.6+q+.06,.38,z+sz)],.36,IRON,12)
+        lathe(m,[(0,.85),(.45,.85),(.85,1.5),(.95,1.95),(.95,2.05),(.84,2.05),(.78,1.85),(0,1.8)],(9.6,0,z),[RUST*.8]*6+[HOT if k==1 else COKE*1.4]*2,edge=[0,.3,.3,.8,1,.6,0,0])
+        if k==1: m.em[-1][-2*(11 if kit.LOW else 17):]=.9
+    z=-13.6;box(m,(1.9,1.5,4.4),(9.6,1.6,z),TEAL*.75,ch=.08,step=.5);box(m,(2.0,1.5,1.6),(9.6,2.9,z-1.1),TEAL*.85,ch=.06);box(m,(2.2,.12,1.9),(9.6,3.7,z-1.1),IRON,ch=.03);box(m,(1.5,.6,.05),(9.6,3.05,z-.28),WARMGLASS,ch=0,em=.6);tube(m,[(9.6,2.3,z+1.3),(9.6,3.4,z+1.3)],[.2,.24],IRON,10);box(m,(1.92,.3,.06),(9.6,1.0,z+2.22),GOLD,ch=0)
+    masts(m)
+    return m
+
 # ---------- Lantern Row: the march to the clock tower ----------
 def leaves(m,p,r,n):
     """a clipped bush: a dark heart, and leaves set on it"""
@@ -327,6 +523,8 @@ def pack_marchers():
 
 S,N,C,MOON=Y.WARM_S,Y.WARM_N[:1],Y.COLD_N,Y.MOON
 PLACES={
+ 'foundry_gate':(foundry_gate,[S+[lamp((-2.5,1.35,3.0),2.4,5.0,.22),lamp((9.0,2.6,-1.9),1.2,3.6,.4)],N+[lamp((-1.45,1.2,-12.3),2.6,8.5,.3),lamp((.45,1.2,-12.3),2.6,8.5,.3),lamp((-7.4,4.3,-2.4),1.6,4.6,.15),lamp((-7.4,4.3,-7.0),1.6,4.6,.15)],C,MOON]),
+ 'customs_shed':(customs_gate,[S+[lamp((-3.5,1.35,3.0),2.4,5.0,.22),lamp((-1.22,1.05,-10.5),3.0,11,.12,(-1.4,0,-3.0),22),lamp((.22,1.05,-10.5),3.0,11,.12,(.6,0,-3.0),22),lamp((11.2,4.6,-1.5),1.9,6.5,.3)],N+[lamp((11.2,4.6,-9.5),1.9,6.5,.3),lamp((2.0,1.7,-9.9),1.5,4.6,.25),lamp((-5.0,1.8,-9.9),1.7,4.8,.4)],C,MOON]),
  'permit_office':(permit_office,[S+[lamp((-1.0,1.95,-2.4),1.9,3.4),lamp((3.2,2.2,1.3),1.3,4.0)],N+[lamp((-.5,1.6,-8.2),1.9,5.0,.2),lamp((-5.0,1.95,-6.4),1.7,3.4),lamp((4.0,1.95,-6.4),1.7,3.4)],C,MOON]),
  'lantern_march':(lantern_march,[S+[lamp((5.0,2.0,1.1),1.8,4.4,.2),lamp((-6.5,2.4,3.4),1.4,4.5,.25)],N+[lamp((-.5,4.4,-9.8),2.0,8.0,.4),lamp((5.0,2.0,-5.9),1.8,4.2,.2),lamp((-5.0,2.0,-5.9),1.4,3.6,.2)],C,MOON]),
 }

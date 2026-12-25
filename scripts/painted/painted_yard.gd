@@ -21,6 +21,10 @@ const PLACES := {
 	"signal_box": {"dir": "rail_yards", "lit": Vector3(0.5, 2.55, -6.75), "halos": [[Vector3(0.5, 2.4, -7.4), Color(1.0, 0.64, 0.32), 2.0, true]], "fence": true},
 	"permit_office": {"dir": "permit_office", "lit": Vector3(-0.5, 1.6, -8.2), "ground": [1.0, Vector3(0.115, 0.108, 0.098), Vector3(0.082, 0.088, 0.096)],
 		"halos": [[Vector3(-0.5, 1.5, -8.5), Color(1.0, 0.66, 0.34), 1.6, true], [Vector3(-1.0, 1.9, -2.2), AMBER, 1.0, false], [Vector3(-5.0, 1.9, -6.3), AMBER, 1.0, true], [Vector3(4.0, 1.9, -6.3), AMBER, 1.0, true]]},
+	"customs_shed": {"dir": "customs_shed", "lit": Vector3(-0.5, 1.6, -10.4), "ground": [2.0, Vector3(0.100, 0.104, 0.110), Vector3(0.070, 0.076, 0.086)],
+		"halos": [[Vector3(-3.5, 1.15, 3.0), Color(1.0, 0.55, 0.22), 1.6, false], [Vector3(-1.22, 1.05, -10.4), Color(1.0, 0.93, 0.76), 1.5, false], [Vector3(0.22, 1.05, -10.4), Color(1.0, 0.93, 0.76), 1.5, false], [Vector3(2.0, 1.6, -10.0), AMBER, 1.2, true]]},
+	"foundry_gate": {"dir": "foundry_gate", "lit": Vector3(-0.5, 1.6, -11.6), "ground": [1.0, Vector3(0.112, 0.100, 0.094), Vector3(0.076, 0.070, 0.070)],
+		"halos": [[Vector3(-2.5, 1.15, 3.0), Color(1.0, 0.55, 0.22), 1.6, false], [Vector3(-1.45, 1.1, -12.3), Color(1.0, 0.46, 0.16), 1.7, true], [Vector3(0.45, 1.1, -12.3), Color(1.0, 0.46, 0.16), 1.7, true]]},
 	"lantern_march": {"dir": "lantern_march", "lit": Vector3(-0.5, 4.4, -9.8), "ground": [2.0, Vector3(0.112, 0.100, 0.106), Vector3(0.080, 0.080, 0.090)],
 		"halos": [[Vector3(5.0, 1.9, 1.0), Color(1.0, 0.58, 0.26), 1.2, false], [Vector3(5.0, 1.9, -6.0), Color(1.0, 0.58, 0.26), 1.2, true], [Vector3(-0.5, 8.7, -14.2), Color(1.0, 0.80, 0.48), 2.6, true]]},
 }

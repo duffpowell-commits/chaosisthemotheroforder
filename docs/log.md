@@ -4,6 +4,14 @@ Design decisions and idea intake, newest first. Build progress lives in `tasks/t
 and the CLAUDE.md handoff; this is the why behind them.
 
 
+## 2026-12-24: the two strikes are painted
+- **The Customs Gate:** a wet truck road between a lit customs house and a hut, two lorries nose to nose with the barrier and their lamps on
+  the picket, a shed with numbered doors, a ship tied up along the quay. **The Foundry Picket:** pipe racks, ladles and iron pigs in front of
+  the casting hall, its arch open on two furnaces, a string of slag pots with one still glowing.
+- **Signs face you** (Vig's note on the march): DOCK OUT and SHIFT OUT on the platforms, STRIKE on a crate, all leaning toward the camera. The
+  picket's oil-drum fire is the warm light on your side.
+- **Rust stays brown.** The first pipes came out in the movement's red, which is kept for rings, scarves and danger.
+
 ## 2026-12-24: two more painted fights, and room for the rest
 - **The Permit Office and the Lantern Row March are painted** the way the Signal Box is: `tools/painted/places.py` builds each on its own
   map, `PaintedYard.PLACES` says which lamps and stones it has. Saltmarket: striped stalls, a fish van, a tin-roofed hall, the office
