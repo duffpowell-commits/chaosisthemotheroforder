@@ -194,6 +194,58 @@ func _hands_on_the_map() -> void:
 	await _frames(2)
 	_touch(0, on, false)
 	await still.call("a finger that was down through a pause")
+	# A card that came and went while the finger was down, long enough ago that the card's own guard is over (Codex, Dec 25).
+	_touch(0, on, true)
+	await process_frame
+	t._show_brief()
+	await process_frame
+	t._close_card()
+	while t._card_just_closed():
+		await process_frame
+	expect(Time.get_ticks_msec() - t.fingers[0].when < t.TAP_MOST, "and it is still short enough to be a tap")
+	_touch(0, on, false)
+	await still.call("a finger that was down while a card opened and closed")
+	# Somebody else picked under the finger, on their portrait: the tap was meant for whoever was selected when it landed.
+	var other = null
+	for u in t.battle.alive_units(t.Battle.US):
+		if u != who and _reachable_point(who, Vector2i(-1, -1), u).x >= 0:
+			other = u
+	expect(other != null, "found ground that two of ours could walk to")
+	var mate: Vector2i = other.pos
+	for portrait_first in [true, false]:
+		var both := _reachable_point(who, Vector2i(-1, -1), other)
+		var squad: Array = t.battle.units.filter(func(u): return u.side == t.Battle.US)
+		var face: Vector2 = t.squad_row.get_child(squad.find(other)).get_global_rect().get_center()
+		_touch(0, face, true)
+		await create_timer(0.35).timeout
+		_touch(1, both, true)
+		await _frames(2)
+		for i in ([0, 1] if portrait_first else [1, 0]):
+			_touch(i, face if i == 0 else both, false)
+			if i == 1:
+				await create_timer(0.3).timeout
+			await _frames(2)
+		var how := "portrait lifted first" if portrait_first else "map lifted first"
+		if portrait_first:
+			expect(t.selected == other, "the portrait still picks its person")
+			expect(who.pos == from and who.ap == 2 and other.pos == mate and other.ap == 2, "a tap meant for one person doesn't walk another")
+		else:
+			expect(who.pos != from and other.pos == mate and other.ap == 2, "with the map lifted first, the order is for who was selected")
+		if other.pos != mate:
+			await _put_back(other, mate)
+		await _put_back(who, from)
+		t._select(who)
+		await _frames(2)
+	# The view glides after a walk: the tile is the one the finger landed on.
+	var meant: Vector2i = t.to_tile(_ground_hit(on))
+	_touch(0, on, true)
+	var cam_was: Vector3 = t.cam.global_position
+	t.cam.global_position += t.cam.global_basis.x * 1.6
+	_touch(0, on, false)
+	t.cam.global_position = cam_was
+	await create_timer(0.2).timeout
+	expect(who.pos == meant, "a tap goes to the tile it landed on, though the view moved")
+	await _put_back(who, from)
 	# A lift that got lost doesn't cost the next tap, however quick.
 	_touch(0, on, true)
 	await process_frame
@@ -262,10 +314,10 @@ func _empty_map_point() -> Vector2:
 	return Vector2(-1, -1)
 
 
-## A viewport point over a tile `u` can walk to, clear of the HUD, or (-1, -1).
-func _reachable_point(u, but := Vector2i(-1, -1)) -> Vector2:
+## A viewport point over a tile `u` can walk to (and `too`, when given), clear of the HUD, or (-1, -1).
+func _reachable_point(u, but := Vector2i(-1, -1), too = null) -> Vector2:
 	for p in t.battle.reachable(u, u.ap).keys():
-		if p == u.pos or p == but or t.battle.unit_at(p) != null:
+		if p == u.pos or p == but or t.battle.unit_at(p) != null or (too != null and not t.battle.reachable(too, too.ap).has(p)):
 			continue
 		var sp: Vector2 = t.cam.unproject_position(t.to_world(p))
 		if sp.x > 200 and sp.x < 1000 and sp.y > 120 and sp.y < 540 and t.to_tile(_ground_hit(sp)) == p:

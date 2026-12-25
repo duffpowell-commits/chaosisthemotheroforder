@@ -120,8 +120,16 @@ var goal_btn: Button
 var pause_btn: Button   # Dec 1: the web has no back button, so the pause menu needs its own way in
 var _vis_cb: JavaScriptObject   # web: pause when the tab is hidden (keeps the callback alive)
 var hud_layer: CanvasLayer
-var brief_panel: PanelContainer   # 8.5 pass: what the mission wants, before turn 1 and on "Goal"
-var regime_panel: PanelContainer  # 8.5 pass: what the regime just did, one line per event
+var brief_panel: PanelContainer:   # 8.5 pass: what the mission wants, before turn 1 and on "Goal"
+	set(p):
+		if p != brief_panel:
+			_no_orders()
+		brief_panel = p
+var regime_panel: PanelContainer:  # 8.5 pass: what the regime just did, one line per event
+	set(p):
+		if p != regime_panel:
+			_no_orders()
+		regime_panel = p
 var card_closed_ms := -100000  # when a card last closed: the taps right after it don't reach the map
 var card_closed_frame := -100
 const CARD_TAP_GUARD_MS := 450  # a second tap on Go (slow phone, double tap) mustn't move or deselect anyone
@@ -824,6 +832,7 @@ func _hud_button(t: String, cb: Callable) -> Button:
 # ---------- state -> screen ----------
 
 func _refresh() -> void:
+	_no_orders()   # what's selected, aimed at or armed may have changed under a finger
 	if battle and battle.alarm and not alarm_heard:
 		alarm_heard = true
 		Sfx.fx("alarm")
@@ -2180,7 +2189,9 @@ func _replan_week() -> void:
 const TAP_SLOP := 30.0    # canvas pixels a thumb may wobble
 const TAP_MOST := 1000    # ms; longer is a hand holding the phone
 const TOGETHER := 250     # ms; two fingers down within this are one gesture
-var fingers := {}         # on the glass, wherever they are: index -> {at, when, order, key, up}
+var fingers := {}         # on the glass, wherever they are: index -> {at, when, order, turn, tile, up}
+const NO_TILE := Vector2i(-1, -1)      # out of bounds: a tap there does nothing
+const NO_ORDER := Vector2i(-999, -999) # not a tap at all
 
 
 ## Every finger, before the buttons see it: a button keeps its touches to itself, and the other half of a pinch may land on one
@@ -2201,44 +2212,50 @@ func _input(event: InputEvent) -> void:
 				continue
 			alone = alone and now - fingers[i].when > TOGETHER
 			fingers[i].order = false   # it was here first, so it is resting or half of a pinch
-		fingers[event.index] = {"at": event.position, "when": now, "order": alone, "key": [], "up": false}
+		fingers[event.index] = {"at": event.position, "when": now, "order": alone, "turn": -1, "tile": NO_TILE, "up": false}
 
 
+## Whatever fingers are down were put down for something else. Called whenever the table changes: a walk, a card opening or closing,
+## another person or tool picked, anything spent.
 func _no_orders() -> void:
 	for f in fingers.values():
 		f.order = false
 
 
-## What an order given now would be about: this turn, with this card open or none. Empty when nobody takes orders. A finger has
-## to come up on the same one it went down on.
-func _order_key() -> Array:
-	if busy or battle == null or battle.is_over() or battle.side != Battle.US:
-		return []
-	return [battle.turn, brief_panel.get_instance_id() if brief_panel != null else 0, regime_panel.get_instance_id() if regime_panel != null else 0]
+func _taking_orders() -> bool:
+	return not busy and battle != null and not battle.is_over() and battle.side == Battle.US
 
 
-## Where an order was given on the map, or Vector2.INF.
-func _ordered_at(event: InputEvent) -> Vector2:
+## The tile under a point on the screen; out of bounds when there's none.
+func _tile_at(at: Vector2) -> Vector2i:
+	var o := cam.project_ray_origin(at)
+	var d := cam.project_ray_normal(at)
+	return NO_TILE if absf(d.y) < 0.001 else to_tile(o + d * ((0.3 - o.y) / d.y))
+
+
+## The tile an order was given on, or NO_ORDER. It's the one that was under the finger when it landed: the camera may still be gliding.
+func _ordered_tile(event: InputEvent) -> Vector2i:
 	if event is InputEventMouseButton:
 		# Godot also makes a click out of every touch: acting on both put a guard's reach away and then walked somebody.
 		var real: bool = event.pressed and event.button_index == MOUSE_BUTTON_LEFT and event.device != InputEvent.DEVICE_ID_EMULATION
-		return event.position if real else Vector2.INF
+		return _tile_at(event.position) if real and _taking_orders() else NO_ORDER
 	if not event is InputEventScreenTouch or not fingers.has(event.index):
-		return Vector2.INF
+		return NO_ORDER
 	var f: Dictionary = fingers[event.index]
 	if event.pressed:
-		f.key = _order_key()
-		return Vector2.INF
+		f.turn = battle.turn if _taking_orders() else -1
+		f.tile = _tile_at(event.position)
+		return NO_ORDER
 	fingers.erase(event.index)
-	if not f.order or f.key.is_empty() or f.key != _order_key() or event.canceled \
+	if not f.order or not _taking_orders() or f.turn != battle.turn or event.canceled \
 			or Time.get_ticks_msec() - f.when > TAP_MOST or f.at.distance_to(event.position) > TAP_SLOP:
-		return Vector2.INF
-	return f.at
+		return NO_ORDER
+	return f.tile
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	var at := _ordered_at(event)
-	if at == Vector2.INF or busy or battle.is_over() or battle.side != Battle.US:
+	var tile := _ordered_tile(event)
+	if tile == NO_ORDER:
 		return
 	if (brief_panel != null and brief_panel.visible) or (regime_panel != null and regime_panel.visible):
 		_close_card()   # a tap on the map closes the card; it doesn't also move someone
@@ -2246,12 +2263,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _card_just_closed():
 		return  # the rest of a double tap on Go lands here: don't move or deselect anyone (iPhone web, Nov 30)
 	_coach_done_soft()
-	var o := cam.project_ray_origin(at)
-	var d := cam.project_ray_normal(at)
-	if absf(d.y) < 0.001:
-		return
-	var hit := o + d * ((0.3 - o.y) / d.y)
-	tap_tile(to_tile(hit))
+	tap_tile(tile)
 
 
 func tap_tile(p: Vector2i) -> void:
