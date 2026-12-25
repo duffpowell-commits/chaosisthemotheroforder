@@ -4,6 +4,15 @@ Design decisions and idea intake, newest first. Build progress lives in `tasks/t
 and the CLAUDE.md handoff; this is the why behind them.
 
 
+## 2026-12-24: a pinch is not an order
+- **The map acts when one finger taps, not when any finger lands** (Vig: a pinch walked You across the yard, and a step can't be taken
+  back). A pinch, two fingers together, a swipe, a long rest and a touch the phone takes back move nobody. A thumb resting on the glass
+  still doesn't stop the other hand. Fingers on the buttons count too. Anything that changes the table while a finger is down (a walk, a
+  card opening or closing, another person or tool picked) makes that finger's tap void, and a tap goes to the tile it landed on even
+  if the view glides (Codex).
+- **Putting a guard's reach away no longer walks somebody too.** Every touch also arrives as a click; the first put the reach away, the
+  second was read as an order.
+
 ## 2026-12-24: two more painted fights, and room for the rest
 - **The Permit Office and the Lantern Row March are painted** the way the Signal Box is: `tools/painted/places.py` builds each on its own
   map, `PaintedYard.PLACES` says which lamps and stones it has. Saltmarket: striped stalls, a fish van, a tin-roofed hall, the office
