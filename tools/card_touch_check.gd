@@ -88,6 +88,7 @@ func _drag(idx: int, at_viewport: Vector2) -> void:
 func _hands_on_the_map() -> void:
 	while t.busy:
 		await process_frame
+	await _clear_table()
 	for u in t.battle.alive_units(t.Battle.US):
 		u.ap = 2
 	t.aimed = null
@@ -100,16 +101,9 @@ func _hands_on_the_map() -> void:
 	var still := func(what: String) -> void:
 		await create_timer(0.35).timeout
 		expect(who.pos == from and t.selected == who, what + " moves nobody")
-		while t.busy:
-			await process_frame
 		if who.pos != from:   # so the next one is still tried
-			who.pos = from
-			who.ap = 2
-			t.unit_nodes[who].global_position = t.to_world(from)
-			t._refresh()
-			t.cam_goal = Vector3.INF
-			t._frame_camera()
-			await _frames(3)
+			await _put_back(who, from)
+		await _clear_table()
 	_touch(0, on, true)
 	_touch(1, on + Vector2(90, 40), true)
 	await _frames(2)
@@ -148,19 +142,163 @@ func _hands_on_the_map() -> void:
 	_tap(0, on)
 	await still.call("the tap that puts a guard's reach away")
 	expect(t.aimed == null, "and it is away")
-	# A thumb that holds the phone rests on the map: the other hand still gives orders, and lifting the thumb gives none.
-	_touch(3, on, true)
+	# A second finger on a button counts too, though the button keeps that touch to itself (Codex, Dec 25).
+	var btn: Vector2 = t.goal_btn.get_global_rect().get_center()
+	_touch(0, on, true)
+	_touch(1, btn, true)
+	await _frames(2)
+	_touch(0, on, false)
+	await still.call("the map finger of two, the other on a button,")
+	_touch(1, btn + Vector2(0, 400), false)
+	await _frames(2)
+	# A swipe out over the buttons and back again.
+	_touch(0, on, true)
+	for p in [on, t.end_btn.get_global_rect().get_center(), on]:
+		_drag(0, p)
+		await process_frame
+	_touch(0, on, false)
+	await still.call("a swipe over END TURN and back")
+	# Put down when no order can be given, lifted when one can.
+	t.busy = true
+	_touch(0, on, true)
+	expect(t.fingers.has(0), "the map saw that finger")
+	await _frames(2)
+	t.busy = false
+	_touch(0, on, false)
+	await still.call("a finger put down while somebody was walking")
+	_touch(0, on, true)
+	await _frames(2)
+	t.busy = true
+	t.busy = false
+	_touch(0, on, false)
+	await still.call("a finger that was down while something else happened")
+	t.battle.side = t.Battle.REGIME
+	_touch(0, on, true)
+	await _frames(2)
+	t.battle.side = t.Battle.US
+	_touch(0, on, false)
+	await still.call("a finger put down on the regime's turn")
+	_touch(0, on, true)
+	await _frames(2)
+	t._show_brief()
+	await _frames(2)
+	_touch(0, on, false)
+	await _frames(3)
+	expect(_card_open(), "a finger that was down before a card came up doesn't close it")
+	await _clear_table()
+	_touch(0, on, true)
+	await _frames(2)
+	t._set_paused(true)
+	await _frames(2)
+	t._set_paused(false)
+	await _frames(2)
+	_touch(0, on, false)
+	await still.call("a finger that was down through a pause")
+	# A card that came and went while the finger was down, long enough ago that the card's own guard is over (Codex, Dec 25).
+	_touch(0, on, true)
+	await process_frame
+	t._show_brief()
+	await process_frame
+	t._close_card()
+	while t._card_just_closed():
+		await process_frame
+	expect(Time.get_ticks_msec() - t.fingers[0].when < t.TAP_MOST, "and it is still short enough to be a tap")
+	_touch(0, on, false)
+	await still.call("a finger that was down while a card opened and closed")
+	# Somebody else picked under the finger, on their portrait: the tap was meant for whoever was selected when it landed.
+	var other = null
+	for u in t.battle.alive_units(t.Battle.US):
+		if u != who and _reachable_point(who, Vector2i(-1, -1), u).x >= 0:
+			other = u
+	expect(other != null, "found ground that two of ours could walk to")
+	var mate: Vector2i = other.pos
+	for portrait_first in [true, false]:
+		var both := _reachable_point(who, Vector2i(-1, -1), other)
+		var squad: Array = t.battle.units.filter(func(u): return u.side == t.Battle.US)
+		var face: Vector2 = t.squad_row.get_child(squad.find(other)).get_global_rect().get_center()
+		_touch(0, face, true)
+		await create_timer(0.35).timeout
+		_touch(1, both, true)
+		await _frames(2)
+		for i in ([0, 1] if portrait_first else [1, 0]):
+			_touch(i, face if i == 0 else both, false)
+			if i == 1:
+				await create_timer(0.3).timeout
+			await _frames(2)
+		var how := "portrait lifted first" if portrait_first else "map lifted first"
+		if portrait_first:
+			expect(t.selected == other, "the portrait still picks its person")
+			expect(who.pos == from and who.ap == 2 and other.pos == mate and other.ap == 2, "a tap meant for one person doesn't walk another")
+		else:
+			expect(who.pos != from and other.pos == mate and other.ap == 2, "with the map lifted first, the order is for who was selected")
+		if other.pos != mate:
+			await _put_back(other, mate)
+		await _put_back(who, from)
+		t._select(who)
+		await _frames(2)
+	# The view glides after a walk: the tile is the one the finger landed on.
+	var meant: Vector2i = t.to_tile(_ground_hit(on))
+	_touch(0, on, true)
+	var cam_was: Vector3 = t.cam.global_position
+	t.cam.global_position += t.cam.global_basis.x * 1.6
+	_touch(0, on, false)
+	t.cam.global_position = cam_was
+	await create_timer(0.2).timeout
+	expect(who.pos == meant, "a tap goes to the tile it landed on, though the view moved")
+	await _put_back(who, from)
+	# A lift that got lost doesn't cost the next tap, however quick.
+	_touch(0, on, true)
+	await process_frame
+	_tap(0, on)
+	await create_timer(0.2).timeout
+	expect(who.pos != from, "a quick tap after a lost lift is an order")
+	await _put_back(who, from)
+	# A thumb that holds the phone rests on the map: the other hand still gives orders, and lifting the thumb gives none, though
+	# it lies on ground somebody could walk to.
+	var thumb := _reachable_point(who, t.to_tile(_ground_hit(on)))
+	expect(thumb.x >= 0, "found a second tile for the thumb")
+	_touch(3, thumb, true)
 	await create_timer(0.5).timeout
 	expect(who.pos == from, "a thumb resting on the map moves nobody")
 	_tap(4, on)
 	await create_timer(0.2).timeout
 	expect(who.pos != from, "a tap beside a resting thumb is still an order")
+	await _put_back(who, from)
+	expect(t.battle.reachable(who, who.ap).has(t.to_tile(_ground_hit(thumb))), "the thumb lies on ground they could walk to")
+	_touch(3, thumb, false)
+	await create_timer(0.3).timeout
+	expect(who.pos == from and who.ap == 2 and t.selected == who and not t.busy, "and the thumb coming off gives none")
+	# A real mouse, on the map itself.
+	for down in [true, false]:
+		var mb := InputEventMouseButton.new()
+		mb.button_index = MOUSE_BUTTON_LEFT
+		mb.pressed = down
+		mb.position = _to_window(on)
+		mb.global_position = mb.position
+		Input.parse_input_event(mb)
+		Input.flush_buffered_events()
+	await create_timer(0.2).timeout
+	expect(who.pos != from, "a mouse click on the map is an order")
+
+
+## No card, and nothing left over from one: for a moment after it closes, the ground it lay on takes no touches.
+func _clear_table() -> void:
+	if _card_open():
+		t._close_card()
+	while t.card_shade != null:
+		await process_frame
+
+
+func _put_back(who, from: Vector2i) -> void:
 	while t.busy:
 		await process_frame
-	var there: Vector2i = who.pos
-	_touch(3, on, false)
-	await create_timer(0.3).timeout
-	expect(who.pos == there, "and the thumb coming off is not")
+	who.pos = from
+	who.ap = 2
+	t.unit_nodes[who].global_position = t.to_world(from)
+	t._refresh()
+	t.cam_goal = Vector3.INF
+	t._frame_camera()
+	await _frames(3)
 
 
 ## A viewport point over an empty in-bounds tile, clear of the HUD, or (-1, -1).
@@ -176,10 +314,10 @@ func _empty_map_point() -> Vector2:
 	return Vector2(-1, -1)
 
 
-## A viewport point over a tile `u` can walk to, clear of the HUD, or (-1, -1).
-func _reachable_point(u) -> Vector2:
+## A viewport point over a tile `u` can walk to (and `too`, when given), clear of the HUD, or (-1, -1).
+func _reachable_point(u, but := Vector2i(-1, -1), too = null) -> Vector2:
 	for p in t.battle.reachable(u, u.ap).keys():
-		if p == u.pos or t.battle.unit_at(p) != null:
+		if p == u.pos or p == but or t.battle.unit_at(p) != null or (too != null and not t.battle.reachable(too, too.ap).has(p)):
 			continue
 		var sp: Vector2 = t.cam.unproject_position(t.to_world(p))
 		if sp.x > 200 and sp.x < 1000 and sp.y > 120 and sp.y < 540 and t.to_tile(_ground_hit(sp)) == p:
