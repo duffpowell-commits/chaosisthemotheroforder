@@ -150,15 +150,15 @@
   },
   "hints": {
    "move": "Tap inside the line to move",
-   "faces": "Two actions each. Tap another face",
+   "faces": "Two actions each. Tap a face to switch",
    "end": "All moved? End the turn",
-   "sneak": "Sneak past guards. Red crosses mean he'd see you",
+   "sneak": "Sneak past guards. A red cross means a guard would notice you there",
    "upload": "Tap Upload",
    "upload_again": "Hold on. Upload again next turn",
    "leave": "Now get to the south edge and leave",
    "her": "Halina's face is bottom left. Walk her south",
    "plates": "The plates cost an action a turn. Someone next to her can take them",
-   "red": "End your turn on red and the line takes you",
+   "red": "End your turn on a red tile and the police take you",
    "out": "She can leave from the south edge",
    "rest": "She's gone. Get the others out"
   },
@@ -184,7 +184,7 @@
    },
    "dark": {
     "title": "Switch it off",
-    "body": "Kesh comes with you. So does every patrol in the neighborhood, and the city goes to bed with the state's version."
+    "body": "Kesh comes with you. There's one more patrol on Plate Row, and the city goes to bed with the state's version."
    }
   },
   "after_two": {
@@ -367,7 +367,7 @@
   ],
   "saving": {
    "wait": "Saving...",
-   "late": "Your browser hasn't kept that yet. Stay here and it carries on by itself.",
+   "late": "Still saving. Keep this page open and the game carries on when it's done.",
    "never": "This browser won't keep saves. Close the page and tonight is gone.",
    "failed": "That didn't save. You may be out of space.",
    "anyway": "Go on anyway",
