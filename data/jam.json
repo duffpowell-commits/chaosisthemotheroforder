@@ -1,0 +1,377 @@
+{
+ "missions": [
+  {
+   "id": "plate_row",
+   "name": "Plate Row",
+   "district": "saltmarket",
+   "kind": "walk",
+   "theme": "market",
+   "objective": {
+    "goal": "Walk Halina out",
+    "noun": "street",
+    "verb": "Walk",
+    "done": "Halina is over the canal and gone",
+    "marker": "HALINA",
+    "after": "SHE'S OUT: get out south",
+    "load": "the plates"
+   },
+   "map": [
+    "FF.........FF.",
+    "FF..h......FF.",
+    "..........h...",
+    ".h..FF........",
+    "....FF...h.FF.",
+    ".h.........FF.",
+    "~~~..~~~~~.~~~",
+    "~~~..~~~~~.~~~",
+    ".h.....h......",
+    ".....FF.....h.",
+    "FF...FF..GG...",
+    "FF.h.....GG...",
+    ".......h....h.",
+    ".............."
+   ],
+   "asset": {
+    "name": "Halina",
+    "at": [
+     6,
+     1
+    ],
+    "model": "mara",
+    "tint": [
+     0.8,
+     0.86,
+     0.7
+    ]
+   },
+   "line_from": -2,
+   "spawns": [
+    [
+     5,
+     2
+    ],
+    [
+     7,
+     2
+    ],
+    [
+     8,
+     1
+    ],
+    [
+     3,
+     2
+    ]
+   ],
+   "routes": [
+    [
+     [
+      6,
+      8
+     ],
+     [
+      10,
+      8
+     ]
+    ],
+    [
+     [
+      11,
+      9
+     ],
+     [
+      12,
+      11
+     ]
+    ],
+    [
+     [
+      8,
+      12
+     ],
+     [
+      2,
+      12
+     ]
+    ],
+    [
+     [
+      3,
+      7
+     ],
+     [
+      4,
+      9
+     ]
+    ],
+    [
+     [
+      4,
+      12
+     ],
+     [
+      4,
+      9
+     ]
+    ]
+   ],
+   "kinds": [
+    "",
+    "",
+    "rookie",
+    "",
+    ""
+   ],
+   "reinforcements": 0,
+   "guards": 4,
+   "ref_squad": 4,
+   "sight": 5
+  }
+ ],
+ "words": {
+  "title": {
+   "band": "One night in Port Varga",
+   "line": "Two jobs tonight. In the morning, read what they say you did.",
+   "start": "Start the night",
+   "go_on": "Carry on",
+   "over": "Start over",
+   "settings": "Settings",
+   "credits": "Credits",
+   "sound_on": "Sound: on",
+   "sound_off": "Sound: off"
+  },
+  "job_one": {
+   "title": "Job one: the signal box",
+   "body": "You have footage of last night's dormitory raid. The signal box at the top of this yard feeds every screen in the district.\n\nGet someone next to it and upload on two different turns. Then leave by the south edge."
+  },
+  "job_two": {
+   "title": "Job two: Plate Row",
+   "body": "Halina has set the front page of the state paper for thirty-one years. Tonight she stopped the press and walked out with tomorrow's plates.\n\nTake her over the canal and off the south edge. Behind you the police are coming down the street in a line. You can't stop it. Whoever it reaches is taken."
+  },
+  "hints": {
+   "move": "Tap inside the line to move",
+   "faces": "Two actions each. Tap a face to switch",
+   "end": "All moved? End the turn",
+   "sneak": "Sneak past guards. A red cross means a guard would notice you there",
+   "upload": "Tap Upload",
+   "upload_again": "Hold on. Upload again next turn",
+   "leave": "Now get to the south edge and leave",
+   "her": "Halina's face is bottom left. Walk her south",
+   "plates": "The plates cost an action a turn. Someone next to her can take them",
+   "red": "End your turn on a red tile and the police take you",
+   "out": "She can leave from the south edge",
+   "rest": "She's gone. Get the others out"
+  },
+  "after_one": {
+   "aired": {
+    "title": "It ran",
+    "body": "The footage played on every screen in the Rail Yards, twice, with the sound up. People came out on their balconies to check the neighbors were seeing it too."
+   },
+   "failed": {
+    "title": "It didn't run",
+    "body": "The screens stayed on the evening quiz. The footage is still on the drive, and the drive is still in your pocket."
+   },
+   "hurt": "%s got hit and got up again. One more hit tonight and that's it.",
+   "button": "What now"
+  },
+  "choice": {
+   "title": "11:40 PM",
+   "body_aired": "Halina called from the print works. She has the plates and no way out. Kesh still has the radio going, and the whole city is listening to it.",
+   "body_failed": "Halina called from the print works. She has the plates and no way out. Kesh still has the radio going. Right now it's all anyone has.",
+   "air": {
+    "title": "Leave it on",
+    "body": "The police split up to look for the signal, so there's one patrol fewer on Plate Row. Kesh has to stay with the set. You go without Kesh."
+   },
+   "dark": {
+    "title": "Switch it off",
+    "body": "Kesh comes with you. There's one more patrol on Plate Row, and the city goes to bed with the state's version."
+   }
+  },
+  "after_two": {
+   "out": {
+    "title": "Halina is out",
+    "plates": "She kept a hand on the plates the whole way to the boat.",
+    "no_plates": "She looked back once, for the plates."
+   },
+   "taken": {
+    "title": "They have Halina",
+    "plates": "You have her plates. Nobody has ever wanted them less.",
+    "no_plates": "The line went over the place where she'd been standing and didn't stop."
+   },
+   "left": "Left behind: %s.",
+   "none_left": "Everybody else made it.",
+   "button": "Wait for morning"
+  },
+  "page": {
+   "state": {
+    "name": "CONTINUITY",
+    "motto": "The paper of record. The record is final.",
+    "date": "Thursday   ·   City edition   ·   Free, and compulsory"
+   },
+   "ours": {
+    "name": "CONTINUITY",
+    "motto": "Set by Halina Wirth, who used to work here.",
+    "date": "Thursday   ·   Every edition   ·   Pass it on"
+   },
+   "all": {
+    "head": "We all saw it",
+    "sub": "They went through the dormitory at four in the morning and then said nothing happened. You watched it happen. These are the names of the people they took."
+   },
+   "read": {
+    "head": "They took these people",
+    "sub": "The screens wouldn't show you the dormitory raid. So here it is in lead, with the names, and lead is hard to switch off."
+   },
+   "back": {
+    "head": "Give them back",
+    "sub": "%s got this page out of the city and did not get out with it. The police say they have never heard of them. We have. Ask."
+   },
+   "late": {
+    "head": "Paper late, nothing wrong",
+    "sub": "A small fault at the print works has delayed today's news. Yesterday's news is still correct."
+   },
+   "thanks": {
+    "head": "Printer thanks police",
+    "sub": "Halina Wirth, 58, was found safe on Plate Row last night. She has asked for time alone and will be given a great deal of it."
+   },
+   "mourn": {
+    "head": "City mourns %s",
+    "sub": "Killed by people who say they only wanted to show you a film. The film does not exist. The funeral is on every channel."
+   },
+   "guards": [
+    "an officer",
+    "two officers",
+    "three officers",
+    "four officers",
+    "five officers",
+    "six officers"
+   ],
+   "small": {
+    "state_aired": [
+     "Television",
+     "Viewers in the Rail Yards who saw something last night did not."
+    ],
+    "state_quiz": [
+     "Television",
+     "The evening quiz was enjoyed by all. The answer was C."
+    ],
+    "state_air": [
+     "Radio",
+     "A pirate station kept decent people up until four. If you know the voice, you know the number."
+    ],
+    "state_dark": [
+     "Radio",
+     "Silence was observed after midnight. Thank you."
+    ],
+    "state_left": [
+     "Helping police",
+     "%s. Friends are asked not to ask."
+    ],
+    "state_none": [
+     "Missing",
+     "Nobody. Please stop calling."
+    ],
+    "state_hurt": [
+     "Hospitals",
+     "Staff are reminded that a bullet wound is a form with two copies."
+    ],
+    "state_over": [
+     "Lost property",
+     "One police uniform, worn once. If found, do not salute it."
+    ],
+    "state_printer": [
+     "Vacancy",
+     "Compositor wanted. Must be able to spell. Must be able not to."
+    ],
+    "state_weather": [
+     "Weather",
+     "Fair, mild, already decided."
+    ],
+    "our_aired": [
+     "The signal box",
+     "It ran twice before they found the plug. If you filmed your screen, don't keep it on your phone."
+    ],
+    "our_quiz": [
+     "The signal box",
+     "It didn't take. We'll try again. They have to guard it every night and we only have to get in once."
+    ],
+    "our_air": [
+     "Radio",
+     "Kesh talked until four and has no voice left. Someone else is on tonight. Same place on the dial."
+    ],
+    "our_dark": [
+     "Radio",
+     "If it stopped at midnight, that was us. We needed the hands. It's back tonight."
+    ],
+    "our_left": [
+     "Taken last night",
+     "%s. If you're in the next cell, tell them the page came out."
+    ],
+    "our_none": [
+     "Everybody home",
+     "Nobody was left on Plate Row. We counted twice."
+    ],
+    "our_hurt": [
+     "Clinic",
+     "Hit last night and walking on it anyway: %s. Mara needs clean sheets, any size."
+    ],
+    "our_killed": [
+     "Also dead",
+     "%s. They had names too. We've asked for them, and we'll print them when we get them."
+    ],
+    "our_over": [
+     "Changed sides",
+     "A guard took his helmet off and walked out with us. He'd like his mother to know he's fine."
+    ],
+    "our_her": [
+     "From the compositor",
+     "Thirty-one years of their front pages. This one I'd like to keep. H.W."
+    ]
+   },
+   "again": "Another night",
+   "title": "Title",
+   "names": "Ansel Dray, 19  ·  Ines Faro, 20  ·  Lev Arden, 19  ·  Rosa Quill, 22  ·  Tavi Marsh, 21  ·  Una Brandt, 24  ·  Kolya Reiss, 19  ·  Nika Solberg, 23"
+  },
+  "credits": [
+   [
+    "One Night in Port Varga",
+    ""
+   ],
+   [
+    "A chapter from No One Owns Tomorrow",
+    ""
+   ],
+   [
+    "A 3i'd Fox Studios game",
+    ""
+   ],
+   [
+    "Created by",
+    "Duff Powell"
+   ],
+   [
+    "Made with AI",
+    "Claude built this chapter and painted the places. Grok made some of the earlier art. ChatGPT checked the work. Duff made the calls."
+   ],
+   [
+    "Engine",
+    "Godot Engine 4.8 (MIT)"
+   ],
+   [
+    "Sound",
+    "CC0 recordings from OpenGameArt.org, including \"Cold Silence\", \"EmptyCity\" and \"Gunshots\" by kurt"
+   ],
+   [
+    "Typefaces",
+    "Special Elite (Apache 2.0), Anton (OFL 1.1)"
+   ]
+  ],
+  "saving": {
+   "wait": "Saving...",
+   "late": "Still saving. Keep this page open and the game carries on when it's done.",
+   "never": "This browser won't keep saves. Close the page and tonight is gone.",
+   "failed": "That didn't save. You may be out of space.",
+   "anyway": "Go on anyway",
+   "retry": "Try again"
+  }
+ }
+}

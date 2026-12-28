@@ -21,6 +21,8 @@ const PLACES := {
 	"signal_box": {"dir": "rail_yards", "lit": Vector3(0.5, 2.55, -6.75), "halos": [[Vector3(0.5, 2.4, -7.4), Color(1.0, 0.64, 0.32), 2.0, true]], "fence": true},
 	"permit_office": {"dir": "permit_office", "lit": Vector3(-0.5, 1.6, -8.2), "ground": [1.0, Vector3(0.115, 0.108, 0.098), Vector3(0.082, 0.088, 0.096)],
 		"halos": [[Vector3(-0.5, 1.5, -8.5), Color(1.0, 0.66, 0.34), 1.6, true], [Vector3(-1.0, 1.9, -2.2), AMBER, 1.0, false], [Vector3(-5.0, 1.9, -6.3), AMBER, 1.0, true], [Vector3(4.0, 1.9, -6.3), AMBER, 1.0, true]]},
+	"plate_row": {"dir": "plate_row", "lit": Vector3(-3.75, 1.9, -10.2), "ground": [1.0, Vector3(0.108, 0.104, 0.102), Vector3(0.076, 0.082, 0.092)], "canal": Vector2(-3.5, -1.5),
+		"halos": [[Vector3(-3.75, 1.5, -10.4), Color(1.0, 0.72, 0.40), 2.2, true], [Vector3(-1.0, 1.9, 0.5), AMBER, 1.0, false], [Vector3(-2.0, 1.9, -5.5), AMBER, 1.0, true], [Vector3(5.0, 1.9, -4.2), AMBER, 1.0, true], [Vector3(-4.04, 1.3, -1.35), Color(1.0, 0.58, 0.26), 0.7, false], [Vector3(0.4, 2.0, -13.0), Color(0.5, 0.7, 1.0), 2.0, true]]},
 	"lantern_march": {"dir": "lantern_march", "lit": Vector3(-0.5, 4.4, -9.8), "ground": [2.0, Vector3(0.112, 0.100, 0.106), Vector3(0.080, 0.080, 0.090)],
 		"halos": [[Vector3(5.0, 1.9, 1.0), Color(1.0, 0.58, 0.26), 1.2, false], [Vector3(5.0, 1.9, -6.0), Color(1.0, 0.58, 0.26), 1.2, true], [Vector3(-0.5, 8.7, -14.2), Color(1.0, 0.80, 0.48), 2.6, true]]},
 }
@@ -82,6 +84,7 @@ func build(parent: Node3D, light: bool, mission_id := "signal_box") -> void:
 		ground_mat.set_shader_parameter("paving", place.ground[0])
 		ground_mat.set_shader_parameter("stone_a", place.ground[1])
 		ground_mat.set_shader_parameter("stone_b", place.ground[2])
+	ground_mat.set_shader_parameter("canal", place.get("canal", Vector2.ZERO))
 	var g := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(60, 60)

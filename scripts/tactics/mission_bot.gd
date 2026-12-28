@@ -32,6 +32,9 @@ static func act(b, u, loud: bool) -> void:
 	if b.kind == "escort":
 		_act_escort(b, u, loud)
 		return
+	if b.kind == "walk":
+		_act_walk(b, u, loud)
+		return
 	for _step in range(4):
 		if not u.alive() or u.ap <= 0:
 			return
@@ -329,3 +332,63 @@ static func _step_toward(b, u, goals: Array, loud: bool) -> bool:
 	if best == u.pos:
 		return false
 	return b.sneak(u, best) if quiet else b.move(u, best)
+
+
+## The printer's street: she walks for the south edge whenever nobody can shoot her on the way, the others go ahead of her
+## and take the patrols down by hand. Whoever has a clear run leaves once she has.
+static func _act_walk(b, u, loud: bool) -> void:
+	for _step in range(4):
+		if not u.alive() or u.ap <= 0:
+			return
+		if b.stabilize(u) or b.revive(u):
+			continue
+		if b.load_at.x >= 0 and b.take_load(u):
+			continue
+		var her = null
+		for o in b.alive_units(Battle.US):
+			if o.asset:
+				her = o
+		if u.asset or her == null:
+			if b.leave(u):
+				return
+		if u.asset:
+			if not _walk_on(b, u):
+				return
+			continue
+		var adj = _adjacent_enemy(b, u)
+		if adj != null and b.subdue(u, adj):
+			continue
+		if _ambush(b, u):
+			continue
+		var w = _wavering(b, u)
+		if w != null and b.persuade(u, w):
+			continue
+		if loud or _spotted(b, u) or (her != null and _spotted(b, her)):
+			var t = b._best_target(u)
+			if t != null and b.chance(u, t) >= 45 and b.shoot(u, t):
+				continue
+		var goals := _south_row()
+		if her != null and u.pos.y > her.pos.y + 5 and u.pos.y > b.line_next() + 1:
+			return   # far enough ahead of her: wait
+		if not _step_toward(b, u, goals, loud or u.pos.y <= b.line_next()):
+			return
+
+
+## Her step: the reachable tile nearest the way out that no patrol would notice her on; the line leaves her no choice.
+static func _walk_on(b, u) -> bool:
+	var field := _field(b, _south_row())
+	var best: Vector2i = u.pos
+	var best_v := 999.0
+	for p in b.reachable(u, u.ap).keys() + [u.pos]:
+		var v := float(field.get(p, 999))
+		if not b.sneak_spotters(u, p).is_empty():
+			v += 7.0
+		for g in b.alive_units(Battle.REGIME):
+			if g.state != Battle.PATROL:
+				v += b.chance_from(g.pos, p) / 20.0
+		if p.y <= b.line_next():
+			v += 100.0
+		if v < best_v:
+			best = p
+			best_v = v
+	return best != u.pos and b.move(u, best)
