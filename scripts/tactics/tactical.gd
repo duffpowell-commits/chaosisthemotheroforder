@@ -210,7 +210,7 @@ func _ready() -> void:
 	_new_battle(seed_value)
 	alarm_heard = battle.alarm
 	Sfx.music("music_fight")
-	Sfx.bed("rain_loop")
+	Sfx.bed("rain_loop" if rain.visible else "")   # nobody hears rain in the Ledger Room
 	_save_fight()  # first checkpoint: leaving now resumes here, not a replayed week
 	var plain := true
 	for a in args:
