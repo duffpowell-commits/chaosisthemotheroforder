@@ -77,3 +77,15 @@ The old street is only used by the test skirmish now.
 The old comic street (`assets/polyhaven/`), its mannequin clips (`assets/animations/`) and the heavy models are left out of the
 phone app and the browser copy (`export_presets.cfg`, `test_the_old_street_stays_home_and_no_fight_needs_it`): about 17 MB nothing
 loaded any more. They stay in the repo for the skirmish renders and for rebuilding the cast. A fight without a yard of its own gets the Signal Box's.
+
+## Everybody has their own face and body (Dec 30)
+1. **Portraits** (`assets/portraits/<id>_cold.png`): Ilse, Dov, Renata, Sami, Oren, Lida, Pell and Yusra. Duff locked this style on Dec 27
+   ("They look good lock that style"). Brisa, Juno, Reyk, Corvina and Pryce-Hall still borrow a tinted one; theirs are asked for.
+2. **Faces in a fight** (`assets/painted/faces/`): `tools/painted/faces.py` cuts them out of the portraits and gives them the first four's
+   night, warm light and cold shadow. A recruit without one keeps the face of the body they borrow.
+3. **Bodies** (`assets/painted/cast/<id>_high.png`, `_low.png`): thirteen recruits stand in the four light bodies, each with their own skin,
+   hair and clothes (`tools/painted/people.py`). No new mesh and no new draw. Nobody but You has Duff's hands. Sheet: `docs/renders/painted/recruits.jpg`.
+4. **Story pictures, endings, the street behind the menus and the raided room** are repainted without outlines by `tools/painted/stills.py`,
+   from the drawings at commit f5bb4f7. Sheet: `docs/renders/painted/story_pictures.jpg`.
+5. **What stays a poster, on purpose:** the title, the city map and districts, the news and phone frames, the icons, and the state television
+   shot in the opening. Duff picked "Painted" on Dec 22 with the map staying poster.
