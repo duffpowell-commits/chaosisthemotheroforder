@@ -123,6 +123,9 @@ func _run() -> void:
 		await _fight(f)
 	expect(early.is_empty(), "nobody goes down before the shot or the blow lands (%d fell)%s" % [fell, "" if early.is_empty() else ": " + ", ".join(early)])
 	expect(fell >= 4, "and enough of them fell to say so")
+	await _in_a_hurry()
+	await _batons()
+	await _when_it_shows()
 	for need in ["move", "shoot", "overwatch", "smoke", "flash", "subdue", "stabilize", "revive", "upload"]:
 		expect(orders.has(need), "it was tried: %s (%d)" % [need, orders.get(need, 0)])
 	print("     orders: %s" % str(orders))
@@ -134,7 +137,150 @@ func _run() -> void:
 	quit(0 if ok else 1)
 
 
+func _touch(at: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.position = root.get_final_transform() * at
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func _tap(at: Vector2) -> void:
+	_touch(at, true)
+	await process_frame
+	_touch(at, false)
+	await process_frame
+
+
+func _middle(c: Control) -> Vector2:
+	return c.get_global_rect().get_center()
+
+
+func _settle() -> void:
+	while t.busy or t.moves.waiting > 0:
+		await process_frame
+
+
+## You and a policeman in the open, two tiles apart; everybody else out of the way.
+func _face_off(mission: String) -> Array:
+	await _open([mission, 4, 0])
+	var b = t.battle
+	var you = b.units[0]
+	var g = b.alive_units(Battle.REGIME)[0]
+	for u in b.units:
+		if u != you and u != g:
+			u.escaped = true
+			t.unit_nodes[u].visible = false
+	you.pos = Vector2i(9, 9) if mission == "garden_party" else Vector2i(6, 10)
+	g.pos = you.pos + Vector2i(0, -2)
+	g.kind = ""
+	g.hp = 2
+	g.state = Battle.ALERT
+	g.facing = Vector2i(0, 1)
+	for u in [you, g]:
+		t.unit_nodes[u].position = t.to_world(u.pos)
+	t._select(you)
+	t.aimed = g
+	t._refresh()
+	await create_timer(0.8).timeout   # the camera arrives, and a tap is a tap again after the card
+	return [you, g]
+
+
+## Thumbs are faster than a gun comes up (Codex, PR #64): Shoot, then at once Shoot again, a tile, a face and End turn, by touch.
+func _in_a_hurry() -> void:
+	var two := await _face_off("garden_party")
+	var you = two[0]
+	var b = t.battle
+	var shoot: Control = t.column.find_child("aim_Shoot*", true, false)
+	expect(shoot != null, "in a hurry: there is a Shoot button to press")
+	if shoot == null:
+		return
+	a.heard.clear()
+	var at := _middle(shoot)
+	Engine.max_fps = 60
+	await _tap(at)
+	var once := var_to_str(b.to_dict())
+	var midway: bool = t.busy and t.moves.waiting > 0
+	await _tap(at)
+	await _tap(t.cam.unproject_position(t.to_world(you.pos + Vector2i(-1, 0))))
+	await _tap(_middle(t.squad_row.get_child(0)))
+	await _tap(_middle(t.end_btn))
+	var still: bool = t.moves.waiting > 0
+	expect(midway and still, "in a hurry: four more taps came before the shot was fired")
+	expect(var_to_str(b.to_dict()) == once and b.turn == 1 and you.ap == 1, "in a hurry: none of them is taken before the shot has been seen")
+	expect(t.moves.cues.has(you) and t.moves.cues[you][0] == "ready", "in a hurry: the gun is still coming up")
+	await _settle()
+	expect(a.heard.has("shot") and t.moves.cues.has(you) and t.moves.cues[you][0] == "fire", "in a hurry: and then it is fired")
+	Engine.time_scale = 1.0
+	await create_timer(0.3).timeout
+	var more: Control = t.column.find_child("aim_Shoot*", true, false)
+	if more != null:
+		await _tap(_middle(more))
+	expect(more != null and you.ap == 0, "in a hurry: the next tap after that counts")
+	await _settle()
+	Engine.max_fps = 0
+
+
+## A baton that misses is a swing, not a gunshot (Codex, PR #64).
+func _batons() -> void:
+	var two := await _face_off("lantern_march")
+	var you = two[0]
+	var g = two[1]
+	for hit in [false, true]:
+		a.heard.clear()
+		var line := "%s %s (40%%)" % [g.name, "clubs You" if hit else "swings at You and misses"]
+		t.busy = true
+		t._replay(line, [], {})
+		var clip: String = t.moves.cues[g][0] if t.moves.cues.has(g) else ""
+		while t.moves.waiting > 0:
+			await process_frame
+		t.busy = false
+		expect(T._baton_line(line) and not T._shot_line(line) and clip == "swing" and not a.heard.has("guard_shot") and a.heard.has("hurt") == hit,
+			"a baton that %s is swung, and nothing is fired (%s, heard %s)" % ["lands" if hit else "misses", clip, a.heard])
+	expect(T._shot_line("Guard 1 misses You (40%)") and T._shot_line("Guard 1 hits You (40%), down"), "and a shot is still a shot")
+	expect(you.hp > 0, "nobody was hurt by acting it out")
+
+
+## What an action did shows when the hands get there, not when the button is pressed (Codex, PR #64).
+func _when_it_shows() -> void:
+	await _open(["garden_party", 4, 0])
+	var b = t.battle
+	var medic = b.units[2]
+	var pal = b.units[1]
+	pal.hp = 0
+	pal.bleed = 3
+	medic.pos = pal.pos + Vector2i(1, 0)
+	medic.revives = 1
+	t._select(medic)
+	var tag: String = t.unit_tags[pal][0]
+	t._on_stabilize()
+	await process_frame
+	expect(pal.stabilized and not t.moves.stable(pal) and t.unit_tags[pal][0] == tag, "first aid: still \"%s\" while they kneel" % tag)
+	await _settle()
+	expect(t.unit_tags[pal][0].contains("stable"), "first aid: then \"%s\"" % t.unit_tags[pal][0])
+	t._on_revive()
+	await process_frame
+	expect(pal.alive() and not t.moves.up(pal), "back up: still down while they are helped")
+	await _settle()
+	expect(t.moves.up(pal), "back up: then up")
+	var you = b.units[0]
+	you.pos = b.box + Vector2i(0, 1)
+	t._select(you)
+	var goal: String = t.goal_btn.text
+	var news: String = t.log_label.text
+	a.heard.clear()
+	t._on_upload()
+	await process_frame
+	expect(b.upload == 1 and t.goal_btn.text == goal and t.log_label.text == news and a.heard.is_empty(), "the job: nothing is said while the hand reaches out")
+	await _settle()
+	expect(t.goal_btn.text != goal and t.log_label.text != news and a.heard.has("static"), "the job: then it is (%s)" % t.goal_btn.text)
+
+
 func _fight(f: Array) -> void:
+	await _open(f)
+	await _play(f)
+
+
+func _open(f: Array) -> void:
 	was_up.clear()
 	t = null
 	Engine.set_meta("mission", {"params": {"mission": f[0], "guards": 6, "legitimacy": 3, "seed": f[1], "squad": [
@@ -146,6 +292,9 @@ func _fight(f: Array) -> void:
 	t = current_scene
 	t._close_card()
 	twin = Battle.from_dict(t.battle.to_dict())
+
+
+func _play(f: Array) -> void:
 	for b in [t.battle, twin]:   # only somebody who came over from the police carries one of these
 		b.units[0].flash = 1
 		if f[0] == "signal_box":   # and here there is a box to work and somebody to get back on their feet

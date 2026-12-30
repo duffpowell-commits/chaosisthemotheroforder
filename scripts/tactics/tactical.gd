@@ -889,7 +889,8 @@ func _refresh() -> void:
 	else:
 		goal_btn.text = "GUARDS LEFT: %d" % battle.alive_units(Battle.REGIME).size()
 		meter_label.text = ""
-	log_label.text = "\n".join(battle.log.slice(maxi(0, battle.log.size() - 2)))
+	if not busy:   # while something is being acted out, the news waits for it
+		_show_news(battle.log.size())
 	_tips()
 	if selected != null and not selected.alive():
 		selected = null
@@ -905,6 +906,11 @@ func _refresh() -> void:
 		_show_result()
 	if over and coach != null and is_instance_valid(coach):
 		coach.visible = false  # no "Tap a blue tile" over a result (e.g. a resumed, finished fight)
+
+
+## The last two lines of news, as of line `n`.
+func _show_news(n: int) -> void:
+	log_label.text = "\n".join(battle.log.slice(maxi(0, n - 2), n))
 
 
 ## Once, and not before whatever set it off has been heard.
@@ -1417,6 +1423,8 @@ func _noise_note(n: int) -> String:
 
 
 func _start_tool(mode: String) -> void:
+	if busy:
+		return
 	_coach_done()
 	tool_mode = mode
 	tool_at = Vector2i(-1, -1)
@@ -1429,6 +1437,8 @@ var smoke_coming := Vector2i(-1, -1)   # a can still in the air
 var dark_coming := false               # the box is being worked; the lamps are still on
 
 func _confirm_tool() -> void:
+	if busy:
+		return
 	var u = selected
 	var at := tool_at
 	var mode := tool_mode
@@ -1483,9 +1493,14 @@ func _then(seconds: float, what: Callable) -> void:
 	busy = true
 	moves.after(seconds, func():
 		what.call()
-		moves.let_all_go()
-		busy = false
-		_refresh())
+		_settled())
+
+
+## It has been seen: everything is shown as it is, and the next order can come.
+func _settled() -> void:
+	moves.let_all_go()
+	busy = false
+	_refresh()
 
 
 func _throw(u, at: Vector2i, col: Color, lands: Callable) -> void:
@@ -2490,7 +2505,7 @@ func tap_tile(p: Vector2i) -> void:
 
 
 func _select(u) -> void:
-	if not u.alive():
+	if busy or not u.alive():
 		return
 	if u != selected:
 		sneaking = false
@@ -2522,6 +2537,8 @@ func _move_selected(p: Vector2i, sneak: bool) -> void:
 
 
 func _on_sneak_toggle() -> void:
+	if busy:
+		return
 	_coach_done()
 	sneaking = not sneaking
 	if sneaking:
@@ -2530,25 +2547,32 @@ func _on_sneak_toggle() -> void:
 
 
 func _on_shoot() -> void:
+	if busy:
+		return
 	_coach_done()
 	if selected == null or aimed == null:
 		return
 	var target = aimed
 	moves.hold()
 	var hit: bool = battle.shoot(selected, target)
-	_flash(selected, target, hit)
-	_refresh()
+	busy = true   # one thing at a time: the next order waits until this shot has been fired (Codex, PR #64)
+	_flash(selected, target, hit, true, _settled)
 
 
 func _on_subdue() -> void:
+	if busy:
+		return
 	var u = selected
 	var target = aimed
 	moves.hold()
 	if battle.subdue(u, target):
-		_strike(u, target, "punch", true, true, func(): _pop(target, "SUBDUED", C_FG))
+		busy = true
+		_strike(u, target, "punch", true, true, func():
+			_pop(target, "SUBDUED", C_FG)
+			_settled())
 	else:
 		moves.let_all_go()
-	_refresh()
+		_refresh()
 
 
 ## Somebody hits somebody by hand: the arm goes out, and then it lands.
@@ -2569,6 +2593,8 @@ func _strike(from, to, clip: String, hit: bool, last: bool, lands: Callable) -> 
 
 
 func _on_persuade() -> void:
+	if busy:
+		return
 	var u = selected
 	var target = aimed
 	moves.hold()
@@ -2581,31 +2607,45 @@ func _on_persuade() -> void:
 			moves.let_go(target)
 			_refresh_units()   # the helmet comes off
 			moves.cue(target, "agree"))
-	_refresh()
 
 
 func _on_overwatch() -> void:
+	if busy:
+		return
 	battle.overwatch(selected)
 	_refresh()
 
 
 func _on_upload() -> void:
+	if busy:
+		return
+	moves.hold()
 	if battle.do_upload(selected):
 		moves.turn_to(selected, to_world(battle.box))
 		moves.cue(selected, "use")
-		Sfx.fx("static")
-	_refresh()
+		_then(Moves.WORK_S, Sfx.fx.bind("static"))
+	else:
+		moves.let_all_go()
+		_refresh()
 
 
 func _on_stabilize() -> void:
+	if busy:
+		return
 	var who = battle.stabilize_target(selected)
+	moves.hold()
 	if battle.stabilize(selected):
 		moves.turn_to(selected, to_world(who.pos))
 		moves.cue(selected, "kneel_work", 1.6)
-	_refresh()
+		_then(Moves.WORK_S, func(): pass)
+	else:
+		moves.let_all_go()
+		_refresh()
 
 
 func _on_revive() -> void:
+	if busy:
+		return
 	var u = selected
 	var up = battle.revive_target(u)
 	moves.hold()
@@ -2618,10 +2658,12 @@ func _on_revive() -> void:
 			moves.cue(up, "get_up", 0.0, 1.3))
 	else:
 		moves.let_all_go()
-	_refresh()
+		_refresh()
 
 
 func _on_leave() -> void:
+	if busy:
+		return
 	var left_behind: Array = battle.units.filter(func(o): return o.side == Battle.US and o.downed())
 	var others: Array = battle.alive_units(Battle.US).filter(func(o): return o != selected)
 	if not left_behind.is_empty() and others.is_empty() and not "--autoplay" in OS.get_cmdline_user_args():
@@ -2652,6 +2694,8 @@ func _do_leave() -> void:
 		tw.tween_property(unit_nodes[u], "position:z", unit_nodes[u].position.z + 2.4, 0.5)
 		moves.after(0.5, func():
 			moves.let_go(u)
+			if moves.waiting == 0 and not busy:
+				moves.let_all_go()
 			_seen())
 	else:
 		moves.let_go(u)
@@ -2663,15 +2707,15 @@ func _do_leave() -> void:
 
 
 ## A shot the rules have already settled: the gun comes up, and then it is fired. `last_on_target`: nothing else hits them this turn.
-func _flash(from, to, hit: bool, last_on_target := true) -> void:
+func _flash(from, to, hit: bool, last_on_target := true, then := Callable()) -> void:
 	_rig_play(from, "shoot", to)
 	moves.aim(from, to)
 	if hit:
 		moves.owed[to] = moves.owed.get(to, 0) + 1
-	moves.after(Moves.AIM_S, _shot_lands.bind(from, to, hit, last_on_target))
+	moves.after(Moves.AIM_S, _shot_lands.bind(from, to, hit, last_on_target, then))
 
 
-func _shot_lands(from, to, hit: bool, last_on_target: bool) -> void:
+func _shot_lands(from, to, hit: bool, last_on_target: bool, then: Callable) -> void:
 	Sfx.fx("guard_shot" if from.side == Battle.REGIME else "shot")
 	var a: Vector3 = moves.muzzle(from)
 	moves.shoot(from)
@@ -2691,7 +2735,10 @@ func _shot_lands(from, to, hit: bool, last_on_target: bool) -> void:
 	if moves.waiting == 0 and not busy:
 		moves.let_all_go()   # and whoever lost their nerve over it
 	_pop(to, "HIT" if hit else "MISS", Color(1.0, 0.4, 0.3) if hit else C_MUTED)
-	_seen()
+	if then.is_valid():
+		then.call()
+	else:
+		_seen()
 	if painted != null:
 		painted.flash(self, a)
 		return
@@ -2725,6 +2772,8 @@ func _pop(at, text: String, col: Color) -> void:
 
 
 func _on_end_turn() -> void:
+	if busy:
+		return
 	Sfx.fx("type")
 	busy = true
 	aimed = null
@@ -2757,6 +2806,7 @@ func _on_end_turn() -> void:
 	await rounds.finished
 	for i in news.size():
 		await _replay(news[i], news.slice(i + 1), legs)
+		_show_news(log_start + i + 1)
 	for u in legs.keys():
 		await _leg(u, legs)
 	while moves.waiting > 0:
@@ -2862,7 +2912,10 @@ func _way(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 	return out
 
 
+## A swing that misses is not a shot (Codex, PR #64).
 static func _shot_line(line: String) -> bool:
+	if _baton_line(line):
+		return false
 	for w in [" hits ", " hit ", " misses ", " miss "]:
 		if w in line:
 			return true
