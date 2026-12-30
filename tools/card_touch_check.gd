@@ -661,7 +661,10 @@ func _exit_while_the_camera_moves() -> void:
 	var from := [t.cam.global_transform]
 	var note := func(): from[0] = t.cam.global_transform
 	t.overlay.draw.connect(note)
-	Engine.time_scale = 0.3   # more pictures of the same way
+	# About twenty pictures a game second on any machine: a fast one waits, a slow one gets slower time.
+	Engine.max_fps = 20
+	await _frames(4)
+	Engine.time_scale = clampf(0.05 / maxf(t.get_process_delta_time(), 0.001), 0.1, 1.0)
 	for spots in [[Vector2i(mid - 1, edge), Vector2i(mid + 1, edge), Vector2i(2, 3), Vector2i(t.Battle.W - 3, edge - 1)],
 			[Vector2i(mid, edge), Vector2i(mid - 3, edge - 1), Vector2i(t.Battle.W - 2, 4), Vector2i(mid + 3, edge)],
 			[Vector2i(mid + 2, edge), Vector2i(1, edge), Vector2i(mid, 2), Vector2i(mid - 1, edge - 1)]]:
@@ -680,7 +683,7 @@ func _exit_while_the_camera_moves() -> void:
 			for i in ours.size():
 				t._select(ours[i])
 				for k in (2 if turn == 0 else 9):   # quickly first, then letting it arrive
-					await RenderingServer.frame_post_draw
+					await process_frame   # the start of the next one: everything is as it was drawn (a build machine draws no pictures to wait for)
 					seen += 1
 					late = maxf(late, from[0].origin.distance_to(t.cam.global_position))
 					moving += int(t._camera_moving())
@@ -694,6 +697,7 @@ func _exit_while_the_camera_moves() -> void:
 							hit = hit or t.drawn_exit.has_point(t.cam.unproject_position(t.ring_nodes[u][0].global_position + out))
 						on_a_ring += int(hit)
 	Engine.time_scale = 1.0
+	Engine.max_fps = 0
 	t.overlay.draw.disconnect(note)
 	expect(moving >= 6, "the camera was on its way in some of the pictures (%d of %d)" % [moving, seen])
 	expect(late < 0.001, "what is written on the board is laid out from where the camera is now (%.2f m behind)" % late)
