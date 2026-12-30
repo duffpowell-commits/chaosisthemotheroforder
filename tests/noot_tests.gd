@@ -2301,3 +2301,122 @@ func test_painted_mark_batch_tracks_motion_and_visibility() -> void:
 	batch.update(pieces)
 	check(not batch.output.visible, "no stale rings when the last unit leaves")
 	parent.free()
+
+
+func test_teodor_walkout_uses_betrayed_portrait_in_both_lights() -> void:
+	var s := coalition()
+	var game = load("res://scripts/ui/game.gd").new()
+	game.s = s
+	check(game._portrait_for("TEODOR").ends_with("teodor_resolved_cold.png"), "trusted ally before the walkout")
+	var before := Story.recruits_before(s)
+	Campaign.strain(s, "teodor", Campaign.STRAIN_WALKS)
+	week(s, [])
+	check("teodor_walked" in Story.city_post_beats(before, s, []), "Teodor speaks as he leaves")
+	for tone in ["cold", "warm"]:
+		if tone == "warm":
+			for d in s.districts.values():
+				d.status = "free"
+		var path := "res://assets/portraits/teodor_betrayed_%s.png" % tone
+		check(ResourceLoader.exists(path) and game._portrait_for("TEODOR") == path, "walkout portrait in %s light" % tone)
+	game.free()
+
+
+func test_teodor_honest_talk_counts_city_aid_after_the_yards() -> void:
+	var s := city()
+	var meet := [act("meet", 0, "", "", "teodor")]
+	week(s, meet)
+	var node: String = Story.city_pre_scenes(s, meet)[0].node
+	var who := Story.who_of(node)
+	for n in [1, 2]:
+		var aid := [act("aid", 0, "rail_yards")]
+		check(Campaign.validate(s, aid) == "", "the city can send aid to the Rail Yards")
+		week(s, aid)
+		check(s.districts.rail_yards.aid_runs == n and s.zones.depot.aid_runs == 0, "only district aid advances")
+		var scene := play_scene(node, Story.context_for(s, who))
+		check(scene[1].choice == "honest", "the honest choice is unchanged")
+		check(scene[2].contains("The flour came twice.") == Campaign.trust_ok(s, "teodor"), "Teodor responds to %d city aid runs" % n)
+		meet[0].choice = scene[1].choice
+	week(s, meet)
+	check(s.teodor.state == "ally" and s.teodor.path == "trust", "the two deliveries earned his trust")
+	var yards := Campaign.new_run(5)
+	yards.zones.depot.aid_runs = 2
+	check(play_scene("talk", Story.context_for(yards, who))[2].contains("The flour came twice."), "opening weeks still use depot aid")
+
+
+func test_teodor_reply_waits_only_for_earlier_city_aid() -> void:
+	var s := city()
+	s.teodor.state = "met"
+	s.districts.rail_yards.aid_runs = 1
+	var aid := act("aid", 0, "rail_yards")
+	var meet := act("meet", 1, "", "", "teodor")
+	check(Story.waiting_meeting(s, [meet, aid]).is_empty(), "later deliveries cannot affect this reply")
+	check(Story.waiting_meeting(s, [act("aid", 0, "saltmarket"), meet]).is_empty(), "another district cannot earn his trust")
+	var ctx := Story.context_for(s, Story.who_of("talk"))
+	ctx.wait_for_aid = Story.waiting_meeting(s, [aid, meet]) == meet
+	var talk := play_scene("talk", ctx)
+	check(talk[1].choice == "honest" and talk[2].contains("We want the yards back."), "the player still makes the honest offer")
+	for reply in ["honest_yes", "honest_no"]:
+		var lines: String = play_scene(reply, ctx)[2]
+		check(not lines.is_empty() and not talk[2].contains(lines), "the answer waits for the result: " + reply)
+	s.districts.rail_yards.aid_runs = 2
+	check(Story.waiting_meeting(s, [aid, meet]).is_empty(), "earned trust needs no delay")
+
+
+func test_teodor_waits_for_ordered_aid_across_an_operation() -> void:
+	var s := city(2, {"difficulty": "story"})
+	s.week = 9
+	s.teodor.state = "met"
+	s.districts.rail_yards.aid_runs = 1
+	var aid := act("aid", 2, "rail_yards")
+	var meet := act("meet", 1, "", "", "teodor")
+	var op := act("op", 3, "saltmarket")
+	check(Campaign.validate(s, [aid, meet, op]) == "", "week 9 can include aid, the visit and Permit Office")
+	check(Story.waiting_meeting(s, [aid, meet, op]) == meet, "the operation must not force a premature reply")
+	check(Story.waiting_meeting(s, [meet, aid, op]).is_empty(), "later aid does not defer the answer")
+
+
+func test_saved_teodor_queue_is_a_single_ordered_reply() -> void:
+	var s := city()
+	s.teodor.state = "met"
+	check(Story.valid_reply(s, {"nodes": ["honest_no"], "line": 3}), "last refusal line can resume")
+	s.ending = "fallen"
+	check(not Story.valid_reply(s, {"nodes": ["honest_no"], "line": 0}), "fatal operation never reached the meeting")
+	s.ending = ""
+	Campaign._joins(s, "teodor", "trust", "high")
+	var queue := ["honest_yes", "joined_trust"]
+	check(Story.valid_reply(s, {"nodes": queue, "line": 0}), "acceptance leads to the joining scene")
+	for bad in [null, {}, {"nodes": queue, "line": -1}, {"nodes": queue, "line": 4}, {"nodes": queue, "line": "0"}]:
+		check(not Story.valid_reply(s, bad), "invalid reply position or structure")
+	for tail in ["honest_yes", "honest_no", "joined_trust", "talk", "kell_open", null, 7, {}, []]:
+		check(not Story.valid_reply(s, {"nodes": queue + [tail], "line": 0}), "reject invalid tail before playing any line")
+	Campaign._joins(s, "brisa", "trust", "high")
+	s.flags.scene_kell_open = true
+	var beats := queue + ["brisa_joined_trust", "kell_open"]
+	check(Story.valid_reply(s, {"nodes": beats, "line": 1}), "preserve the other recruit and district scene")
+
+
+func test_square_takeover_only_answers_an_executed_meeting() -> void:
+	for order in ["win", "before", "after"]:
+		var s := city(2)
+		_open_all(s)
+		s.act = 3
+		s.teodor.state = "met"
+		s.districts.rail_yards.aid_runs = 1
+		var aid := act("aid", 2, "rail_yards")
+		var meet := act("meet", 1, "", "honest", "teodor")
+		var square := act("op" if order == "win" else "seize", 3, "continuity_square")
+		var plan := [square, aid, meet] if order == "before" else [aid, meet, square]
+		week(s, plan, won("the_square") if order == "win" else {})
+		check(s.phase == "republic", "the Square fell")
+		check(Story.teodor_answer(s) == ("honest_yes" if order == "after" else ""), "answer only after the meeting: " + order)
+
+
+func test_saved_walkout_cannot_be_replayed_as_a_different_loss() -> void:
+	var s := city()
+	s.teodor.state = "met"
+	Campaign._joins(s, "brisa", "trust", "high")
+	Campaign.strain(s, "brisa", Campaign.STRAIN_WALKS)
+	Campaign._coalition_strain(s)
+	for beat in ["walked", "betrayal", "found_out", "confess_left"]:
+		var pending := {"nodes": ["honest_no", "brisa_" + beat], "line": 0}
+		check(Story.valid_reply(s, pending) == (beat == "walked"), "only the recorded walkout can replay: " + beat)

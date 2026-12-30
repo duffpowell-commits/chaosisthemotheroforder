@@ -45,7 +45,7 @@ static func load_nodes() -> Dictionary:
 static func context(s) -> Dictionary:
 	var t: Dictionary = s.teodor
 	return {
-		"aid_runs": int(s.zones.depot.aid_runs), "knows_skim": bool(t.knows_skim),
+		"wait_for_aid": false, "aid_runs": int(s.zones.depot.aid_runs), "knows_skim": bool(t.knows_skim),
 		"lied": bool(t.lied), "confessed": bool(t.confessed), "path": str(t.path),
 		"loyalty": str(t.loyalty), "legitimacy": int(s.legitimacy), "heat": int(s.heat),
 		"week": int(s.week), "kills": int(s.kills),
@@ -53,7 +53,7 @@ static func context(s) -> Dictionary:
 
 
 static func context_keys() -> Array:
-	return ["aid_runs", "knows_skim", "lied", "confessed", "path", "loyalty", "legitimacy", "heat", "week", "kills",
+	return ["wait_for_aid", "aid_runs", "knows_skim", "lied", "confessed", "path", "loyalty", "legitimacy", "heat", "week", "kills",
 		"trust_ok", "knows", "loss", "act", "strain", "free", "occupied",
 		"ally_teodor", "ally_brisa", "ally_juno", "ally_reyk", "ally_corvina", "ally_pryce_hall",
 		"lost_n", "balcony", "immunity", "visors"]
@@ -72,6 +72,9 @@ static func has_node(name: String) -> bool:
 static func context_for(s, who: String) -> Dictionary:
 	var Campaign = load("res://scripts/sim/campaign.gd")
 	var ctx := context(s)
+	# Teodor’s honest reply follows the same district deliveries as Campaign.trust_ok in the city.
+	if s.phase == "city" and s.districts.has("rail_yards"):
+		ctx["aid_runs"] = int(s.districts.rail_yards.get("aid_runs", ctx.aid_runs))
 	var r: Dictionary = Campaign.rec(s, who)
 	ctx["trust_ok"] = Campaign.trust_ok(s, who) if who != "" and not r.is_empty() else false
 	ctx["knows"] = Campaign.knows(s, who) if who != "" and not r.is_empty() else false
@@ -104,6 +107,22 @@ static func who_of(node: String) -> String:
 		if c.get("kind", "") == "key" and node.begins_with(str(c.id) + "_"):
 			return str(c.id)
 	return ""
+
+
+## Only an earlier Rail Yards delivery can change this meeting's answer.
+static func waiting_meeting(s, plan: Array) -> Dictionary:
+	if s.phase != "city" or s.teodor.state != "met":
+		return {}
+	var Campaign = load("res://scripts/sim/campaign.gd")
+	if Campaign.trust_ok(s, "teodor"):
+		return {}
+	var earlier_aid := false
+	for entry in plan:
+		if entry.action == "aid" and entry.get("zone") == "rail_yards":
+			earlier_aid = true
+		if entry.action == "meet" and entry.get("who") == "teodor":
+			return entry if earlier_aid else {}
+	return {}
 
 
 ## City weeks: scenes to play before the week resolves ([{node, entry}]). A "talk" scene sets `choice`.
@@ -164,6 +183,97 @@ static func city_post_beats(before: Dictionary, s, plan: Array) -> Array[String]
 		if node != "" and has_node(node):
 			out.append(node)
 	return out
+
+
+## The city clears its report before resolving jobs. Only an executed honest
+## meeting writes one of these lines, even if a later takeover ends the week.
+static func teodor_answer(s) -> String:
+	var Campaign = load("res://scripts/sim/campaign.gd")
+	var name: String = Campaign.Data.recruit("teodor").name
+	if Campaign.TRUST_ACCEPTED % name in s.report:
+		return "honest_yes"
+	if Campaign.TRUST_DECLINED % [name, Campaign.trust_hint("teodor")] in s.report:
+		return "honest_no"
+	return ""
+
+
+## A prior lie can precede a walkout. Only a report of the actual loss
+## contradicts that flag. Reject conflicting accounts before choosing a scene.
+static func _loss_beat(s, c: Dictionary, r: Dictionary) -> String:
+	for flag in ["fell", "sold", "walked", "betrayed", "lied", "confessed"]:
+		if not r.get(flag, false) is bool:
+			return ""
+	if r.get("fell", false) or r.get("sold", false) or c.sold_line in s.report:
+		return ""
+	var Campaign = load("res://scripts/sim/campaign.gd")
+	var walked: bool = r.get("walked", false)
+	var betrayed: bool = r.get("betrayed", false)
+	if (r.get("confessed", false) and not r.get("lied", false)) or (betrayed and r.get("lied", false)):
+		return ""
+	var confessed: bool = Campaign.CONFESSION_LEFT % c.name in s.report
+	var discovered: bool = Campaign.LIE_DISCOVERED % c.name in s.report
+	var betrayal_report: bool = Campaign.STRAIN_BETRAYAL % c.name in s.report or Campaign.RAID_BETRAYAL % c.name in s.report
+	if (c.walks in s.report and not walked) or (betrayal_report and not betrayed):
+		return ""
+	if int(walked) + int(betrayed) + int(confessed) + int(discovered) != 1:
+		return ""
+	if walked or betrayed:
+		return "walked" if walked else "betrayal"
+	if not r.get("lied", false) or r.get("confessed", false):
+		return ""
+	return "confess_left" if confessed else "found_out"
+
+
+## A saved reply is followed only by city_post_beats in cast order and
+## the two possible district scenes. Reject the whole queue before playing any of it.
+static func valid_reply(s, pending) -> bool:
+	if not pending is Dictionary or not pending.get("nodes") is Array or not pending.get("line") is int:
+		return false
+	var nodes: Array = pending.nodes
+	if nodes.is_empty() or s.ending == "fallen":
+		return false
+	var accepted: bool = s.teodor.state == "ally" and s.teodor.path == "trust"
+	if not accepted and s.teodor.state != "met":
+		return false
+	var answer := "honest_yes" if accepted else "honest_no"
+	if s.phase == "republic" and teodor_answer(s) != answer:
+		return false
+	if not nodes[0] is String or nodes[0] != answer:
+		return false
+	var lines: Array = load_nodes()[answer]
+	if pending.line < 0 or pending.line >= lines.size() or lines[pending.line].op != "line":
+		return false
+	var i := 1
+	if accepted:
+		if nodes.size() < 2 or not nodes[1] is String or nodes[1] != "joined_trust":
+			return false
+		i += 1
+	var Data = load("res://scripts/sim/data.gd")
+	for c in Data.cast():
+		if i == nodes.size():
+			return true
+		if not nodes[i] is String:
+			return false
+		if c.kind != "key" or c.id == "teodor" or not nodes[i].begins_with(c.id + "_"):
+			continue
+		var r: Dictionary = s.recruits.get(c.id, {})
+		var beat: String = nodes[i].trim_prefix(c.id + "_")
+		if not has_node(nodes[i]):
+			return false
+		match r.get("state", ""):
+			"ally":
+				if beat != "joined_" + str(r.path) and not (beat == "confess_stayed" and r.get("confessed", false)):
+					return false
+			"lost":
+				if beat != _loss_beat(s, c, r):
+					return false
+			_:
+				return false
+		i += 1
+	for scene in ["kell_open", "square_falls"]:
+		if i < nodes.size() and nodes[i] is String and nodes[i] == scene and s.flags.get("scene_" + scene, false):
+			i += 1
+	return i == nodes.size()
 
 
 ## Whose face a line is spoken with: the three painted casts, or the recruit's (recoloured) stand-in.

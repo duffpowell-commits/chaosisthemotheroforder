@@ -67,6 +67,7 @@ var overlay: Control
 var message: Label
 # The dialogue scene on screen (M3): its runner, what to call when it ends,
 # and the portrait to keep showing through narration.
+const PENDING_REPLY := "teodor_reply"
 var dlg_runner
 var dlg_done: Callable
 var dlg_portrait := ""
@@ -322,12 +323,22 @@ func show_report() -> void:
 func show_dialogue(node: String, on_done: Callable) -> void:
 	where = "dialogue " + node
 	dlg_runner = Dialogue.Runner.new(Story.load_nodes(), Story.context_for(s, Story.who_of(node)))
+	if node == "talk":
+		dlg_runner.ctx.wait_for_aid = not Story.waiting_meeting(s, plan.values()).is_empty()
 	dlg_runner.start(node)
 	dlg_done = on_done
 	dlg_portrait = ""
 	dlg_subject = ""
 	dlg_tint = Color.WHITE
 	dlg_log.clear()
+	# These two replies contain only lines. Restore the faded transcript up to the
+	# current line without replaying the offer, the operation or the week's jobs.
+	if node in ["honest_yes", "honest_no"]:
+		var skipped := int(s.flags.get(PENDING_REPLY, {}).get("line", 0))
+		for i in range(clampi(skipped, 0, Story.load_nodes()[node].size() - 2)):
+			var old: Dictionary = dlg_runner.next()
+			_set_subject(old.speaker)
+			dlg_log.append({"speaker": old.speaker, "text": old.text})
 	_dialogue_step()
 
 
@@ -335,20 +346,35 @@ func show_dialogue(node: String, on_done: Callable) -> void:
 var dlg_with := ""
 
 
-func _dialogue_step() -> void:
-	var ev: Dictionary = dlg_runner.next()
-	if ev.type == "end":
-		dlg_with = ""
-		dlg_done.call(dlg_runner.vars)
-		return
-	_clear()
-	_set_backdrop(_liberation())
-	var col := _page()
-	var speaker: String = ev.get("speaker", "")
+func _set_subject(speaker: String) -> void:
 	if speaker != "" and speaker != "YOU" and _portrait_for(speaker) != "":
 		dlg_portrait = _portrait_for(speaker)
 		dlg_subject = Text.SPEAKERS.get(speaker, speaker.capitalize())
 		dlg_tint = _tint_for(speaker)
+
+
+func _finish_dialogue(runner) -> void:
+	if where in ["dialogue honest_yes", "dialogue honest_no"] and s.flags.erase(PENDING_REPLY):
+		_save()
+	dlg_with = ""
+	dlg_runner = null
+	dlg_done.call(runner.vars)
+
+
+func _dialogue_step() -> void:
+	var ev: Dictionary = dlg_runner.next()
+	if ev.type == "end":
+		_finish_dialogue(dlg_runner)
+		return
+	if where in ["dialogue honest_yes", "dialogue honest_no"] and s.flags.has(PENDING_REPLY):
+		if int(s.flags[PENDING_REPLY].line) != dlg_log.size():
+			s.flags[PENDING_REPLY].line = dlg_log.size()
+			_save()
+	_clear()
+	_set_backdrop(_liberation())
+	var col := _page()
+	var speaker: String = ev.get("speaker", "")
+	_set_subject(speaker)
 	var row := _hbox(26)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(row)
@@ -417,7 +443,7 @@ func _portrait_for(speaker: String) -> String:
 	match speaker:
 		"TEODOR":
 			var t: Dictionary = s.teodor
-			mood = "betrayed" if t.state == "gone" else ("resolved" if t.state == "ally" and t.path == "trust" else "guarded")
+			mood = "betrayed" if t.state == "lost" else ("resolved" if t.state == "ally" and t.path == "trust" else "guarded")
 		"MARA":
 			mood = "worried" if s.heat >= 5 else "calm"
 		"KESH":
@@ -432,10 +458,7 @@ func _dialogue_finish_fast() -> void:
 		if ev.type == "choices":
 			r.choose(ev.options[0].index)
 		elif ev.type == "end":
-			dlg_runner = null
-			dlg_done.call(r.vars)  # may start the next scene and set dlg_runner again
-			if dlg_runner == r:
-				dlg_runner = null
+			_finish_dialogue(r)  # may start another scene
 
 
 func show_ending() -> void:
@@ -550,6 +573,15 @@ func _continue_run() -> void:
 			"teodor_before": fight.teodor_before, "params": fight.params, "resume": fight.battle})
 		get_tree().change_scene_to_file("res://scenes/tactical.tscn")
 		return
+	# A resolved week resumes only its outstanding story, never the paid plan.
+	var pending = s.flags.get(PENDING_REPLY)
+	if Story.valid_reply(s, pending):
+		plan.clear()
+		var beats: Array = pending.nodes.map(func(n): return {"node": n})
+		Screens.play_stills(self, func(): _play_scenes(beats, [], show_report))
+		return
+	if s.flags.erase(PENDING_REPLY):
+		_put_run()  # discard only the malformed marker, preserving any current plan
 	_load_plan()
 	if s.is_over():
 		show_ending()
@@ -578,6 +610,9 @@ func _resolve(entries: Array, with_story := false) -> void:
 	var before: Dictionary = s.teodor.duplicate(true)
 	before["_yards"] = in_yards()   # Teodor's after-scenes belong to the Rail Yards weeks
 	before["_recruits"] = Story.recruits_before(s)
+	# FightSave already carries this snapshot. Older fights already gave the reply.
+	if with_story and Story.waiting_meeting(s, entries).get("choice") == "honest":
+		before["_answer_teodor"] = true
 	if not Campaign.mission_entry(s, entries).is_empty():
 		# Pay and run diversions, play the mission, finish the week after. Until the fight opens (and saves its own
 		# checkpoint) the run save stays this unpaid week: review round 2 (Codex, Dec 18) left the app during the
@@ -644,6 +679,10 @@ func _after_resolve(entries: Array, before: Dictionary) -> void:
 	for node in Campaign.take_scenes(s):   # Act 3: Kell opening, the Square falling
 		if Story.has_node(str(node)):
 			beats.append({"node": str(node)})
+	var answer := Story.teodor_answer(s) if before.get("_answer_teodor", false) else ""
+	if answer != "":
+		beats.push_front({"node": answer})
+		s.flags[PENDING_REPLY] = {"nodes": beats.map(func(b): return b.node), "line": 0}
 	if _save():
 		FightSave.clear()   # only now: until the week's result is on disk, the saved fight is the way back to it
 	# Story stills first (the picture of what just happened), then the scenes, then the report.
@@ -696,7 +735,8 @@ func _put_run() -> bool:
 func _put_plan() -> bool:
 	if plan.is_empty() or s == null:
 		return SavedFile.drop(PLAN_PATH)
-	return SavedFile.put(PLAN_PATH, JSON.stringify({"run": s.run_seed, "week": s.week, "plan": plan}).to_utf8_buffer())
+	# Resolution follows insertion order. JSON's default key sorting changes who goes first.
+	return SavedFile.put(PLAN_PATH, JSON.stringify({"run": s.run_seed, "week": s.week, "plan": plan}, "", false).to_utf8_buffer())
 
 
 ## Only this run's plan for this week. One left behind by another run, or written before a plan said whose it was, isn't used.
