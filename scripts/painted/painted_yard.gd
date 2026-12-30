@@ -23,6 +23,26 @@ const PLACES := {
 		"halos": [[Vector3(-0.5, 1.5, -8.5), Color(1.0, 0.66, 0.34), 1.6, true], [Vector3(-1.0, 1.9, -2.2), AMBER, 1.0, false], [Vector3(-5.0, 1.9, -6.3), AMBER, 1.0, true], [Vector3(4.0, 1.9, -6.3), AMBER, 1.0, true]]},
 	"lantern_march": {"dir": "lantern_march", "lit": Vector3(-0.5, 4.4, -9.8), "ground": [2.0, Vector3(0.112, 0.100, 0.106), Vector3(0.080, 0.080, 0.090)],
 		"halos": [[Vector3(5.0, 1.9, 1.0), Color(1.0, 0.58, 0.26), 1.2, false], [Vector3(5.0, 1.9, -6.0), Color(1.0, 0.58, 0.26), 1.2, true], [Vector3(-0.5, 8.7, -14.2), Color(1.0, 0.80, 0.48), 2.6, true]]},
+	"customs_shed": {"dir": "customs_shed", "lit": Vector3(-0.5, 1.6, -10.4), "ground": [2.0, Vector3(0.100, 0.104, 0.110), Vector3(0.070, 0.076, 0.086)],
+		"halos": [[Vector3(-3.5, 1.15, 3.0), Color(1.0, 0.55, 0.22), 1.6, false], [Vector3(-1.22, 1.05, -10.4), Color(1.0, 0.93, 0.76), 1.5, false], [Vector3(0.22, 1.05, -10.4), Color(1.0, 0.93, 0.76), 1.5, false], [Vector3(2.0, 1.6, -10.0), AMBER, 1.2, true]]},
+	"foundry_gate": {"dir": "foundry_gate", "lit": Vector3(-0.5, 1.6, -11.6), "ground": [1.0, Vector3(0.112, 0.100, 0.094), Vector3(0.076, 0.070, 0.070)],
+		"halos": [[Vector3(-2.5, 1.15, 3.0), Color(1.0, 0.55, 0.22), 1.6, false], [Vector3(-1.45, 1.1, -12.3), Color(1.0, 0.46, 0.16), 1.7, true], [Vector3(0.45, 1.1, -12.3), Color(1.0, 0.46, 0.16), 1.7, true]]},
+	"sanctuary": {"dir": "sanctuary", "lit": Vector3(-0.5, 1.6, -8.4), "ground": [1.0, Vector3(0.122, 0.116, 0.104), Vector3(0.088, 0.092, 0.094)],
+		"halos": [[Vector3(-0.5, 1.6, -8.6), AMBER, 1.6, true], [Vector3(-0.5, 5.6, -9.4), AMBER, 1.6, true], [Vector3(-4.0, 1.1, -6.4), AMBER, 1.3, true], [Vector3(4.0, 1.1, -6.4), AMBER, 1.3, true],
+			[Vector3(-6.0, 1.1, -1.4), AMBER, 1.3, false], [Vector3(5.0, 1.1, -1.4), AMBER, 1.3, false], [Vector3(-3.0, 1.1, 1.6), AMBER, 1.3, false]]},
+	"garden_party": {"dir": "garden_party", "lit": Vector3(3.5, 1.4, -6.6), "ground": [3.0, Vector3(0.150, 0.138, 0.118), Vector3(0.122, 0.114, 0.100)],
+		"halos": [[Vector3(3.5, 1.5, -6.9), Color(0.72, 0.86, 1.0), 1.4, true], [Vector3(-4.0, 1.5, -4.2), AMBER, 1.3, true], [Vector3(-5.0, 1.5, 2.9), AMBER, 1.3, false]]},
+	"ledger_room": {"dir": "ledger_room", "lit": Vector3(-0.5, 1.5, -7.6), "ground": [3.0, Vector3(0.136, 0.122, 0.100), Vector3(0.092, 0.080, 0.070)], "indoors": true,
+		"halos": [[Vector3(-0.5, 1.5, -8.1), AMBER, 1.3, true], [Vector3(-7.4, 2.8, -7.1), AMBER, 1.2, true], [Vector3(-7.4, 2.8, 0.4), AMBER, 1.2, false]]},
+	"motor_pool": {"dir": "motor_pool", "lit": Vector3(0.5, 1.6, -8.4), "ground": [4.0, Vector3(0.104, 0.104, 0.104), Vector3(0.090, 0.090, 0.092)],
+		"halos": [[Vector3(-4.0, 3.35, -10.6), AMBER, 1.6, true], [Vector3(0.0, 3.35, -10.6), AMBER, 1.6, true], [Vector3(4.0, 3.35, -10.6), AMBER, 1.6, true],
+			[Vector3(-4.0, 2.1, -7.6), Color(0.36, 0.58, 1.0), 1.7, true], [Vector3(4.0, 2.1, -7.6), Color(0.36, 0.58, 1.0), 1.7, true]]},
+	"dead_air": {"dir": "dead_air", "lit": Vector3(-0.5, 1.5, -7.6), "ground": [3.0, Vector3(0.086, 0.094, 0.112), Vector3(0.074, 0.082, 0.100)], "indoors": true,
+		"halos": [[Vector3(-0.5, 4.9, -10.0), Color(1.0, 0.95, 0.82), 2.4, true], [Vector3(-6.9, 4.3, -11.0), Color(1.0, 0.26, 0.18), 1.5, true], [Vector3(6.4, 4.3, -11.0), Color(1.0, 0.26, 0.18), 1.5, true]]},
+	"kell_gate": {"dir": "kell_gate", "lit": Vector3(-1.5, 1.6, -7.6), "ground": [4.0, Vector3(0.112, 0.112, 0.112), Vector3(0.092, 0.094, 0.098)],
+		"halos": [[Vector3(-1.5, 1.6, -7.9), AMBER, 1.3, true], [Vector3(-7.6, 5.95, -9.9), Color(0.80, 0.92, 1.0), 2.4, true], [Vector3(7.6, 5.95, -9.9), Color(0.80, 0.92, 1.0), 2.4, true]]},
+	"the_square": {"dir": "the_square", "lit": Vector3(0.0, 1.9, -10.0), "ground": [1.0, Vector3(0.122, 0.114, 0.104), Vector3(0.088, 0.090, 0.096)],
+		"halos": [[Vector3(-4.0, 1.6, -10.6), AMBER, 2.0, true], [Vector3(0.0, 1.6, -10.4), AMBER, 2.0, true], [Vector3(4.0, 1.6, -10.6), AMBER, 2.0, true], [Vector3(-8.4, 1.9, -0.5), AMBER, 1.8, false], [Vector3(8.4, 1.9, 0.5), AMBER, 1.8, false]]},
 }
 
 static var _probes := {}   # by folder
@@ -36,6 +56,9 @@ var yard_mat: ShaderMaterial
 var yard_node: MeshInstance3D
 var ground_mat: ShaderMaterial
 var people := {}          # Node3D -> {"kind", "skin": MeshInstance3D, "mat", "cast": ShaderMaterial, "at": Vector3}
+var hand_parts: Array[MeshInstance3D] = []
+var hand_batch := MultiMesh.new()
+const HANDS := 64   # room for everyone's from the start: making room when reinforcements walk in hands the card a new, unfilled buffer mid-fight
 var halos := []           # [Sprite3D, north?]
 var _flash_tw: Tween
 
@@ -61,6 +84,21 @@ func _dir() -> String:
 func build(parent: Node3D, light: bool, mission_id := "signal_box") -> void:
 	low = light
 	place = PLACES[mission_id]
+	# All hand props share a box and matte material. Follow their animated
+	# attachments at pre-draw so idle and moving hands use the current pose.
+	var hands := MultiMeshInstance3D.new()
+	hand_batch.transform_format = MultiMesh.TRANSFORM_3D
+	hand_batch.mesh = BoxMesh.new()
+	_hand_room(HANDS)
+	hands.multimesh = hand_batch
+	hands.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var matte := StandardMaterial3D.new()
+	matte.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	matte.albedo_color = Color(0.045, 0.045, 0.05)
+	hands.material_override = matte
+	parent.add_child(hands)
+	RenderingServer.frame_pre_draw.connect(_sync_hands)
+	hands.tree_exiting.connect(func(): RenderingServer.frame_pre_draw.disconnect(_sync_hands), CONNECT_ONE_SHOT)
 	data = probes(mission_id)
 	var brush: Texture2D = load("res://assets/painted/brush.png")
 	yard_mat = ShaderMaterial.new()
@@ -154,10 +192,8 @@ func dress(n: Node3D, regime: bool, tint: Color) -> void:
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if mi.mesh is BoxMesh:   # the pistol
-			var gm := StandardMaterial3D.new()
-			gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			gm.albedo_color = Color(0.045, 0.045, 0.05)
-			mi.material_override = gm
+			mi.layers = 0
+			hand_parts.append(mi)
 	var b: Node3D = n.get_node("Body")
 	var skin: MeshInstance3D = b.get_node("Armature/Skeleton3D/body")
 	var m := ShaderMaterial.new()
@@ -193,6 +229,24 @@ func dress(n: Node3D, regime: bool, tint: Color) -> void:
 	ghost.skeleton = NodePath("..")
 	people[n] = {"kind": str(b.get_meta("kind")), "skin": skin, "mat": m, "cast": c, "at": Vector3.INF, "look": Vector3.ZERO}
 	_weigh(people[n])
+
+
+func _hand_room(n: int) -> void:
+	hand_batch.instance_count = n
+	hand_batch.visible_instance_count = 0
+	for i in n:
+		hand_batch.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
+
+
+func _sync_hands() -> void:
+	if hand_parts.size() > hand_batch.instance_count:
+		_hand_room(hand_parts.size() * 2)
+	var count := 0
+	for part in hand_parts:
+		if is_instance_valid(part) and part.is_visible_in_tree():
+			hand_batch.set_instance_transform(count, part.global_transform.scaled_local(part.mesh.size))
+			count += 1
+	hand_batch.visible_instance_count = count
 
 
 ## The heavier or the lighter body, and its picture.
@@ -295,9 +349,17 @@ static func beam(at: Vector3, yaw: float, reach_m: float, spread: float, clear: 
 		pts.append(ray)
 	for i in rays:
 		for r in rings.size() - 1:
-			for q in [pts[i][r], pts[i][r + 1], pts[i + 1][r + 1], pts[i][r], pts[i + 1][r + 1], pts[i + 1][r]]:
-				v.append(q[0])
-				c.append(Color(0.36, 0.47, 0.63, q[1]))
+			# A ray stopped by cover can end several rings at the same point.
+			var a: Array = pts[i][r]
+			var b: Array = pts[i][r + 1]
+			var d: Array = pts[i + 1][r]
+			var e: Array = pts[i + 1][r + 1]
+			for tri in [[a, b, e], [e, d, a]]:
+				if tri[0][0] == tri[1][0]:
+					continue
+				for q in tri:
+					v.append(q[0])
+					c.append(Color(0.36, 0.47, 0.63, q[1]))
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = v

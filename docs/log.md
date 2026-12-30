@@ -4,6 +4,14 @@ Design decisions and idea intake, newest first. Build progress lives in `tasks/t
 and the CLAUDE.md handoff; this is the why behind them.
 
 
+## 2026-12-30: all twelve fights are painted
+- **The last nine are in.** The Customs Gate and the Foundry Picket were painted on Dec 24. GPT painted all nine privately on Dec 25; its
+  seven others are the ones here (Sanctuary, the Garden Party, the Ledger Room, the Motor Pool, Dead Air, Kell Gate, the Square), given
+  their own lamps, floors and props. Its faster drawing of rings, torch beams, hands and name tags came with them.
+- **The Ledger Room and Dead Air are indoors**: a reading hall and a TV studio, no rain. They looked like yards before.
+- **The Square has its crowd.** The march is painted people under a banner, as on Lantern Row, and the city stands along both sides.
+- **Hands don't remake their buffer** when reinforcements walk in: the likely cause of the black shapes Vig saw for one frame.
+
 ## 2026-12-24: a pinch is not an order
 - **The map acts when one finger taps, not when any finger lands** (Vig: a pinch walked You across the yard, and a step can't be taken
   back). A pinch, two fingers together, a swipe, a long rest and a touch the phone takes back move nobody. A thumb resting on the glass

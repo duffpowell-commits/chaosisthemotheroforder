@@ -145,13 +145,37 @@ class NoiseBar extends Control:
 		var f := Poster.FONT
 		draw_string_outline(f, Vector2(0, 26), "NOISE", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 8, Poster.BLACK)
 		draw_string(f, Vector2(0, 26), "NOISE", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Poster.CREAM)
+		var points := PackedVector2Array()
+		var colors := PackedColorArray()
+		var indices := PackedInt32Array()
+		# Fill and outline the ten slanted marks in a single canvas batch.
 		for i in top:
 			var x := 66.0 + i * 30.0
 			var r := PackedVector2Array([Vector2(x + 5, 4), Vector2(x + 28, 4), Vector2(x + 23, 30), Vector2(x, 30)])
 			var ink := Color("ff5a48") if i >= top - 3 or alarm else Poster.CREAM
-			draw_colored_polygon(r, ink if i < value or alarm else Color(Poster.BLACK, 0.78))
-			r.append(r[0])
-			draw_polyline(r, Poster.BLACK if i < value or alarm else Color(ink, 0.9), 2.0, true)
+			var fill := ink if i < value or alarm else Color(Poster.BLACK, 0.78)
+			var border := Poster.BLACK if i < value or alarm else Color(ink, 0.9)
+			var start := points.size()
+			points.append_array(r)
+			for k in 4:
+				colors.append(fill)
+			for k in [0, 1, 2, 0, 2, 3]:
+				indices.append(start + k)
+			# Parallel strips with half-pixel antialiasing on both edges.
+			for offset in [-1.5, -0.5, 0.5, 1.5]:
+				for k in 4:
+					var dy: float = offset if k >= 2 else -offset
+					var dx: float = offset if k in [1, 2] else -offset
+					points.append(r[k] + Vector2(dx - dy * 5.0 / 26.0, dy))
+					colors.append(border if absf(offset) < 1.0 else Color(border, 0.0))
+			for band in 3:
+				var first := start + 4 + band * 4
+				for k in 4:
+					var a := first + k
+					var b := first + (k + 1) % 4
+					indices.append_array(PackedInt32Array([a, b, b + 4, a, b + 4, a + 4]))
+		if not indices.is_empty():
+			RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), indices, points, colors)
 
 
 ## A tapped guard's card, one slab a choice: the big line is what you'd do, the small ones are what it does and costs.

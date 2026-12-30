@@ -22,6 +22,7 @@ const Poster = preload("res://scripts/ui/poster.gd")
 const FightHud = preload("res://scripts/tactics/fight_hud.gd")
 const GroundMarks = preload("res://scripts/tactics/ground_marks.gd")
 const PaintedYard = preload("res://scripts/painted/painted_yard.gd")
+const OLD_STREET := "res://assets/polyhaven/hdri/night.hdr"
 
 const C_FG := Color("e7e3da")
 const C_MUTED := Color("9b988f")
@@ -83,6 +84,8 @@ var rig_ghosts := {}     # unit -> silhouette rig shown where walls hide the rea
 var ghost_clips := {}    # unit -> Node2D that limits the silhouette to the walls in front
 var marks: MeshInstance3D  # the chalk: tiles, their outline, cover
 var beam_nodes := {}      # guard -> [MeshInstance3D, where, which way, state] it was built for
+var ring_batch: GroundMarks.Batch
+var beam_batch: GroundMarks.Batch
 var ring_nodes := {}      # unit -> [MeshInstance3D, what it was drawn as]
 var tile_fill := {}     # Vector2i -> Color for this frame
 var selected = null
@@ -139,7 +142,9 @@ var tip_label: Label              # 8.5 pass: one-time tips (?, Wavering, ALARM,
 
 func _ready() -> void:
 	rng.seed = 7
-	if PaintedYard.covers(_mission_ahead()):
+	# The old comic street isn't shipped (export_presets.cfg): only the skirmish renders in this repo still use it. Any fight
+	# without a yard of its own, like a very old save, gets the Signal Box's.
+	if PaintedYard.covers(_mission_ahead()) or not ResourceLoader.exists(OLD_STREET):
 		painted = PaintedYard.new()
 		_build_painted_air()
 	else:
@@ -374,7 +379,13 @@ func _new_battle(s: int) -> void:
 	busy = false
 	if painted != null:
 		painted = PaintedYard.new()
+		ring_batch = GroundMarks.Batch.new()
+		ring_batch.output = GroundMarks.node(world_root, 0.5)
+		beam_batch = GroundMarks.Batch.new()
+		beam_batch.output = GroundMarks.node(world_root)
+		beam_batch.output.material_override = PaintedYard.beam_material()
 		painted.build(world_root, _low_graphics(), battle.mission_id if PaintedYard.PLACES.has(battle.mission_id) else "signal_box")
+		rain.visible = not painted.place.get("indoors", false)
 		_build_fox()
 	else:
 		_build_cover()
@@ -1487,6 +1498,8 @@ func _process(delta: float) -> void:
 	_update_rings()
 	_update_beams()
 	if painted != null:
+		ring_batch.update(ring_nodes)
+		beam_batch.update(beam_nodes)
 		painted.light_people()
 
 
@@ -1722,6 +1735,8 @@ func _update_rings() -> void:
 			continue
 		if not ring_nodes.has(u):
 			ring_nodes[u] = [GroundMarks.node(world_root, 0.5), ""]
+			if painted != null:
+				ring_nodes[u][0].layers = 0
 		var n: MeshInstance3D = ring_nodes[u][0]
 		n.visible = u.alive() and unit_nodes[u].visible
 		if not n.visible:
@@ -1729,10 +1744,11 @@ func _update_rings() -> void:
 		var col: Color = C_RING_US if u.side == Battle.US else (C_RING_WAVER if u.wavering else C_RING_REGIME)
 		if u == selected:
 			col = Color(1.0, 0.93, 0.78)
-		var key := "%s %s %s" % [col, u.facing != Vector2i.ZERO, u == selected]
+		var segments := 14 if painted != null and painted.low else 28
+		var key := "%s %s %s %d" % [col, u.facing != Vector2i.ZERO, u == selected, segments]
 		if ring_nodes[u][1] != key:
 			ring_nodes[u][1] = key
-			n.mesh = GroundMarks.ring(Color(col, 0.95), u.facing != Vector2i.ZERO, u == selected)
+			n.mesh = GroundMarks.ring(Color(col, 0.95), u.facing != Vector2i.ZERO, u == selected, segments)
 		n.position = unit_nodes[u].global_position + Vector3(0, 0.034, 0)
 		if u.facing != Vector2i.ZERO:
 			n.rotation.y = atan2(-u.facing.x, -u.facing.y)
@@ -1751,7 +1767,7 @@ func _update_beams() -> void:
 		if not beam_nodes.has(u):
 			var fresh := MeshInstance3D.new()
 			fresh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			fresh.material_override = PaintedYard.beam_material()
+			fresh.layers = 0  # drawn by beam_batch
 			world_root.add_child(fresh)
 			beam_nodes[u] = [fresh, Vector3.INF, 0.0, ""]
 		var e: Array = beam_nodes[u]
@@ -1841,6 +1857,7 @@ func _draw_tags() -> void:
 	for hud in [goal_btn, top_label, meter_label, noise, pause_btn, tip_label]:   # nor under what is written along the top
 		if hud != null and is_instance_valid(hud) and hud.is_visible_in_tree() and hud.modulate.a > 0.3 and not (hud is Label and hud.text == ""):
 			placed.append(hud.get_global_rect())
+	var labels := []
 	var h := TAG_SIZE + 4.0
 	for e in entries:
 		var u = e[0]
@@ -1873,8 +1890,12 @@ func _draw_tags() -> void:
 			var edge := r.end.y if r.end.y < anchor.y else r.position.y
 			top_overlay.draw_line(Vector2(clampf(feet.x, r.position.x + 4, r.end.x - 4), edge), feet, Color(ring, 0.85), 2.0, true)
 		var base := Vector2(r.position.x + 4, r.end.y - 5)
-		top_overlay.draw_string_outline(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, 6, Color(Poster.BLACK, 0.95))
-		top_overlay.draw_string(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, unit_tags[u][1])
+		labels.append([base, text, unit_tags[u][1]])
+	# Draw leader lines first and keep the two font atlases together.
+	for label in labels:
+		top_overlay.draw_string_outline(font, label[0], label[1], HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, 6, Color(Poster.BLACK, 0.95))
+	for label in labels:
+		top_overlay.draw_string(font, label[0], label[1], HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_SIZE, label[2])
 
 
 ## How much of the right side is taken: the card for a tapped guard, or just the margin.

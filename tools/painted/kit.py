@@ -4,6 +4,7 @@ Used by yard.py and places.py. pip: numpy pillow. Needs gcc."""
 import ctypes,os,subprocess,tempfile
 import numpy as np
 rng=np.random.default_rng(7)
+COARSE=False  # busy LOW yards: coarser planar lighting grids and square edges at the same extents
 LOW=False   # set by yard.py: the light build for old phones
 def hexc(h): h=h.lstrip('#'); return np.array([int(h[i:i+2],16)/255 for i in (0,2,4)])
 def lin(c): c=np.asarray(c,float); return np.where(c<=.04045,c/12.92,((c+.055)/1.055)**2.4)
@@ -30,8 +31,8 @@ def grid(m,o,u,v,n,c,step,edge=0,g=1,em=0,jit=0):
     m.add(P,np.tile(n/np.linalg.norm(n),(len(P),1)),c,edge,F,g,em)
 def box(m,size,pos,c,rot=None,ch=.02,step=.25,g=1,em=0,wob=0,skip=()):
     """chamfered box centred at pos"""
-    step*=3.2 if LOW else 1.9
-    small=max(size)<(.8 if LOW else .32) or min(size)<(.09 if LOW else .04)
+    step*=(6.0 if COARSE else 3.2) if LOW else 1.9
+    small=(LOW and COARSE) or max(size)<(.8 if LOW else .32) or min(size)<(.09 if LOW else .04)
     s=np.array(size,float)/2;ch=0.0 if small else min(ch,s.min()*.45);Rm=np.eye(3) if rot is None else rot;pos=np.array(pos,float)
     t=M();i=s-ch
     for ax in range(3):
@@ -40,7 +41,9 @@ def box(m,size,pos,c,rot=None,ch=.02,step=.25,g=1,em=0,wob=0,skip=()):
             n=np.zeros(3);n[ax]=sg
             if (ax,sg) in skip: continue
             o=np.zeros(3);o[ax]=sg*s[ax];o[a]=-i[a];o[b]=-i[b];u=np.zeros(3);u[a]=2*i[a];v=np.zeros(3);v[b]=2*i[b]
-            grid(t,o,u,v,n,c,step,0,g,em)
+            # Keep cover tops sampled within each tile for lighting and the map check.
+            top=LOW and COARSE and ax==1 and sg==1 and abs(pos[0])<7 and -9.5<pos[2]<4
+            grid(t,o,u,v,n,c,min(step,.76) if top else step,0,g,em)
     if small:   # too small to show a worn edge: a plain box, tinted as if half worn
         V,N,C,E,G,EM,F=t.cat();m.add(V@Rm.T+pos,N@Rm.T,C,.25,F,g,em);return
     for ax in range(3):   # edges along ax
@@ -57,7 +60,7 @@ def box(m,size,pos,c,rot=None,ch=.02,step=.25,g=1,em=0,wob=0,skip=()):
     V,N,C,E,G,EM,F=t.cat()
     m.add(V@Rm.T+pos,N@Rm.T,C,E,F,g,em)
 def tube(m,pts,r,c,seg=10,g=1,cap=True,em=0,edge=0,sub=.4):
-    seg=max(4,int(seg*(.5 if LOW else .8)));sub*=3 if LOW else 1.8
+    seg=max(4,int(seg*(.5 if LOW else .8)));sub*=(6 if COARSE else 3) if LOW else 1.8
     pts=np.array(pts,float);r=np.broadcast_to(r,(len(pts),)).astype(float)
     P=[pts[0]];rr=[r[0]]
     for k in range(len(pts)-1):

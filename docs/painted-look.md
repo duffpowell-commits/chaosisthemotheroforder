@@ -59,16 +59,21 @@ Rule tests hold the yard and the cast to these. The same fight before this drew 
 4. Watch the browser pack: with this yard and the twelve districts it is 48.9 MB, and CI stops at 50. The plan below makes the room.
 
 
-## The other eleven fights: how they fit (plan, Dec 23)
-Measured on `c45bbd4`: the pack is 48.9 MB. The painted yard is 1.4 MB of it and the painted people 4.3, shared by every fight.
-The old street costs 23: its models 10.0, its textures 3.4, its skies 1.0, its people 8.5. Only the unpainted fights use it.
+## All twelve fights are painted (Dec 30)
+Every fight has its own yard, on its own map. `PLACES` in `scripts/painted/painted_yard.gd` and `tools/painted/places.py` list them.
 
-1. **First, slim two models.** The power-pole kit holds 200,610 triangles, and most of it is spare parts; one pole and a lighter road
-   barrier do the same job. Together they weigh 7.8 MB now and under 0.3 after. The pack drops to about 41.4.
-2. **Then six fights, one at a time**, at about 1.4 MB each: the Permit Office, the Lantern Row March, the Customs Gate, the Foundry
-   Picket, Sanctuary, the Garden Party. After the sixth the pack is about 49.6.
-3. **Then the last five together**: the Ledger Room, the Motor Pool, Dead Air, Kell Gate, the Square. They go in with the old street
-   taken out, because nothing uses it any more. The pack ends near 41 MB, smaller than today.
+1. **Every place has its own light.** Each one needs at least one lamp that belongs there: ward tents that glow, a lit pool, reading lamps,
+   searchlights, a wall of screens. A place lit only by the first yard's masts looks like the first yard.
+2. **Indoors is indoors.** The Ledger Room and Dead Air say `"indoors": true`: no rain falls, and the floor is polished tiles.
+3. **The ground is one of five** (`paving` in `ground.gdshader`): gravel and tracks, cobbles, a road through setts, tiles a metre square,
+   big concrete slabs. A tile's joints run where one move ends and the next begins.
+4. **Words on signs come from the fight's own brief** or name the place. Nothing new gets written on a wall.
+5. **None may cost more than the Signal Box.** Same measurement for all twelve, 14 people in view, desktop renderer: the Signal Box draws
+   221,758 triangles on High and 108,863 on Low; the nine new ones draw 142,000 to 208,000 and 73,000 to 104,000.
+6. What everybody holds is drawn as one batch with room for 64 from the start. It never makes itself a new buffer in the middle of a fight.
 
-Nothing is split into a second download and nobody waits on a loading bar. Each fight is checked by eye in both renderers and by the
-same limits as the first one (table above). If a fight comes out bigger than 1.4 MB, it moves to the last group.
+The old street is only used by the test skirmish now.
+
+The old comic street (`assets/polyhaven/`), its mannequin clips (`assets/animations/`) and the heavy models are left out of the
+phone app and the browser copy (`export_presets.cfg`, `test_the_old_street_stays_home_and_no_fight_needs_it`): about 17 MB nothing
+loaded any more. They stay in the repo for the skirmish renders and for rebuilding the cast. A fight without a yard of its own gets the Signal Box's.
