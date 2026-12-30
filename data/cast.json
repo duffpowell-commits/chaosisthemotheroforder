@@ -313,7 +313,7 @@
     0.95,
     1.0
    ],
-   "portrait": "",
+   "portrait": "res://assets/portraits/ilse_cold.png",
    "line": "Night security at the depot until she was told to stop logging which trucks skipped the scale. Kept the logs."
   },
   {
@@ -328,7 +328,7 @@
     0.86,
     0.72
    ],
-   "portrait": "",
+   "portrait": "res://assets/portraits/dov_cold.png",
    "line": "Welder. Got blacklisted for organizing a lunch break. Has opinions about the word 'unskilled'."
   },
   {
@@ -343,7 +343,7 @@
     0.9,
     0.8
    ],
-   "portrait": "",
+   "portrait": "res://assets/portraits/renata_cold.png",
    "line": "Junior accountant at the Exchange. Found the donor book while fixing a rounding error and never told anyone until you."
   },
   {
@@ -358,7 +358,7 @@
     0.92,
     0.76
    ],
-   "portrait": "",
+   "portrait": "res://assets/portraits/sami_cold.png",
    "line": "Bike courier. Knows every alley and which cameras are fake. Charges the movement half rate and complains about it."
   },
   {
@@ -373,7 +373,7 @@
     0.92,
     0.86
    ],
-   "portrait": "",
+   "portrait": "res://assets/portraits/oren_cold.png",
    "line": "Paramedic. Fired for treating a kid at a protest before the officer next to him. Would do it again; has, twice."
   },
   {
@@ -388,7 +388,7 @@
     0.8,
     0.9
    ],
-   "portrait": "",
+   "portrait": "res://assets/portraits/lida_cold.png",
    "line": "Court stenographer for twenty-two years. Typed every sentence handed down at Kell and remembers the ones that weren't."
   },
   {
@@ -403,7 +403,7 @@
     0.94,
     0.9
    ],
-   "portrait": "",
+   "portrait": "res://assets/portraits/pell_cold.png",
    "line": "Built Unbroken Radio's transmitter out of a taxi dispatch set. Refuses to explain how, mostly because it's embarrassing."
   },
   {
@@ -418,7 +418,7 @@
     0.84,
     0.84
    ],
-   "portrait": "",
+   "portrait": "res://assets/portraits/yusra_cold.png",
    "line": "Range officer at the Brightwater gun club. Taught half the association to shoot. Decided they shouldn't have learned."
   }
  ],

@@ -229,7 +229,24 @@ static func _loss_beat(s, c: Dictionary, r: Dictionary) -> String:
 static func valid_reply(s, pending) -> bool:
 	if not pending is Dictionary or not pending.get("nodes") is Array or not pending.get("line") is int:
 		return false
-	var nodes: Array = pending.nodes
+	var scene = pending.get("scene", 0)  # Legacy saves are still on the initial answer.
+	if not scene is int or scene < 0 or scene > pending.nodes.size() or pending.line < 0:
+		return false
+	if not _valid_reply_nodes(s, pending.nodes):
+		return false
+	if scene == pending.nodes.size():
+		return pending.line == 0  # Report awaiting explicit dismissal.
+	# Count visible lines, including branches in the two district scenes.
+	var node: String = pending.nodes[scene]
+	var runner := Dialogue.Runner.new(load_nodes(), context_for(s, who_of(node)))
+	runner.start(node)
+	for i in range(pending.line):
+		if runner.next().type != "line":
+			return false
+	return runner.next().type == "line"
+
+
+static func _valid_reply_nodes(s, nodes: Array) -> bool:
 	if nodes.is_empty() or s.ending == "fallen":
 		return false
 	var accepted: bool = s.teodor.state == "ally" and s.teodor.path == "trust"
@@ -239,9 +256,6 @@ static func valid_reply(s, pending) -> bool:
 	if s.phase == "republic" and teodor_answer(s) != answer:
 		return false
 	if not nodes[0] is String or nodes[0] != answer:
-		return false
-	var lines: Array = load_nodes()[answer]
-	if pending.line < 0 or pending.line >= lines.size() or lines[pending.line].op != "line":
 		return false
 	var i := 1
 	if accepted:

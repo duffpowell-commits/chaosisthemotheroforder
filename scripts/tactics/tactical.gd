@@ -554,6 +554,14 @@ func _cast_tint(u) -> Color:
 	return Color(float(t[0]), float(t[1]), float(t[2]))
 
 
+## Whose face goes on their button, and its tint: their own (tools/painted/faces.py), or the one whose body they borrow.
+func _cast_face(u) -> Array:
+	var id := str(_cast_row(u).get("id", ""))
+	if u.side == Battle.US and not u.is_you and not u.defected and id != "" and ResourceLoader.exists(FightHud.FACE % id):
+		return [id, Color.WHITE]
+	return [_cast_model(u), _cast_tint(u)]
+
+
 ## The look the player chose for You (scripts/ui/text.gd LOOKS), from the mission's squad list; {} = the default.
 func _your_look() -> Dictionary:
 	for m in mission_meta.get("params", {}).get("squad", []):
@@ -917,7 +925,7 @@ func _refresh_squad() -> void:
 			note = "OUT COLD" if battle.rescue else "DEAD"
 		elif u.downed():
 			note = "STABLE" if u.stabilized else "DOWN: %d" % u.bleed
-		var b := FightHud.face(_cast_model(u), _cast_tint(u), _short_name(u), _hearts(u.hp) if u.alive() else "", u.ap, note,
+		var b := FightHud.face(_cast_face(u)[0], _cast_face(u)[1], _short_name(u), _hearts(u.hp) if u.alive() else "", u.ap, note,
 			u == selected, not u.alive() or (u.ap <= 0 and battle.side == Battle.US), func(): _select(u))
 		b.disabled = not u.alive() or busy
 		squad_row.add_child(b)

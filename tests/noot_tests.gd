@@ -9,6 +9,7 @@ const Campaign = preload("res://scripts/sim/campaign.gd")
 const Bot = preload("res://scripts/sim/campaign_bot.gd")
 const Data = preload("res://scripts/sim/data.gd")
 const Battle = preload("res://scripts/tactics/battle.gd")
+const FightHud = preload("res://scripts/tactics/fight_hud.gd")
 
 var harness: Object
 
@@ -2420,3 +2421,50 @@ func test_saved_walkout_cannot_be_replayed_as_a_different_loss() -> void:
 	for beat in ["walked", "betrayal", "found_out", "confess_left"]:
 		var pending := {"nodes": ["honest_no", "brisa_" + beat], "line": 0}
 		check(Story.valid_reply(s, pending) == (beat == "walked"), "only the recorded walkout can replay: " + beat)
+
+
+func test_named_cast_uses_full_colour_portraits_in_dialogue_and_endings() -> void:
+	var game = load("res://scripts/ui/game.gd").new()
+	game.s = city()
+	for id in ["ilse", "dov", "renata", "sami", "oren", "lida", "pell", "yusra"]:
+		var path := "res://assets/portraits/%s_cold.png" % id
+		var speaker: String = id.to_upper()
+		var who: String = id.capitalize()
+		check(ResourceLoader.exists(path) and Story.portrait(speaker) == path, "cast portrait for " + who)
+		check(game._portrait_for(speaker) == path and game.face_of(who) == path, "both frames for " + who)
+		check(game._tint_for(speaker) == Color.WHITE and game._tint_for(who) == Color.WHITE, "full colour for " + who)
+	check(game._tint_for("BRISA") != Color.WHITE, "retain the stand-in tint for Brisa")
+	game.free()
+
+
+func test_saved_gate_four_and_report_positions() -> void:
+	var s := city()
+	Campaign._joins(s, "teodor", "trust", "high")
+	var nodes := ["honest_yes", "joined_trust"]
+	for line in 6:
+		check(Story.valid_reply(s, {"nodes": nodes, "scene": 1, "line": line}), "Gate 4 line %d" % line)
+	check(Story.valid_reply(s, {"nodes": nodes, "scene": 2, "line": 0}), "report before dismissal")
+	for pos in [[-1, 0], [3, 0], [1, -1], [1, 6], [2, 1], [null, 0], ["1", 0], [true, 0], [1, "2"]]:
+		check(not Story.valid_reply(s, {"nodes": nodes, "scene": pos[0], "line": pos[1]}), "reject invalid cursor")
+	for scene in [1, 2, 3]:
+		check(not Story.valid_reply(s, {"nodes": nodes + ["honest_no"], "scene": scene, "line": 0}), "validate even a completed queue")
+	s.flags.scene_kell_open = true
+	check(Story.valid_reply(s, {"nodes": nodes + ["kell_open"], "scene": 2, "line": 6}), "Kell branch with Teodor")
+
+
+## In a fight Ilse, Renata and Yusra all wore Mara's face, and Dov and Oren Teodor's: everybody with a portrait has their own.
+func test_everyone_wears_their_own_face_in_a_fight() -> void:
+	var t = load("res://scripts/tactics/tactical.gd").new()
+	var seen := {}
+	for c in Data.cast():
+		if c.get("kind", "") != "cast" or str(c.get("portrait", "")) == "":
+			continue
+		var u := Battle.Unit.new()
+		u.side = Battle.US
+		u.name = str(c.get("short", c.name))
+		var f: Array = t._cast_face(u)
+		check(not seen.has(f[0]), "%s looks like %s" % [u.name, seen.get(f[0], "")])
+		seen[f[0]] = u.name
+		check(ResourceLoader.exists(FightHud.FACE % f[0]) and f[1] == Color.WHITE, "%s's own colours" % u.name)
+	check(seen.size() == 8, "all eight (%d)" % seen.size())
+	t.free()

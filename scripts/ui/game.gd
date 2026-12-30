@@ -317,7 +317,27 @@ func show_report() -> void:
 		next_label = "SEE THE ENDING  ▶"
 	elif s.phase == "republic":
 		next_label = "THE REPUBLIC  ▶"
-	col.add_child(_ink_button(next_label, show_ending if s.is_over() else _start_planning, true))
+	col.add_child(_ink_button(next_label, _dismiss_report, true))
+
+
+func _dismiss_report() -> void:
+	if s.flags.erase(PENDING_REPLY):
+		_put_run()
+	if s.is_over():
+		show_ending()
+	else:
+		_start_planning()
+
+
+func _pending_scene() -> Dictionary:
+	var pending: Dictionary = s.flags.get(PENDING_REPLY, {})
+	if not pending.is_empty():
+		var scene: int = pending.get("scene", 0)
+		if scene < pending.nodes.size() and where == "dialogue " + pending.nodes[scene]:
+			return pending
+	return {}
+
+
 ## A dialogue scene (docs/slice-spec.md §11.4): portrait, speaker, line, then
 ## either Continue or the choices. Calls on_done(vars) when the scene ends.
 func show_dialogue(node: String, on_done: Callable) -> void:
@@ -331,11 +351,10 @@ func show_dialogue(node: String, on_done: Callable) -> void:
 	dlg_subject = ""
 	dlg_tint = Color.WHITE
 	dlg_log.clear()
-	# These two replies contain only lines. Restore the faded transcript up to the
-	# current line without replaying the offer, the operation or the week's jobs.
-	if node in ["honest_yes", "honest_no"]:
-		var skipped := int(s.flags.get(PENDING_REPLY, {}).get("line", 0))
-		for i in range(clampi(skipped, 0, Story.load_nodes()[node].size() - 2)):
+	# Restore the validated transcript without replaying any campaign actions.
+	var pending := _pending_scene()
+	if not pending.is_empty():
+		for i in range(pending.line):
 			var old: Dictionary = dlg_runner.next()
 			_set_subject(old.speaker)
 			dlg_log.append({"speaker": old.speaker, "text": old.text})
@@ -354,8 +373,11 @@ func _set_subject(speaker: String) -> void:
 
 
 func _finish_dialogue(runner) -> void:
-	if where in ["dialogue honest_yes", "dialogue honest_no"] and s.flags.erase(PENDING_REPLY):
-		_save()
+	var pending := _pending_scene()
+	if not pending.is_empty():
+		pending.scene = pending.get("scene", 0) + 1
+		pending.line = 0
+		_put_run()
 	dlg_with = ""
 	dlg_runner = null
 	dlg_done.call(runner.vars)
@@ -366,10 +388,10 @@ func _dialogue_step() -> void:
 	if ev.type == "end":
 		_finish_dialogue(dlg_runner)
 		return
-	if where in ["dialogue honest_yes", "dialogue honest_no"] and s.flags.has(PENDING_REPLY):
-		if int(s.flags[PENDING_REPLY].line) != dlg_log.size():
-			s.flags[PENDING_REPLY].line = dlg_log.size()
-			_save()
+	var pending := _pending_scene()
+	if not pending.is_empty() and pending.line != dlg_log.size():
+		pending.line = dlg_log.size()
+		_put_run()
 	_clear()
 	_set_backdrop(_liberation())
 	var col := _page()
@@ -577,7 +599,7 @@ func _continue_run() -> void:
 	var pending = s.flags.get(PENDING_REPLY)
 	if Story.valid_reply(s, pending):
 		plan.clear()
-		var beats: Array = pending.nodes.map(func(n): return {"node": n})
+		var beats: Array = pending.nodes.slice(pending.get("scene", 0)).map(func(n): return {"node": n})
 		Screens.play_stills(self, func(): _play_scenes(beats, [], show_report))
 		return
 	if s.flags.erase(PENDING_REPLY):
@@ -1230,6 +1252,8 @@ func face_of(name: String) -> String:
 func _tint_for(speaker_or_name: String) -> Color:
 	for c in Data.cast():
 		if str(c.get("short", c.name)).to_upper() == speaker_or_name.to_upper() or c.name == speaker_or_name:
+			if c.get("kind", "") == "cast" and c.get("portrait", "") != "":
+				return Color.WHITE
 			if c.get("kind", "") in ["key", "cast"] and c.id != "teodor":
 				var t: Array = c.get("tint", [1, 1, 1])
 				return Color(float(t[0]), float(t[1]), float(t[2]))
