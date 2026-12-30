@@ -188,7 +188,8 @@ static func body(kind: String) -> Node3D:
 
 ## Paints someone the fight has just put in the yard (render_test.gd _meshy_person): their own colours, our light, and a
 ## second, rougher body that lies on the ground as their shadow.
-func dress(n: Node3D, regime: bool, tint: Color) -> void:
+## `look`: whose picture goes on that body (tools/painted/people.py); "" = its own.
+func dress(n: Node3D, regime: bool, tint: Color, look := "") -> void:
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if mi.mesh is BoxMesh:   # the pistol
@@ -227,7 +228,7 @@ func dress(n: Node3D, regime: bool, tint: Color) -> void:
 	ghost.material_override = gh
 	skin.get_parent().add_child(ghost)
 	ghost.skeleton = NodePath("..")
-	people[n] = {"kind": str(b.get_meta("kind")), "skin": skin, "mat": m, "cast": c, "at": Vector3.INF, "look": Vector3.ZERO}
+	people[n] = {"kind": str(b.get_meta("kind")), "face": look if look != "" else str(b.get_meta("kind")), "skin": skin, "mat": m, "cast": c, "at": Vector3.INF, "look": Vector3.ZERO}
 	_weigh(people[n])
 
 
@@ -251,9 +252,9 @@ func _sync_hands() -> void:
 
 ## The heavier or the lighter body, and its picture.
 func _weigh(e: Dictionary) -> void:
-	var k: String = CAST + e.kind + ("_low" if low else "_high")
-	e.skin.mesh = load(k + ".res")
-	e.mat.set_shader_parameter("tex", load(k + ".png"))
+	var weight := "_low" if low else "_high"
+	e.skin.mesh = load(CAST + e.kind + weight + ".res")
+	e.mat.set_shader_parameter("tex", load(CAST + e.face + weight + ".png"))
 
 
 ## Every frame, for whoever moved: which lamps reach them here, and which way their shadow falls.

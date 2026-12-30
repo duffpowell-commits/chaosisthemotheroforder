@@ -2468,3 +2468,22 @@ func test_everyone_wears_their_own_face_in_a_fight() -> void:
 		check(ResourceLoader.exists(FightHud.FACE % f[0]) and f[1] == Color.WHITE, "%s's own colours" % u.name)
 	check(seen.size() == 8, "all eight (%d)" % seen.size())
 	t.free()
+
+
+## And their own body: thirteen recruits walked round as Mara, Kesh, Teodor or You with a tint.
+func test_every_recruit_has_a_body_of_their_own() -> void:
+	var t = load("res://scripts/tactics/tactical.gd").new()
+	var many := 0
+	for c in Data.cast():
+		if c.id in ["you", "mara", "kesh", "teodor"]:
+			continue
+		var u := Battle.Unit.new()
+		u.side = Battle.US
+		u.name = c.name
+		check(t._cast_look(u) == c.id, "%s's own skin and clothes" % c.name)
+		check(ResourceLoader.exists("res://assets/painted/cast/%s_low.png" % c.id), "%s on GRAPHICS LOW" % c.name)
+		u.defected = true
+		check(t._cast_look(u) == "", "a guard who came over is nobody's double")
+		many += 1
+	check(many == 13, "thirteen recruits (%d)" % many)
+	t.free()

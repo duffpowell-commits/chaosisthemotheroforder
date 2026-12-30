@@ -501,7 +501,7 @@ func _spawn_unit(u) -> void:
 	var n := _meshy_person(_cast_model(u), p, 180 if u.side == Battle.US else 0, world_root)
 	unit_nodes[u] = n
 	if painted != null:
-		painted.dress(n, u.side == Battle.REGIME, _cast_tint(u))
+		painted.dress(n, u.side == Battle.REGIME, _cast_tint(u) if _cast_look(u) == "" else Color.WHITE, _cast_look(u))
 	else:
 		Cel.tint(n, _cast_tint(u))
 		Cel.apply(n, not _low_graphics())
@@ -552,6 +552,13 @@ func _cast_tint(u) -> Color:
 		return Color(0.8, 0.85, 1.0)
 	var t: Array = (_your_look() if u.is_you and not _your_look().is_empty() else _cast_row(u)).get("tint", [1, 1, 1])
 	return Color(float(t[0]), float(t[1]), float(t[2]))
+
+
+## Who has clothes and skin of their own on the body they borrow ("" = they come as that body).
+func _cast_look(u) -> String:
+	var id := str(_cast_row(u).get("id", ""))
+	var own: bool = u.side == Battle.US and not u.is_you and not u.defected and id != "" and ResourceLoader.exists(PaintedYard.CAST + id + "_high.png")
+	return id if own else ""
 
 
 ## Whose face goes on their button, and its tint: their own (tools/painted/faces.py), or the one whose body they borrow.

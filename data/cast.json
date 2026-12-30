@@ -134,7 +134,7 @@
    "cls": "talker",
    "home": "lantern_row",
    "kind": "key",
-   "model": "kesh",
+   "model": "mara",
    "tint": [
     0.86,
     0.78,
@@ -412,7 +412,7 @@
    "cls": "shooter",
    "home": "brightwater",
    "kind": "cast",
-   "model": "kesh",
+   "model": "mara",
    "tint": [
     0.96,
     0.84,
