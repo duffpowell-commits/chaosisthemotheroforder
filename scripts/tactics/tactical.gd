@@ -2687,23 +2687,20 @@ func _confirm_leave(downed: Array) -> void:
 
 
 func _do_leave() -> void:
+	if busy:
+		return
 	var u = selected
-	moves.hold([u])
-	if battle.leave(u):   # off down the street, not gone in a blink
-		var tw := create_tween()
-		tw.tween_property(unit_nodes[u], "position:z", unit_nodes[u].position.z + 2.4, 0.5)
-		moves.after(0.5, func():
-			moves.let_go(u)
-			if moves.waiting == 0 and not busy:
-				moves.let_all_go()
-			_seen())
-	else:
-		moves.let_go(u)
-	selected = null
-	var left: Array = battle.alive_units(Battle.US)
-	if not left.is_empty():
-		selected = left[0]
-	_refresh()
+	moves.hold()
+	if not battle.leave(u):
+		moves.let_all_go()
+		_refresh()
+		return
+	# Off down the street, not gone in a blink; nobody else moves until they are away (Codex, PR #64).
+	var tw := create_tween()
+	tw.tween_property(unit_nodes[u], "position:z", unit_nodes[u].position.z + 2.4, Moves.AWAY_S)
+	_then(Moves.AWAY_S, func():
+		var left: Array = battle.alive_units(Battle.US)
+		selected = left[0] if not left.is_empty() else null)
 
 
 ## A shot the rules have already settled: the gun comes up, and then it is fired. `last_on_target`: nothing else hits them this turn.

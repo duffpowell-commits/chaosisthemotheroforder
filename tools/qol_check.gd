@@ -1535,6 +1535,8 @@ func _touch_first_weeks() -> void:
 			if t.battle.is_over():
 				break
 			await _touch(t, "", _tile(t, "LEAVE"))
+			while t.busy:   # one at a time
+				await process_frame
 		ok = t.battle.is_over()
 		await create_timer(1.0).timeout   # the last one runs off down the street, then the result comes up
 		ok = ok and t.result_panel.visible and await _touch(t, "BACK TO THE WEEK")

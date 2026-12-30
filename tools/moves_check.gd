@@ -124,6 +124,7 @@ func _run() -> void:
 	expect(early.is_empty(), "nobody goes down before the shot or the blow lands (%d fell)%s" % [fell, "" if early.is_empty() else ": " + ", ".join(early)])
 	expect(fell >= 4, "and enough of them fell to say so")
 	await _in_a_hurry()
+	await _on_the_way_out()
 	await _batons()
 	await _when_it_shows()
 	for need in ["move", "shoot", "overwatch", "smoke", "flash", "subdue", "stabilize", "revive", "upload"]:
@@ -216,6 +217,46 @@ func _in_a_hurry() -> void:
 	if more != null:
 		await _tap(_middle(more))
 	expect(more != null and you.ap == 0, "in a hurry: the next tap after that counts")
+	await _settle()
+	Engine.max_fps = 0
+
+
+## Leave, then at once End turn, another face and a tile: whoever is leaving is seen until they are away (Codex, PR #64).
+func _on_the_way_out() -> void:
+	await _open(["garden_party", 4, 0])
+	var b = t.battle
+	var you = b.units[0]
+	you.pos = Vector2i(9, Battle.H - 1)
+	t.unit_nodes[you].position = t.to_world(you.pos)
+	b.upload = b.upload_turns   # the job is done, so the way out is open
+	t._select(you)
+	await create_timer(0.8).timeout
+	var leave: Control = t.acts.find_child("act_Leave*", true, false)
+	expect(leave != null, "on the way out: there is a Leave button to press")
+	if leave == null:
+		return
+	Engine.max_fps = 60
+	var body: Node3D = t.unit_nodes[you]
+	var from := body.position.z
+	await _tap(_middle(leave))
+	var gone := var_to_str(b.to_dict())
+	expect(you.escaped and body.visible and t.busy, "on the way out: out by the rules, and still seen")
+	await _tap(_middle(t.end_btn))
+	await _tap(_middle(t.squad_row.get_child(1)))
+	await _tap(t.cam.unproject_position(t.to_world(b.units[1].pos + Vector2i(0, -1))))
+	var seen := true
+	var far := 0.0
+	var pictures := 0
+	while t.busy:
+		pictures += 1
+		seen = seen and body.visible
+		far = maxf(far, body.position.z - from)
+		await process_frame
+	expect(pictures > 3 and var_to_str(b.to_dict()) == gone and b.turn == 1, "on the way out: three more taps came, and none was taken (%d pictures left to go)" % pictures)
+	expect(seen and far > 2.2, "on the way out: seen until %.1f m down the street" % far)
+	expect(not body.visible and t.selected != you and t.selected != null, "on the way out: then gone, and the next person is up")
+	await _tap(_middle(t.end_btn))
+	expect(t.busy or b.turn == 2, "on the way out: and End turn counts again")
 	await _settle()
 	Engine.max_fps = 0
 

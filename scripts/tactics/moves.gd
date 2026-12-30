@@ -14,6 +14,7 @@ const REACH_S := 0.30     # from the first step in to the blow
 const THROW_S := 0.52     # from the wind-up to the can leaving the hand
 const FLY_S := 0.38       # in the air
 const WORK_S := 0.55      # from bending over a box, a radio or a person to it showing
+const AWAY_S := 0.5       # out of the street
 const FADE := 0.14
 
 var t                     # the fight (tactical.gd)
