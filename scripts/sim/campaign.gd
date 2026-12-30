@@ -1138,6 +1138,15 @@ static func _take(s: RunState, zone: String, status: String) -> void:
 
 # ---------- key recruits (every one works like Teodor: trust, leverage or a lie) ----------
 
+# These lines are also the saved week's record of which conversation actually ran.
+const TRUST_ACCEPTED := "%s has watched what you do, not what you say. They're in."
+const TRUST_DECLINED := "%s listened. Not yet. (%s.)"
+const STRAIN_BETRAYAL := "%s sold your safehouse to the police. You gave them every reason and one piece of leverage."
+const RAID_BETRAYAL := "%s sold your safehouse to the police to save themselves."
+const CONFESSION_LEFT := "%s heard the truth from you, and it was too late. They're gone."
+const LIE_DISCOVERED := "%s found out what your promise was worth. They're gone, and they took their people with them."
+
+
 static func _meet(s: RunState, id: String, choice: String) -> void:
 	var r := rec(s, id)
 	var c: Dictionary = Data.recruit(id)
@@ -1154,9 +1163,9 @@ static func _meet(s: RunState, id: String, choice: String) -> void:
 		"honest":
 			if trust_ok(s, id):
 				_joins(s, id, "trust", "high")
-				s.report.append("%s has watched what you do, not what you say. They're in." % name)
+				s.report.append(TRUST_ACCEPTED % name)
 			else:
-				s.report.append("%s listened. Not yet. (%s.)" % [name, trust_hint(id)])
+				s.report.append(TRUST_DECLINED % [name, trust_hint(id)])
 		"blackmail":
 			if knows(s, id):
 				_joins(s, id, "leverage", "low")
@@ -1212,7 +1221,7 @@ static func _confess(s: RunState, id: String) -> void:
 		r.path = "trust"
 		s.report.append("You told %s the truth. They didn't speak for a long time. They stayed." % name)
 	else:
-		_lose(s, id, "%s heard the truth from you, and it was too late. They're gone." % name)
+		_lose(s, id, CONFESSION_LEFT % name)
 
 
 ## Adds the next unused member of the wider cast (then volunteers). Returns the name ("" if the roster is full).
@@ -1369,7 +1378,7 @@ static func _coalition_strain(s: RunState) -> void:
 		if r.get("path", "") == "leverage" and not r.get("betrayed", false):
 			r["betrayed"] = true
 			_heat(s, 2)
-			_lose(s, id, "%s sold your safehouse to the police. You gave them every reason and one piece of leverage." % name)
+			_lose(s, id, STRAIN_BETRAYAL % name)
 		else:
 			r["walked"] = true
 			_lose(s, id, str(c.get("walks", "%s has left the coalition, and said why, in public." % name)))
@@ -1412,13 +1421,13 @@ static func _regime_response(s: RunState) -> void:
 			if r.path == "leverage" and not r.betrayed and s.rng.randf() < 0.5:
 				r.betrayed = true
 				_heat(s, 2)
-				_lose(s, id, "%s sold your safehouse to the police to save themselves." % str(Data.recruit(id).get("name", id)))
+				_lose(s, id, RAID_BETRAYAL % str(Data.recruit(id).get("name", id)))
 				break
 	for id in allies(s):
 		var r := rec(s, id)
 		if r.get("lied", false) and not r.get("confessed", false) and id != "teodor" \
 				and s.week - int(r.get("lied_week", s.week)) >= LIE_WEEKS:
-			_lose(s, id, "%s found out what your promise was worth. They're gone, and they took their people with them." % str(Data.recruit(id).get("name", id)))
+			_lose(s, id, LIE_DISCOVERED % str(Data.recruit(id).get("name", id)))
 	if s.teodor.state == "ally" and s.teodor.lied and not s.teodor.confessed and s.week >= 5:
 		_lose(s, "teodor", "Teodor learned there was never a plan for Kell. He's gone, and he took the dock with him.")
 	_coalition_strain(s)

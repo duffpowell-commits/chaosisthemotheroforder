@@ -210,7 +210,7 @@ func _ready() -> void:
 	_new_battle(seed_value)
 	alarm_heard = battle.alarm
 	Sfx.music("music_fight")
-	Sfx.bed("rain_loop")
+	Sfx.bed("rain_loop" if rain.visible else "")   # nobody hears rain in the Ledger Room
 	_save_fight()  # first checkpoint: leaving now resumes here, not a replayed week
 	var plain := true
 	for a in args:
@@ -501,7 +501,7 @@ func _spawn_unit(u) -> void:
 	var n := _meshy_person(_cast_model(u), p, 180 if u.side == Battle.US else 0, world_root)
 	unit_nodes[u] = n
 	if painted != null:
-		painted.dress(n, u.side == Battle.REGIME, _cast_tint(u))
+		painted.dress(n, u.side == Battle.REGIME, _cast_tint(u) if _cast_look(u) == "" else Color.WHITE, _cast_look(u))
 	else:
 		Cel.tint(n, _cast_tint(u))
 		Cel.apply(n, not _low_graphics())
@@ -552,6 +552,21 @@ func _cast_tint(u) -> Color:
 		return Color(0.8, 0.85, 1.0)
 	var t: Array = (_your_look() if u.is_you and not _your_look().is_empty() else _cast_row(u)).get("tint", [1, 1, 1])
 	return Color(float(t[0]), float(t[1]), float(t[2]))
+
+
+## Who has clothes and skin of their own on the body they borrow ("" = they come as that body).
+func _cast_look(u) -> String:
+	var id := str(_cast_row(u).get("id", ""))
+	var own: bool = u.side == Battle.US and not u.is_you and not u.defected and id != "" and ResourceLoader.exists(PaintedYard.CAST + id + "_high.png")
+	return id if own else ""
+
+
+## Whose face goes on their button, and its tint: their own (tools/painted/faces.py), or the one whose body they borrow.
+func _cast_face(u) -> Array:
+	var id := str(_cast_row(u).get("id", ""))
+	if u.side == Battle.US and not u.is_you and not u.defected and id != "" and ResourceLoader.exists(FightHud.FACE % id):
+		return [id, Color.WHITE]
+	return [_cast_model(u), _cast_tint(u)]
 
 
 ## The look the player chose for You (scripts/ui/text.gd LOOKS), from the mission's squad list; {} = the default.
@@ -917,7 +932,7 @@ func _refresh_squad() -> void:
 			note = "OUT COLD" if battle.rescue else "DEAD"
 		elif u.downed():
 			note = "STABLE" if u.stabilized else "DOWN: %d" % u.bleed
-		var b := FightHud.face(_cast_model(u), _cast_tint(u), _short_name(u), _hearts(u.hp) if u.alive() else "", u.ap, note,
+		var b := FightHud.face(_cast_face(u)[0], _cast_face(u)[1], _short_name(u), _hearts(u.hp) if u.alive() else "", u.ap, note,
 			u == selected, not u.alive() or (u.ap <= 0 and battle.side == Battle.US), func(): _select(u))
 		b.disabled = not u.alive() or busy
 		squad_row.add_child(b)
@@ -1325,6 +1340,8 @@ func _fits(at: Vector3, target: Vector3, pts: Array[Vector2i]) -> bool:
 	var left := squad_row.get_global_rect().grow(18)   # the faces and the buttons are in the corners; between them is yard
 	left.position.y -= 24   # the hearts over the faces
 	var right := acts.get_global_rect().merge(end_btn.get_global_rect()).grow(34)
+	var faces := squad_row.get_global_rect()
+	var keys := acts.get_global_rect().merge(end_btn.get_global_rect())
 	for p in pts:
 		var w := to_world(p) + Vector3(0, _ground(p), 0)
 		for y in [0.0, 1.9]:
@@ -1333,6 +1350,10 @@ func _fits(at: Vector3, target: Vector3, pts: Array[Vector2i]) -> bool:
 				return false
 			var at_px := cam.unproject_position(q)
 			if not safe.has_point(at_px) or left.has_point(at_px) or right.has_point(at_px):
+				return false
+		for a in 8:   # the ring round their feet clears the buttons too
+			var rim := cam.unproject_position(w + Vector3(0.48, 0, 0).rotated(Vector3.UP, a * PI / 4))
+			if faces.has_point(rim) or keys.has_point(rim):
 				return false
 	return true
 
@@ -1581,6 +1602,23 @@ func _marker(font: Font, at: Vector2, t: String, col: Color) -> void:
 	overlay.draw_string(font, Vector2(r.position.x + 5, r.position.y + 18), m[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
 
 
+## The last two lines of news, as wide as they are written.
+func _news_rect() -> Rect2:
+	if log_label == null or log_label.text == "" or not log_label.visible:
+		return Rect2()
+	var f := log_label.get_theme_font("font")
+	var w := 0.0
+	for line in log_label.text.split("\n"):
+		w = maxf(w, f.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, log_label.get_theme_font_size("font_size")).x)
+	return Rect2(log_label.global_position, Vector2(minf(w, log_label.size.x) + 8.0, log_label.size.y))
+
+
+## Our people's buttons, with the hearts over them.
+func _faces_rect() -> Rect2:
+	var r := squad_row.get_global_rect()
+	return Rect2(r.position - Vector2(0, 28), r.size + Vector2(0, 28))
+
+
 ## Where a map marker's box lands: [Rect2, text]. Off the play area (the camera follows the squad) it's
 ## pinned to the nearest edge with an arrow. Tags and the coach pill keep clear of these boxes.
 func _marker_layout(font: Font, at: Vector2, t: String) -> Array:
@@ -1592,9 +1630,17 @@ func _marker_layout(font: Font, at: Vector2, t: String) -> Array:
 	at.y = clampf(at.y, TOP_H + 26, vp.y - BOTTOM_H - 8)
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 	at.x = clampf(at.x, w / 2 + glass + 4, vp.x - _right() - w / 2 - 12)
-	if log_label.text != "" and at.y > log_label.global_position.y:
-		at.x = maxf(at.x, side_px + 340.0 + w / 2)   # the last two lines of news are written there
-	return [Rect2(at.x - w / 2 - 5, at.y - 18, w + 10, 23), t]
+	var r := Rect2(at.x - w / 2 - 5, at.y - 18, w + 10, 23)
+	var faces := _faces_rect().grow(4)   # not on the hearts over our people...
+	if r.intersects(faces):
+		r.position.y = faces.position.y - r.size.y
+	var news := _news_rect().grow(4)     # ...nor on the last two lines of news: beside them, or over them if there's no room
+	if news.has_area() and r.intersects(news):
+		if news.end.x + r.size.x < vp.x - _right() - 12:
+			r.position.x = news.end.x
+		else:
+			r.position.y = news.position.y - r.size.y
+	return [r, t]
 
 
 ## The goal markers' boxes this frame (UPLOAD HERE, EXIT), for layout. Empty outside the mission.
@@ -1853,7 +1899,7 @@ func _draw_tags() -> void:
 	if coach != null and is_instance_valid(coach) and coach.visible:
 		placed.append(coach.get_global_rect())   # the pill draws over tags; keep them out from under it
 	if log_label.text != "":
-		placed.append(Rect2(log_label.global_position, Vector2(330, log_label.size.y)))
+		placed.append(_news_rect())
 	for hud in [goal_btn, top_label, meter_label, noise, pause_btn, tip_label]:   # nor under what is written along the top
 		if hud != null and is_instance_valid(hud) and hud.is_visible_in_tree() and hud.modulate.a > 0.3 and not (hud is Label and hud.text == ""):
 			placed.append(hud.get_global_rect())

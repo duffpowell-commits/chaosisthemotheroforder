@@ -4,6 +4,11 @@ Design decisions and idea intake, newest first. Build progress lives in `tasks/t
 and the CLAUDE.md handoff; this is the why behind them.
 
 
+## 2026-12-30: everybody gets their own face and body, and the story pictures are painted
+Eight portraits (GPT's, style locked by Duff Dec 27), eight fight faces, thirteen bodies, 18 story pictures and endings, the street behind the
+menus and the raided room in the opening. With it: GPT's fixes so a saved game never replays or loses a talk, and recruiting says what it does.
+How it's made: docs/painted-look.md.
+
 ## 2026-12-30: all twelve fights are painted
 - **The last nine are in.** The Customs Gate and the Foundry Picket were painted on Dec 24. GPT painted all nine privately on Dec 25; its
   seven others are the ones here (Sanctuary, the Garden Party, the Ledger Room, the Motor Pool, Dead Air, Kell Gate, the Square), given

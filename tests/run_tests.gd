@@ -1460,3 +1460,35 @@ func test_mission_definitions_are_playable() -> void:
 				won = true
 				break
 		check(won, id + ": the bot can win it")
+
+
+func test_saved_secondary_loss_requires_one_coherent_cause() -> void:
+	var campaign = load("res://scripts/sim/campaign.gd")
+	var s = load("res://tests/noot_tests.gd").new().city()
+	s.teodor.state = "met"
+	var c: Dictionary = campaign.Data.recruit("brisa")
+	var flags := ["walked", "betrayed", "lied", "confessed", "sold", "fell"]
+	var reports := [c.walks, campaign.STRAIN_BETRAYAL % c.name, campaign.LIE_DISCOVERED % c.name,
+			campaign.CONFESSION_LEFT % c.name, c.sold_line, campaign.RAID_BETRAYAL % c.name]
+	# Allowed flags by report mask. A walkout can follow a lie or a successful confession.
+	var allowed := {
+		0: {1: "walked", 5: "walked", 13: "walked", 2: "betrayal"},
+		1: {1: "walked", 5: "walked", 13: "walked"},
+		2: {2: "betrayal"},
+		4: {4: "found_out"}, 8: {4: "confess_left"},
+		32: {2: "betrayal"},
+		34: {2: "betrayal"}}
+	for report in range(64):
+		s.report.clear()
+		for i in reports.size():
+			if report & (1 << i):
+				s.report.append(reports[i])
+		for mask in range(64):
+			var r := {"state": "lost"}
+			for i in flags.size():
+				r[flags[i]] = bool(mask & (1 << i))
+			s.recruits.brisa = r
+			var wanted: String = allowed.get(report, {}).get(mask, "")
+			for beat in ["walked", "betrayal", "found_out", "confess_left"]:
+				var pending := {"nodes": ["honest_no", "brisa_" + beat], "line": 0}
+				check(Story.valid_reply(s, pending) == (beat == wanted), "report %d flags %d beat %s" % [report, mask, beat])

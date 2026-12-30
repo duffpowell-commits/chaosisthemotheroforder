@@ -39,7 +39,11 @@ TEODOR: You've been listening in the depot. People notice who listens.
 == honest
 set choice = "honest"
 YOU: We want the yards back. Not burned. Back.
+if wait_for_aid -> END
 if aid_runs >= 2 -> honest_yes
+-> honest_no
+
+== honest_no
 TEODOR: Everyone wants something back.
 TEODOR: Words are cheap at two in the morning. Show me, don't tell me.
 > He means the depot. He means his people eating.

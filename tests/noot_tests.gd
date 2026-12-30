@@ -9,6 +9,7 @@ const Campaign = preload("res://scripts/sim/campaign.gd")
 const Bot = preload("res://scripts/sim/campaign_bot.gd")
 const Data = preload("res://scripts/sim/data.gd")
 const Battle = preload("res://scripts/tactics/battle.gd")
+const FightHud = preload("res://scripts/tactics/fight_hud.gd")
 
 var harness: Object
 
@@ -2301,3 +2302,207 @@ func test_painted_mark_batch_tracks_motion_and_visibility() -> void:
 	batch.update(pieces)
 	check(not batch.output.visible, "no stale rings when the last unit leaves")
 	parent.free()
+
+
+func test_teodor_walkout_uses_betrayed_portrait_in_both_lights() -> void:
+	var s := coalition()
+	var game = load("res://scripts/ui/game.gd").new()
+	game.s = s
+	check(game._portrait_for("TEODOR").ends_with("teodor_resolved_cold.png"), "trusted ally before the walkout")
+	var before := Story.recruits_before(s)
+	Campaign.strain(s, "teodor", Campaign.STRAIN_WALKS)
+	week(s, [])
+	check("teodor_walked" in Story.city_post_beats(before, s, []), "Teodor speaks as he leaves")
+	for tone in ["cold", "warm"]:
+		if tone == "warm":
+			for d in s.districts.values():
+				d.status = "free"
+		var path := "res://assets/portraits/teodor_betrayed_%s.png" % tone
+		check(ResourceLoader.exists(path) and game._portrait_for("TEODOR") == path, "walkout portrait in %s light" % tone)
+	game.free()
+
+
+func test_teodor_honest_talk_counts_city_aid_after_the_yards() -> void:
+	var s := city()
+	var meet := [act("meet", 0, "", "", "teodor")]
+	week(s, meet)
+	var node: String = Story.city_pre_scenes(s, meet)[0].node
+	var who := Story.who_of(node)
+	for n in [1, 2]:
+		var aid := [act("aid", 0, "rail_yards")]
+		check(Campaign.validate(s, aid) == "", "the city can send aid to the Rail Yards")
+		week(s, aid)
+		check(s.districts.rail_yards.aid_runs == n and s.zones.depot.aid_runs == 0, "only district aid advances")
+		var scene := play_scene(node, Story.context_for(s, who))
+		check(scene[1].choice == "honest", "the honest choice is unchanged")
+		check(scene[2].contains("The flour came twice.") == Campaign.trust_ok(s, "teodor"), "Teodor responds to %d city aid runs" % n)
+		meet[0].choice = scene[1].choice
+	week(s, meet)
+	check(s.teodor.state == "ally" and s.teodor.path == "trust", "the two deliveries earned his trust")
+	var yards := Campaign.new_run(5)
+	yards.zones.depot.aid_runs = 2
+	check(play_scene("talk", Story.context_for(yards, who))[2].contains("The flour came twice."), "opening weeks still use depot aid")
+
+
+func test_teodor_reply_waits_only_for_earlier_city_aid() -> void:
+	var s := city()
+	s.teodor.state = "met"
+	s.districts.rail_yards.aid_runs = 1
+	var aid := act("aid", 0, "rail_yards")
+	var meet := act("meet", 1, "", "", "teodor")
+	check(Story.waiting_meeting(s, [meet, aid]).is_empty(), "later deliveries cannot affect this reply")
+	check(Story.waiting_meeting(s, [act("aid", 0, "saltmarket"), meet]).is_empty(), "another district cannot earn his trust")
+	var ctx := Story.context_for(s, Story.who_of("talk"))
+	ctx.wait_for_aid = Story.waiting_meeting(s, [aid, meet]) == meet
+	var talk := play_scene("talk", ctx)
+	check(talk[1].choice == "honest" and talk[2].contains("We want the yards back."), "the player still makes the honest offer")
+	for reply in ["honest_yes", "honest_no"]:
+		var lines: String = play_scene(reply, ctx)[2]
+		check(not lines.is_empty() and not talk[2].contains(lines), "the answer waits for the result: " + reply)
+	s.districts.rail_yards.aid_runs = 2
+	check(Story.waiting_meeting(s, [aid, meet]).is_empty(), "earned trust needs no delay")
+
+
+func test_teodor_waits_for_ordered_aid_across_an_operation() -> void:
+	var s := city(2, {"difficulty": "story"})
+	s.week = 9
+	s.teodor.state = "met"
+	s.districts.rail_yards.aid_runs = 1
+	var aid := act("aid", 2, "rail_yards")
+	var meet := act("meet", 1, "", "", "teodor")
+	var op := act("op", 3, "saltmarket")
+	check(Campaign.validate(s, [aid, meet, op]) == "", "week 9 can include aid, the visit and Permit Office")
+	check(Story.waiting_meeting(s, [aid, meet, op]) == meet, "the operation must not force a premature reply")
+	check(Story.waiting_meeting(s, [meet, aid, op]).is_empty(), "later aid does not defer the answer")
+
+
+func test_saved_teodor_queue_is_a_single_ordered_reply() -> void:
+	var s := city()
+	s.teodor.state = "met"
+	check(Story.valid_reply(s, {"nodes": ["honest_no"], "line": 3}), "last refusal line can resume")
+	s.ending = "fallen"
+	check(not Story.valid_reply(s, {"nodes": ["honest_no"], "line": 0}), "fatal operation never reached the meeting")
+	s.ending = ""
+	Campaign._joins(s, "teodor", "trust", "high")
+	var queue := ["honest_yes", "joined_trust"]
+	check(Story.valid_reply(s, {"nodes": queue, "line": 0}), "acceptance leads to the joining scene")
+	for bad in [null, {}, {"nodes": queue, "line": -1}, {"nodes": queue, "line": 4}, {"nodes": queue, "line": "0"}]:
+		check(not Story.valid_reply(s, bad), "invalid reply position or structure")
+	for tail in ["honest_yes", "honest_no", "joined_trust", "talk", "kell_open", null, 7, {}, []]:
+		check(not Story.valid_reply(s, {"nodes": queue + [tail], "line": 0}), "reject invalid tail before playing any line")
+	Campaign._joins(s, "brisa", "trust", "high")
+	s.flags.scene_kell_open = true
+	var beats := queue + ["brisa_joined_trust", "kell_open"]
+	check(Story.valid_reply(s, {"nodes": beats, "line": 1}), "preserve the other recruit and district scene")
+
+
+func test_square_takeover_only_answers_an_executed_meeting() -> void:
+	for order in ["win", "before", "after"]:
+		var s := city(2)
+		_open_all(s)
+		s.act = 3
+		s.teodor.state = "met"
+		s.districts.rail_yards.aid_runs = 1
+		var aid := act("aid", 2, "rail_yards")
+		var meet := act("meet", 1, "", "honest", "teodor")
+		var square := act("op" if order == "win" else "seize", 3, "continuity_square")
+		var plan := [square, aid, meet] if order == "before" else [aid, meet, square]
+		week(s, plan, won("the_square") if order == "win" else {})
+		check(s.phase == "republic", "the Square fell")
+		check(Story.teodor_answer(s) == ("honest_yes" if order == "after" else ""), "answer only after the meeting: " + order)
+
+
+func test_saved_walkout_cannot_be_replayed_as_a_different_loss() -> void:
+	var s := city()
+	s.teodor.state = "met"
+	Campaign._joins(s, "brisa", "trust", "high")
+	Campaign.strain(s, "brisa", Campaign.STRAIN_WALKS)
+	Campaign._coalition_strain(s)
+	for beat in ["walked", "betrayal", "found_out", "confess_left"]:
+		var pending := {"nodes": ["honest_no", "brisa_" + beat], "line": 0}
+		check(Story.valid_reply(s, pending) == (beat == "walked"), "only the recorded walkout can replay: " + beat)
+
+
+func test_named_cast_uses_full_colour_portraits_in_dialogue_and_endings() -> void:
+	var game = load("res://scripts/ui/game.gd").new()
+	game.s = city()
+	for id in ["ilse", "dov", "renata", "sami", "oren", "lida", "pell", "yusra"]:
+		var path := "res://assets/portraits/%s_cold.png" % id
+		var speaker: String = id.to_upper()
+		var who: String = id.capitalize()
+		check(ResourceLoader.exists(path) and Story.portrait(speaker) == path, "cast portrait for " + who)
+		check(game._portrait_for(speaker) == path and game.face_of(who) == path, "both frames for " + who)
+		check(game._tint_for(speaker) == Color.WHITE and game._tint_for(who) == Color.WHITE, "full colour for " + who)
+	check(game._tint_for("BRISA") != Color.WHITE, "retain the stand-in tint for Brisa")
+	game.free()
+
+
+func test_saved_gate_four_and_report_positions() -> void:
+	var s := city()
+	Campaign._joins(s, "teodor", "trust", "high")
+	var nodes := ["honest_yes", "joined_trust"]
+	for line in 6:
+		check(Story.valid_reply(s, {"nodes": nodes, "scene": 1, "line": line}), "Gate 4 line %d" % line)
+	check(Story.valid_reply(s, {"nodes": nodes, "scene": 2, "line": 0}), "report before dismissal")
+	for pos in [[-1, 0], [3, 0], [1, -1], [1, 6], [2, 1], [null, 0], ["1", 0], [true, 0], [1, "2"]]:
+		check(not Story.valid_reply(s, {"nodes": nodes, "scene": pos[0], "line": pos[1]}), "reject invalid cursor")
+	for scene in [1, 2, 3]:
+		check(not Story.valid_reply(s, {"nodes": nodes + ["honest_no"], "scene": scene, "line": 0}), "validate even a completed queue")
+	s.flags.scene_kell_open = true
+	check(Story.valid_reply(s, {"nodes": nodes + ["kell_open"], "scene": 2, "line": 6}), "Kell branch with Teodor")
+
+
+## In a fight Ilse, Renata and Yusra all wore Mara's face, and Dov and Oren Teodor's: everybody with a portrait has their own.
+func test_everyone_wears_their_own_face_in_a_fight() -> void:
+	var t = load("res://scripts/tactics/tactical.gd").new()
+	var seen := {}
+	for c in Data.cast():
+		if c.get("kind", "") != "cast" or str(c.get("portrait", "")) == "":
+			continue
+		var u := Battle.Unit.new()
+		u.side = Battle.US
+		u.name = str(c.get("short", c.name))
+		var f: Array = t._cast_face(u)
+		check(not seen.has(f[0]), "%s looks like %s" % [u.name, seen.get(f[0], "")])
+		seen[f[0]] = u.name
+		check(ResourceLoader.exists(FightHud.FACE % f[0]) and f[1] == Color.WHITE, "%s's own colours" % u.name)
+	check(seen.size() == 8, "all eight (%d)" % seen.size())
+	t.free()
+
+
+## And their own body: thirteen recruits walked round as Mara, Kesh, Teodor or You with a tint.
+func test_every_recruit_has_a_body_of_their_own() -> void:
+	var t = load("res://scripts/tactics/tactical.gd").new()
+	var many := 0
+	for c in Data.cast():
+		if c.id in ["you", "mara", "kesh", "teodor"]:
+			continue
+		var u := Battle.Unit.new()
+		u.side = Battle.US
+		u.name = c.name
+		check(t._cast_look(u) == c.id, "%s's own skin and clothes" % c.name)
+		check(ResourceLoader.exists("res://assets/painted/cast/%s_low.png" % c.id), "%s on GRAPHICS LOW" % c.name)
+		u.defected = true
+		check(t._cast_look(u) == "", "a guard who came over is nobody's double")
+		many += 1
+	check(many == 13, "thirteen recruits (%d)" % many)
+	t.free()
+
+
+## The city's YOUR PEOPLE list: an inked face for everyone with a portrait, not a letter (tools/districts/faces.py).
+func test_everyone_with_a_portrait_has_an_inked_face_on_the_city() -> void:
+	for c in Data.cast():
+		var p := str(c.get("portrait", ""))
+		check(p != "" and ResourceLoader.exists("res://assets/ui/districts/faces/%s.png" % p.get_file().get_basename()), "%s has an inked face" % c.name)
+
+
+## A body's picture only fits the body it was painted for (Codex, PR #62: Oren wore Teodor's on Duff's).
+func test_every_painted_body_is_on_the_body_it_was_painted_for() -> void:
+	var tool := FileAccess.get_file_as_string("res://tools/painted/people.py")
+	var row := RegEx.create_from_string("\"(\\w+)\":\\s+dict\\(body=\"(\\w+)\"")
+	var seen := 0
+	for m in row.search_all(tool):
+		var c: Dictionary = Data.cast().filter(func(x): return x.id == m.get_string(1))[0]
+		check(c.model == m.get_string(2), "%s is painted for %s's body and stands in %s's" % [c.name, m.get_string(2), c.model])
+		seen += 1
+	check(seen == 13, "all thirteen (%d)" % seen)

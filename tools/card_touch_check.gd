@@ -560,5 +560,26 @@ func _run() -> void:
 		expect(mover.pos != from, "after Pause -> Resume a tap on a blue tile moves %s (%s -> %s)" % [mover.name, from, mover.pos])
 
 	await _hands_on_the_map()
+	await _nothing_on_the_buttons()
 	print("CARD TOUCH PASS" if ok else "CARD TOUCH FAIL")
 	quit(0 if ok else 1)
+
+
+## Vig, PR #61: the grey EXIT label sat on the news lines and the hearts. Wherever the south edge lands on the screen,
+## it stays off the news, the faces and the buttons, also with eight people in the row.
+func _nothing_on_the_buttons() -> void:
+	var font: Font = t._map_font()
+	t.log_label.text = "Riot 12 drops his rifle and puts his hands up\nMore police come down from the north"
+	for i in 5:
+		var more: Button = t.squad_row.get_child(0).duplicate()
+		t.squad_row.add_child(more)
+	await _frames(3)
+	var vp: Vector2 = t.get_viewport().get_visible_rect().size
+	var on := {"news": 0, "faces": 0, "buttons": 0}
+	for x in range(0, int(vp.x), 40):
+		for y in range(int(vp.y) - 220, int(vp.y) + 60, 20):
+			var r: Rect2 = t._marker_layout(font, Vector2(x, y), "▼ EXIT (AFTER THE JOB)")[0]
+			on.news += int(r.intersects(t._news_rect()))
+			on.faces += int(r.intersects(t._faces_rect()))
+			on.buttons += int(r.intersects(t.end_btn.get_global_rect()) or r.intersects(t.acts.get_global_rect()))
+	expect(on.news + on.faces + on.buttons == 0, "the EXIT label keeps off the news, the faces and the buttons %s" % str(on))
