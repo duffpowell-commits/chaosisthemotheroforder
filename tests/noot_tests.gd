@@ -2092,6 +2092,27 @@ func test_the_painted_cast_is_light_and_brings_no_heavy_pictures() -> void:
 		check(deps.is_empty(), "%s.scn pulls in nothing else, above all not the 2K Meshy pictures: %s" % [who, deps])
 
 
+## The phone app and the browser copy leave out the old comic street and the models it used. That's only safe while every
+## fight has a painted yard (the test above counts them), and the clips the painted people move with still go in.
+func test_the_old_street_stays_home_and_no_fight_needs_it() -> void:
+	var cfg := ConfigFile.new()
+	check(cfg.load("res://export_presets.cfg") == OK, "export presets load")
+	for p in ["preset.0", "preset.1"]:
+		var out: PackedStringArray = str(cfg.get_value(p, "exclude_filter", "")).split(",", false)
+		var left_out := func(path: String) -> bool:
+			for f in out:
+				if path.trim_prefix("res://").match(f.strip_edges()):
+					return true
+			return false
+		check(left_out.call("res://assets/polyhaven/hdri/night.hdr"), "%s: the old street stays home" % p)
+		check(left_out.call("res://assets/characters/meshy/guard.glb"), "%s: so do the heavy models" % p)
+		for clip in load("res://scripts/render_test.gd").MESHY_CLIPS:
+			check(not left_out.call("res://assets/characters/meshy/clips/%s.res" % clip), "%s: ships the %s clip" % [p, clip])
+		for kind in ["duff", "mara", "kesh", "teodor", "guard"]:
+			check(not left_out.call(PaintedYard.CAST + kind + ".scn"), "%s: ships painted %s" % [p, kind])
+
+
+
 func test_painted_shaders_say_what_their_colours_mean() -> void:
 	# Android's renderer works in linear light, the browser's doesn't. A shader that skips paint() looks right in one only.
 	for f in DirAccess.get_files_at("res://shaders/painted"):

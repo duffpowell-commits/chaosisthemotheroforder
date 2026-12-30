@@ -73,3 +73,7 @@ Every fight has its own yard, on its own map. `PLACES` in `scripts/painted/paint
 6. What everybody holds is drawn as one batch with room for 64 from the start. It never makes itself a new buffer in the middle of a fight.
 
 The old street is only used by the test skirmish now.
+
+The old comic street (`assets/polyhaven/`), its mannequin clips (`assets/animations/`) and the heavy models are left out of the
+phone app and the browser copy (`export_presets.cfg`, `test_the_old_street_stays_home_and_no_fight_needs_it`): about 17 MB nothing
+loaded any more. They stay in the repo for the skirmish renders and for rebuilding the cast. A fight without a yard of its own gets the Signal Box's.

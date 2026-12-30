@@ -22,6 +22,7 @@ const Poster = preload("res://scripts/ui/poster.gd")
 const FightHud = preload("res://scripts/tactics/fight_hud.gd")
 const GroundMarks = preload("res://scripts/tactics/ground_marks.gd")
 const PaintedYard = preload("res://scripts/painted/painted_yard.gd")
+const OLD_STREET := "res://assets/polyhaven/hdri/night.hdr"
 
 const C_FG := Color("e7e3da")
 const C_MUTED := Color("9b988f")
@@ -141,7 +142,9 @@ var tip_label: Label              # 8.5 pass: one-time tips (?, Wavering, ALARM,
 
 func _ready() -> void:
 	rng.seed = 7
-	if PaintedYard.covers(_mission_ahead()):
+	# The old comic street isn't shipped (export_presets.cfg): only the skirmish renders in this repo still use it. Any fight
+	# without a yard of its own, like a very old save, gets the Signal Box's.
+	if PaintedYard.covers(_mission_ahead()) or not ResourceLoader.exists(OLD_STREET):
 		painted = PaintedYard.new()
 		_build_painted_air()
 	else:
