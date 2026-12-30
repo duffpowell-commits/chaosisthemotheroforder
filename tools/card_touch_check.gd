@@ -561,6 +561,8 @@ func _run() -> void:
 
 	await _hands_on_the_map()
 	await _nothing_on_the_buttons()
+	await _exit_beside_the_people()
+	await _exit_while_the_camera_moves()
 	print("CARD TOUCH PASS" if ok else "CARD TOUCH FAIL")
 	quit(0 if ok else 1)
 
@@ -583,3 +585,123 @@ func _nothing_on_the_buttons() -> void:
 			on.faces += int(r.intersects(t._faces_rect()))
 			on.buttons += int(r.intersects(t.end_btn.get_global_rect()) or r.intersects(t.acts.get_global_rect()))
 	expect(on.news + on.faces + on.buttons == 0, "the EXIT label keeps off the news, the faces and the buttons %s" % str(on))
+
+
+## Vig, PR #62: at the Garden Party the EXIT label ran through the ring under Corvina's feet, and one guard's "?" stood right
+## against the next guard's tag ("MARKSMAN ? ?"). Our people stand along the south edge, the guards in a knot.
+func _exit_beside_the_people() -> void:
+	var ours: Array = t.battle.alive_units("us")
+	var free := []
+	for row in [t.Battle.H - 1, t.Battle.H - 2]:
+		for x in range(2, t.Battle.W - 2):
+			if t.battle.standable(Vector2i(x, row)):
+				free.append(Vector2i(x, row))
+	free.sort_custom(func(a, b): return absi(a.x - t.Battle.W / 2) < absi(b.x - t.Battle.W / 2))
+	var touched := 0
+	var seen := 0
+	for shift in 6:   # where they stand along the edge
+		for i in ours.size():
+			ours[i].pos = free[(i * 2 + shift) % free.size()]
+			t.unit_nodes[ours[i]].position = t.to_world(ours[i].pos)
+		t._refresh()
+		t._frame_camera(true)
+		await _frames(2)
+		if t.cam_tween:
+			t.cam_tween.custom_step(1.0)
+		await _frames(3)
+		var marks: Array[Rect2] = t.goal_marker_rects()
+		var exit: Rect2 = marks[marks.size() - 1]
+		for u in ours:
+			seen += 1
+			for a in 12:
+				if exit.has_point(t.cam.unproject_position(t.to_world(u.pos) + Vector3(cos(a * PI / 6), 0.05, sin(a * PI / 6)) * 0.45)):
+					touched += 1
+					break
+	expect(seen > 0 and touched == 0, "the EXIT label stays off the rings of whoever stands along the edge (%d of %d touched)" % [touched, seen])
+	var guards: Array = t.battle.alive_units("regime")
+	var close := 0
+	var tagged := 0
+	for back in range(3, 8):   # a knot of them in front of our people, a row further off each time
+		var spots := []
+		for dy in 3:
+			for dx in range(-2, 3):
+				var at := Vector2i(t.Battle.W / 2 + dx, t.Battle.H - 1 - back - dy)
+				if t.battle.standable(at):
+					spots.append(at)
+		for i in guards.size():
+			guards[i].pos = spots[(i * 2 + back) % spots.size()]
+			guards[i].state = t.Battle.PATROL
+			t.unit_nodes[guards[i]].position = t.to_world(guards[i].pos)
+		t._refresh()
+		await _frames(4)
+		var tags: Array[Rect2] = t.drawn_tags
+		tagged += tags.size() - ours.size()
+		for i in tags.size():
+			for j in range(i + 1, tags.size()):
+				close += int(tags[i].grow_individual(6, 0, 6, 0).intersects(tags[j]))
+	expect(tagged >= 10, "the guards in the knot were tagged (%d)" % tagged)
+	expect(close == 0, "two tags side by side have room between them (%d pairs without)" % close)
+
+
+## Vig, PR #63: tapping Brisa, Juno and Reyk one after another made the camera zoom, and for a moment EXIT lay across a ring:
+## everything written on the board was laid out from where the camera had been a frame before. A phone's shape (844x390); our
+## people picked one after another, two of them far off, and every picture on the way is looked at, as it is drawn.
+func _exit_while_the_camera_moves() -> void:
+	var was: Vector2i = root.size
+	root.size = Vector2i(844, 390)
+	await _frames(3)
+	var ours: Array = t.battle.alive_units("us")
+	var edge: int = t.Battle.H - 1
+	var mid: int = t.Battle.W / 2
+	var seen := 0
+	var moving := 0
+	var on_a_ring := 0
+	var late := 0.0
+	var gone := 0
+	var from := [t.cam.global_transform]
+	var note := func(): from[0] = t.cam.global_transform
+	t.overlay.draw.connect(note)
+	# About twenty pictures a game second on any machine: a fast one waits, a slow one gets slower time.
+	Engine.max_fps = 20
+	await _frames(4)
+	Engine.time_scale = clampf(0.05 / maxf(t.get_process_delta_time(), 0.001), 0.1, 1.0)
+	for spots in [[Vector2i(mid - 1, edge), Vector2i(mid + 1, edge), Vector2i(2, 3), Vector2i(t.Battle.W - 3, edge - 1)],
+			[Vector2i(mid, edge), Vector2i(mid - 3, edge - 1), Vector2i(t.Battle.W - 2, 4), Vector2i(mid + 3, edge)],
+			[Vector2i(mid + 2, edge), Vector2i(1, edge), Vector2i(mid, 2), Vector2i(mid - 1, edge - 1)]]:
+		for i in ours.size():
+			var at: Vector2i = spots[i % spots.size()]
+			for dx in [0, 1, -1, 2, -2, 3, -3]:   # the nearest free place in that row
+				var near := at + Vector2i(dx, 0)
+				if t.battle.standable(near) and not ours.slice(0, i).any(func(u): return u.pos == near):
+					at = near
+					break
+			ours[i].pos = at
+			t.unit_nodes[ours[i]].position = t.to_world(at)
+		t._refresh()
+		await _frames(2)
+		for turn in 2:
+			for i in ours.size():
+				t._select(ours[i])
+				for k in (2 if turn == 0 else 9):   # quickly first, then letting it arrive
+					await process_frame   # the start of the next one: everything is as it was drawn (a build machine draws no pictures to wait for)
+					seen += 1
+					late = maxf(late, from[0].origin.distance_to(t.cam.global_position))
+					moving += int(t._camera_moving())
+					if not t.drawn_exit.has_area():
+						gone += 1
+						continue
+					for u in ours:
+						var hit := false
+						for a in 16:
+							var out := Vector3(cos(a * PI / 8), 0, sin(a * PI / 8)) * 0.45
+							hit = hit or t.drawn_exit.has_point(t.cam.unproject_position(t.ring_nodes[u][0].global_position + out))
+						on_a_ring += int(hit)
+	Engine.time_scale = 1.0
+	Engine.max_fps = 0
+	t.overlay.draw.disconnect(note)
+	expect(moving >= 6, "the camera was on its way in some of the pictures (%d of %d)" % [moving, seen])
+	expect(late < 0.001, "what is written on the board is laid out from where the camera is now (%.2f m behind)" % late)
+	expect(on_a_ring == 0, "EXIT crosses nobody's ring while the camera moves (%d times in %d pictures)" % [on_a_ring, seen])
+	expect(gone * 5 <= seen, "and it is there to read (missing from %d of %d)" % [gone, seen])
+	root.size = was
+	await _frames(3)

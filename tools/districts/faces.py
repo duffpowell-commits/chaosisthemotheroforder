@@ -9,7 +9,9 @@ SRC = {  # name: (portrait, centre x, centre y, half width) in fractions of the 
     "duff_neutral_warm": (.5, .30, .24), "mara_calm_warm": (.5, .30, .24), "kesh_suspicious_warm": (.5, .30, .24), "teodor_guarded_warm": (.5, .30, .24),
     "mara_worried_warm": (.5, .30, .24), "kesh_scared_warm": (.5, .30, .24), "teodor_betrayed_cold": (.5, .30, .24), "mara_calm_cold": (.5, .30, .24), "duff_tired_cold": (.5, .30, .24),
     "ilse_cold": (.50, .285, .27), "dov_cold": (.48, .28, .27), "renata_cold": (.51, .28, .27), "sami_cold": (.48, .275, .27), "oren_cold": (.44, .27, .26),
-    "lida_cold": (.50, .275, .27), "pell_cold": (.49, .275, .27), "yusra_cold": (.49, .275, .27)}
+    "lida_cold": (.50, .275, .27), "pell_cold": (.49, .275, .27), "yusra_cold": (.49, .275, .27),
+    "brisa_cold": (.50, .28, .27), "reyk_cold": (.48, .28, .27), "pryce_hall_cold": (.49, .30, .27),
+    "juno_cold": (.51, .28, .29), "corvina_cold": (.53, .28, .28)}
 N, OUT = 640, 192
 def cut(name, box):
     im = Image.open(f"{ROOT}/assets/portraits/{name}.png").convert("RGB"); w, h = im.size; cx, cy, r = box; r *= w

@@ -43,7 +43,7 @@ const CHOICES := {}
 
 ## Display names for dialogue speakers.
 const SPEAKERS := {"YOU": "You", "TEODOR": "Teodor", "MARA": "Mara", "KESH": "Kesh", "ANCHOR": "The Anchor",
-	"BRISA": "Brisa", "JUNO": "Juno", "REYK": "Reyk", "CORVINA": "Mother Corvina", "PRYCE": "Pryce-Hall"}
+	"BRISA": "Brisa", "JUNO": "Juno", "REYK": "Reyk", "CORVINA": "Mother Corvina", "PRYCE": "Pryce-Hall", "PRYCE-HALL": "Pryce-Hall"}
 
 const ZONE_NAMES := {"dorms": "The Dormitories", "depot": "The Freight Depot"}
 

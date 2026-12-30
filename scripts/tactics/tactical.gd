@@ -1274,6 +1274,7 @@ func _frame_camera(must := false) -> void:
 	cam_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
 	cam_tween.tween_property(cam, "position", goal, 0.45)
 	cam_tween.tween_property(cam, "quaternion", look.get_rotation_quaternion(), 0.45)
+	cam_tween.pause()   # _process steps it
 
 
 ## Every guard in the picture, as a box on the screen from where the camera is now.
@@ -1508,6 +1509,10 @@ static func _place_tag(r: Rect2, placed: Array[Rect2], dir: int) -> Rect2:
 
 func _process(delta: float) -> void:
 	super(delta)
+	# The camera goes first, by hand. Tweens run after _process and after the drawing, so names, EXIT and the pill were laid
+	# out from where it had been a picture earlier, up to 2.5 m off on a slow phone (Vig, PR #63).
+	if _camera_moving():
+		cam_tween.custom_step(delta)
 	_lift_shade()
 	_keep_coach_clear()
 	_keep_tip_clear()
@@ -1517,6 +1522,8 @@ func _process(delta: float) -> void:
 	_update_rigs()
 	_update_bodies()
 	_update_rings()
+	_exit_frame = -1           # the pill and the tip asked before the rings moved: look again for the picture itself
+	_marker_cache_frame = -1
 	_update_beams()
 	if painted != null:
 		ring_batch.update(ring_nodes)
@@ -1591,8 +1598,60 @@ func _draw_goal_markers() -> void:
 	if not aired and battle.box.x >= 0:
 		var at := cam.unproject_position(to_world(battle.box) + Vector3(0, 2.4, 0))
 		_marker(font, at, "▣ %s %d/%d" % [_obj("marker", "UPLOAD HERE"), battle.upload, battle.upload_turns], Color(1.0, 0.7, 0.35))
-	var mid := cam.unproject_position(to_world(Vector2i(Battle.W / 2, Battle.H - 1)) + Vector3(0, 0.05, 0.6))
-	_marker(font, mid, ("▼ EXIT" + ("" if aired else _exit_note())).to_upper(), C_GOOD if aired else C_MUTED)
+	var exit := ("▼ EXIT" + ("" if aired else _exit_note())).to_upper()
+	var way := _exit_at(font)
+	drawn_exit = Rect2() if way == Vector2.INF else _marker_layout(font, way, exit)[0]
+	if way != Vector2.INF:
+		_marker(font, way, exit, C_GOOD if aired else C_MUTED)
+
+
+var drawn_exit := Rect2()   # where EXIT was written in the last picture (tests read it); empty = there was no room
+var _exit_spot := Vector2.INF
+var _exit_frame := -1
+var _exit_slot := Vector2(0, 0.6)   # along the edge and out from it, in metres
+var _exit_stand := []            # where everybody stood when that place was picked
+
+
+## Where EXIT is written: the middle of the south edge, or the nearest place along it that crosses nobody's ring (Vig, PR #62).
+## Once written it stays there while the camera moves, unless a ring comes under it; it looks for the middle again when
+## somebody has moved (Vig, PR #63). Vector2.INF: a ring everywhere, so it isn't written in this picture.
+func _exit_at(font: Font) -> Vector2:
+	if _exit_frame == Engine.get_process_frames():
+		return _exit_spot
+	_exit_frame = Engine.get_process_frames()
+	var rings: Array[Rect2] = []
+	var stand := []
+	for u in battle.units:
+		if not u.alive() or not ring_nodes.has(u) or not ring_nodes[u][0].visible:
+			continue
+		stand.append(u.pos)
+		var n: Node3D = ring_nodes[u][0]
+		var r := Rect2(cam.unproject_position(n.global_position), Vector2.ZERO)
+		for d in [Vector3(0.48, 0, 0), Vector3(-0.48, 0, 0), Vector3(0, 0, 0.48), Vector3(0, 0, -0.48)]:
+			r = r.expand(cam.unproject_position(n.global_position + d))
+		if u.facing != Vector2i.ZERO:   # the arrow on it
+			r = r.expand(cam.unproject_position(n.global_transform * Vector3(0, 0, -0.78)))
+		rings.append(r)
+	var text := ("▼ EXIT" + ("" if battle.objective_done() or battle.crowd_broken else _exit_note())).to_upper()
+	var edge := to_world(Vector2i(Battle.W / 2, Battle.H - 1)) + Vector3(0, 0.05, 0)
+	var slots: Array[Vector2] = []
+	if stand == _exit_stand:
+		slots.append(_exit_slot)
+	_exit_stand = stand
+	for z in [0.6, 1.3, 2.0]:
+		for i in range(Battle.W * 2 - 1):
+			slots.append(Vector2((i + 1) / 2 * 0.5 * (1 if i % 2 == 0 else -1), z))
+	for slot in slots:
+		_exit_spot = cam.unproject_position(edge + Vector3(slot.x, 0, slot.y))
+		if not _hits(_marker_layout(font, _exit_spot, text)[0], rings):
+			_exit_slot = slot
+			return _exit_spot
+	_exit_spot = Vector2.INF
+	return _exit_spot
+
+
+func _camera_moving() -> bool:
+	return cam_tween != null and cam_tween.is_valid()
 
 
 func _marker(font: Font, at: Vector2, t: String, col: Color) -> void:
@@ -1668,8 +1727,9 @@ func _goal_marker_rects_now() -> Array[Rect2]:
 	if not aired and battle.box.x >= 0:
 		var at := cam.unproject_position(to_world(battle.box) + Vector3(0, 2.4, 0))
 		out.append(_marker_layout(font, at, "▣ %s %d/%d" % [_obj("marker", "UPLOAD HERE"), battle.upload, battle.upload_turns])[0])
-	var mid := cam.unproject_position(to_world(Vector2i(Battle.W / 2, Battle.H - 1)) + Vector3(0, 0.05, 0.6))
-	out.append(_marker_layout(font, mid, ("▼ EXIT" + ("" if aired else _exit_note())).to_upper())[0])
+	var way := _exit_at(font)
+	if way != Vector2.INF:
+		out.append(_marker_layout(font, way, ("▼ EXIT" + ("" if aired else _exit_note())).to_upper())[0])
 	return out
 
 
@@ -1928,7 +1988,7 @@ func _draw_tags() -> void:
 			if not _hits(r, placed):
 				break
 			r = _clamp_tag(_place_tag(r, placed, 1 if r.position.y < (TOP_H + vh - BOTTOM_H) / 2.0 else -1), vw, vh)
-		placed.append(r)
+		placed.append(r.grow_individual(8, 0, 8, 0))   # room beside it: "MARKSMAN ? ?" was two guards (Vig, PR #62)
 		drawn_tags.append(r)
 		var ring: Color = C_RING_US if u.side == Battle.US else (C_RING_WAVER if u.wavering else C_RING_REGIME)
 		var feet := cam.unproject_position(_feet(u))
