@@ -1342,8 +1342,8 @@ func _fits(at: Vector3, target: Vector3, pts: Array[Vector2i]) -> bool:
 	var right := acts.get_global_rect().merge(end_btn.get_global_rect()).grow(34)
 	for p in pts:
 		var w := to_world(p) + Vector3(0, _ground(p), 0)
-		for y in [0.0, 1.9]:
-			var q := w + Vector3(0, y, 0)
+		for off: Vector3 in [Vector3.ZERO, Vector3(0, 1.9, 0), Vector3(-0.5, 0, 0), Vector3(0.5, 0, 0), Vector3(0, 0, 0.5)]:   # feet, head, and the ring round the feet
+			var q := w + off
 			if cam.is_position_behind(q):
 				return false
 			var at_px := cam.unproject_position(q)
@@ -1596,6 +1596,23 @@ func _marker(font: Font, at: Vector2, t: String, col: Color) -> void:
 	overlay.draw_string(font, Vector2(r.position.x + 5, r.position.y + 18), m[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
 
 
+## The last two lines of news, as wide as they are written.
+func _news_rect() -> Rect2:
+	if log_label == null or log_label.text == "" or not log_label.visible:
+		return Rect2()
+	var f := log_label.get_theme_font("font")
+	var w := 0.0
+	for line in log_label.text.split("\n"):
+		w = maxf(w, f.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, log_label.get_theme_font_size("font_size")).x)
+	return Rect2(log_label.global_position, Vector2(minf(w, log_label.size.x) + 8.0, log_label.size.y))
+
+
+## Our people's buttons, with the hearts over them.
+func _faces_rect() -> Rect2:
+	var r := squad_row.get_global_rect()
+	return Rect2(r.position - Vector2(0, 28), r.size + Vector2(0, 28))
+
+
 ## Where a map marker's box lands: [Rect2, text]. Off the play area (the camera follows the squad) it's
 ## pinned to the nearest edge with an arrow. Tags and the coach pill keep clear of these boxes.
 func _marker_layout(font: Font, at: Vector2, t: String) -> Array:
@@ -1607,9 +1624,17 @@ func _marker_layout(font: Font, at: Vector2, t: String) -> Array:
 	at.y = clampf(at.y, TOP_H + 26, vp.y - BOTTOM_H - 8)
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 	at.x = clampf(at.x, w / 2 + glass + 4, vp.x - _right() - w / 2 - 12)
-	if log_label.text != "" and at.y > log_label.global_position.y:
-		at.x = maxf(at.x, side_px + 340.0 + w / 2)   # the last two lines of news are written there
-	return [Rect2(at.x - w / 2 - 5, at.y - 18, w + 10, 23), t]
+	var r := Rect2(at.x - w / 2 - 5, at.y - 18, w + 10, 23)
+	var faces := _faces_rect().grow(4)   # not on the hearts over our people...
+	if r.intersects(faces):
+		r.position.y = faces.position.y - r.size.y
+	var news := _news_rect().grow(4)     # ...nor on the last two lines of news: beside them, or over them if there's no room
+	if news.has_area() and r.intersects(news):
+		if news.end.x + r.size.x < vp.x - _right() - 12:
+			r.position.x = news.end.x
+		else:
+			r.position.y = news.position.y - r.size.y
+	return [r, t]
 
 
 ## The goal markers' boxes this frame (UPLOAD HERE, EXIT), for layout. Empty outside the mission.
@@ -1868,7 +1893,7 @@ func _draw_tags() -> void:
 	if coach != null and is_instance_valid(coach) and coach.visible:
 		placed.append(coach.get_global_rect())   # the pill draws over tags; keep them out from under it
 	if log_label.text != "":
-		placed.append(Rect2(log_label.global_position, Vector2(330, log_label.size.y)))
+		placed.append(_news_rect())
 	for hud in [goal_btn, top_label, meter_label, noise, pause_btn, tip_label]:   # nor under what is written along the top
 		if hud != null and is_instance_valid(hud) and hud.is_visible_in_tree() and hud.modulate.a > 0.3 and not (hud is Label and hud.text == ""):
 			placed.append(hud.get_global_rect())
