@@ -84,7 +84,8 @@ loaded any more. They stay in the repo for the skirmish renders and for rebuildi
 2. **Faces in a fight** (`assets/painted/faces/`): `tools/painted/faces.py` cuts them out of the portraits and gives them the first four's
    night, warm light and cold shadow. A recruit without one keeps the face of the body they borrow.
 3. **Bodies** (`assets/painted/cast/<id>_high.png`, `_low.png`): thirteen recruits stand in the four light bodies, each with their own skin,
-   hair and clothes (`tools/painted/people.py`). No new mesh and no new draw. Nobody but You has Duff's hands. Sheet: `docs/renders/painted/recruits.jpg`.
+   hair and clothes (`tools/painted/people.py`). No new mesh and no new draw. Nobody but You has Duff's hands. A picture only fits the body it was
+   painted for: `model` in `data/cast.json` has to be the `body` in `people.py` (a rule test checks). In the game: `docs/renders/painted/recruits_in_a_fight.jpg`. Sheet: `docs/renders/painted/recruits.jpg`.
 4. **Story pictures, endings, the street behind the menus and the raided room** are repainted without outlines by `tools/painted/stills.py`,
    from the drawings at commit f5bb4f7. Sheet: `docs/renders/painted/story_pictures.jpg`.
 5. **What stays a poster, on purpose:** the title, the city map and districts, the news and phone frames, the icons, and the state television

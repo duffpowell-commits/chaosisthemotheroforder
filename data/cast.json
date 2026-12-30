@@ -367,7 +367,7 @@
    "cls": "medic",
    "home": "chapel_hill",
    "kind": "cast",
-   "model": "duff",
+   "model": "teodor",
    "tint": [
     0.88,
     0.92,

@@ -2494,3 +2494,15 @@ func test_everyone_with_a_portrait_has_an_inked_face_on_the_city() -> void:
 	for c in Data.cast():
 		var p := str(c.get("portrait", ""))
 		check(p != "" and ResourceLoader.exists("res://assets/ui/districts/faces/%s.png" % p.get_file().get_basename()), "%s has an inked face" % c.name)
+
+
+## A body's picture only fits the body it was painted for (Codex, PR #62: Oren wore Teodor's on Duff's).
+func test_every_painted_body_is_on_the_body_it_was_painted_for() -> void:
+	var tool := FileAccess.get_file_as_string("res://tools/painted/people.py")
+	var row := RegEx.create_from_string("\"(\\w+)\":\\s+dict\\(body=\"(\\w+)\"")
+	var seen := 0
+	for m in row.search_all(tool):
+		var c: Dictionary = Data.cast().filter(func(x): return x.id == m.get_string(1))[0]
+		check(c.model == m.get_string(2), "%s is painted for %s's body and stands in %s's" % [c.name, m.get_string(2), c.model])
+		seen += 1
+	check(seen == 13, "all thirteen (%d)" % seen)
