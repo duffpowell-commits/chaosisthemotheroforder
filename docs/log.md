@@ -4,6 +4,23 @@ Design decisions and idea intake, newest first. Build progress lives in `tasks/t
 and the CLAUDE.md handoff; this is the why behind them.
 
 
+## 2026-12-30: everything done in a fight can be seen being done
+Duff: "Do a combat animation review ... fix as needed, add them where needed". Every move was filmed from the game's own camera
+(`tools/anim_film.gd`). What was wrong, and what it is now:
+- **The police turn told its end first.** The rules settle the whole turn at once, and the screen showed the result: yours were down and
+  "bleeding" before anybody had walked or fired. Now each policeman gets there, aims and fires in the order it happened, and people fall when hit.
+- **Most actions had no motion**: subduing, persuading, throwing smoke or a flashbang, working the box, the lights, the fake call, first aid,
+  getting back up, overwatch, the baton, being stunned, diving for cover, leaving. All of them have one.
+- **Shots went off the moment you tapped**, side-on, with the flash floating beside the body. The gun comes up, points where its owner looks,
+  and the flash, the smoke and a short streak come from the barrel. After three shots they reload (only to look at: nobody runs out).
+- **Weapons**: pistols for yours, carbines for the police, a long rifle for the marksman, batons while a strike is still batons.
+- **Surrender and hiding** both used the crouch-walk, frozen. Surrender is on the knees with hands up; near a low crate people keep their heads down.
+- **Feet slid**: the sneak covered 0.4 m of ground for every 2.9 travelled, the wounded walk 0.4 for 4.8. Clips now play at the speed of the body.
+- **Standing** had people bending and reaching about in a gunfight. They stand still now, not all breathing in step, and turn instead of snapping round.
+**No rule changed**: `battle.gd` is untouched. `scripts/tactics/moves.gd` decides only what is seen, and `tools/moves_check.gd` plays three fights
+through the screen and on the bare rules side by side: the same after every order, to the last dice roll. The regime's turn takes a little longer
+to watch (each shot is aimed first, patrols walk their round instead of hurrying). Clips: `assets/characters/meshy/SOURCES.md`.
+
 ## 2026-12-30: everybody gets their own face and body, and the story pictures are painted
 Eight portraits (GPT's, style locked by Duff Dec 27), eight fight faces, thirteen bodies, 18 story pictures and endings, the street behind the
 menus and the raided room in the opening. With it: GPT's fixes so a saved game never replays or loses a talk, and recruiting says what it does.

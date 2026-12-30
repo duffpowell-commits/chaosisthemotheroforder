@@ -1536,8 +1536,8 @@ func _touch_first_weeks() -> void:
 				break
 			await _touch(t, "", _tile(t, "LEAVE"))
 		ok = t.battle.is_over()
-		await _frames(30)
-		ok = ok and await _touch(t, "BACK TO THE WEEK")
+		await create_timer(1.0).timeout   # the last one runs off down the street, then the result comes up
+		ok = ok and t.result_panel.visible and await _touch(t, "BACK TO THE WEEK")
 		await _frames(8)
 		g = current_scene
 		ok = ok and await _touch_to(func(): return current_scene.where == "district" and current_scene.s.week == 3)

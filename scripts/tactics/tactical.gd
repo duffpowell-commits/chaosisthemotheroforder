@@ -15,6 +15,7 @@ const SettingsSheet = preload("res://scripts/ui/settings_sheet.gd")
 const FightSave = preload("res://scripts/fight_save.gd")
 const Sfx = preload("res://scripts/audio.gd")
 const Feel = preload("res://scripts/tactics/feel.gd")
+const Moves = preload("res://scripts/tactics/moves.gd")
 const PlayStats = preload("res://scripts/stats.gd")
 const Data = preload("res://scripts/sim/data.gd")
 const Cel = preload("res://scripts/cel.gd")
@@ -64,6 +65,7 @@ var painted: PaintedYard   # the painted look, on the missions that have a paint
 var seed_value := 1
 var mission_meta := {}  # set when the run launched the Signal Box
 var unit_nodes := {}    # Battle.Unit -> Node3D
+var moves: Moves        # what bodies do, and when a blow is seen to land (looks only)
 var unit_tags := {}     # Battle.Unit -> [text, colour], drawn in 2D (or absent = hidden)
 var threat := {}        # {"move", "shoot"} for the tapped guard, or empty
 ## Diversion tools (J1.5): two steps, like every action that costs noise.
@@ -356,6 +358,9 @@ func _new_battle(s: int) -> void:
 			"guards": int(mission_meta.params.get("guards", 0)), "squad": mission_meta.params.get("squad", []).size()})
 	unit_nodes.clear()
 	unit_tags.clear()
+	moves = Moves.new(self)
+	smoke_coming = NO_TILE
+	dark_coming = false
 	ring_nodes.clear()
 	beam_nodes.clear()
 	marks = GroundMarks.node(world_root)
@@ -500,6 +505,7 @@ func _spawn_unit(u) -> void:
 	var p: Vector3 = to_world(u.pos) + Vector3(0, _ground(u.pos), 0)
 	var n := _meshy_person(_cast_model(u), p, 180 if u.side == Battle.US else 0, world_root)
 	unit_nodes[u] = n
+	moves.arm(u, n)
 	if painted != null:
 		painted.dress(n, u.side == Battle.REGIME, _cast_tint(u) if _cast_look(u) == "" else Color.WHITE, _cast_look(u))
 	else:
@@ -585,7 +591,7 @@ func _low_graphics() -> bool:
 
 
 ## What marks a guard's kind on the board (code-drawn, like the pistols; a body looks down its own -Z): a riot shield, an officer's
-## gold band, a marksman's long rifle. A rookie just looks nervous (his tag says so).
+## gold band. A marksman's long rifle is in his hands (moves.gd arm). A rookie just looks nervous (his tag says so).
 func _kind_props(u, n: Node3D) -> void:
 	if u.side != Battle.REGIME:
 		return
@@ -594,8 +600,6 @@ func _kind_props(u, n: Node3D) -> void:
 			_shield(n)
 		"officer":
 			_box(Vector3(0.44, 0.07, 0.3), Vector3(0, 1.52, 0.0), _flat(Color(0.95, 0.75, 0.2), 0.4, Color(0.95, 0.75, 0.2), 0.6), n)
-		"marksman":
-			_box(Vector3(0.05, 0.05, 0.95), Vector3(0.2, 1.3, -0.45), _flat(Color(0.05, 0.05, 0.06), 0.4), n)
 
 
 ## A riot shield, held in front of him (a body looks down its own -Z). On a painted street its colours are paint too: engine light would turn it to chalk.
@@ -859,12 +863,7 @@ func _hud_button(t: String, cb: Callable) -> Button:
 
 func _refresh() -> void:
 	_no_orders()   # what's selected, aimed at or armed may have changed under a finger
-	if battle and battle.alarm and not alarm_heard:
-		alarm_heard = true
-		Sfx.fx("alarm")
-		feel.alarm_pulse()
-		feel.shake(0.45)
-		feel.buzz(180)
+	_ring_alarm()
 	var over: bool = battle.is_over()
 	var who := "your move" if battle.side == Battle.US else "their move"
 	top_label.text = "TURN %d  ·  %s" % [battle.turn, who.to_upper()]
@@ -902,10 +901,31 @@ func _refresh() -> void:
 	_refresh_tiles()
 	_refresh_column()
 	end_btn.disabled = busy or over
-	if over and not result_panel.visible:
+	if over and not busy and moves.waiting == 0 and not result_panel.visible:   # not before the last blow has landed
 		_show_result()
 	if over and coach != null and is_instance_valid(coach):
 		coach.visible = false  # no "Tap a blue tile" over a result (e.g. a resumed, finished fight)
+
+
+## Once, and not before whatever set it off has been heard.
+func _ring_alarm() -> void:
+	if battle and battle.alarm and not alarm_heard and moves.waiting == 0:
+		alarm_heard = true
+		Sfx.fx("alarm")
+		feel.alarm_pulse()
+		feel.shake(0.45)
+		feel.buzz(180)
+
+
+## A blow has landed: show what it did. Only what is drawn on the board, so a finger already on a button keeps its tap.
+func _seen() -> void:
+	_refresh_units()
+	if busy:
+		_refresh_squad()
+	_ring_alarm()
+	if battle.is_over() and not busy and moves.waiting == 0 and not result_panel.visible:
+		moves.let_all_go()
+		_refresh()
 
 
 ## The job in three or four words and how far along it is.
@@ -926,14 +946,15 @@ func _refresh_squad() -> void:
 	var ours: Array = battle.units.filter(func(u): return u.side == Battle.US)
 	for u in ours:
 		var note := ""
-		if u.escaped:
+		var up: bool = moves.up(u)
+		if moves.out(u):
 			note = "OUT"
-		elif u.dead:
+		elif moves.dead(u):
 			note = "OUT COLD" if battle.rescue else "DEAD"
-		elif u.downed():
-			note = "STABLE" if u.stabilized else "DOWN: %d" % u.bleed
-		var b := FightHud.face(_cast_face(u)[0], _cast_face(u)[1], _short_name(u), _hearts(u.hp) if u.alive() else "", u.ap, note,
-			u == selected, not u.alive() or (u.ap <= 0 and battle.side == Battle.US), func(): _select(u))
+		elif not up:
+			note = "STABLE" if moves.stable(u) else "DOWN: %d" % u.bleed
+		var b := FightHud.face(_cast_face(u)[0], _cast_face(u)[1], _short_name(u), _hearts(moves.hp(u)) if up else "", u.ap, note,
+			u == selected, not up or (u.ap <= 0 and battle.side == Battle.US), func(): _select(u))
 		b.disabled = not u.alive() or busy
 		squad_row.add_child(b)
 
@@ -950,11 +971,13 @@ func _given_away(u) -> bool:
 
 func _refresh_units() -> void:
 	for u in battle.units:
-		if unit_nodes.has(u) and u.defected and not unit_nodes[u].get_meta("defected", false):
+		if unit_nodes.has(u) and u.defected and not moves.shown.has(u) and not unit_nodes[u].get_meta("defected", false):
 			unit_nodes[u].queue_free()   # he came over: the visor goes, a face shows (the helmet rule)
 			unit_nodes.erase(u)
 		if not unit_nodes.has(u):
 			_spawn_unit(u)  # reinforcements
+		if moves.shown.has(u):
+			continue   # something is on its way to them: their name says what it said until it lands
 		var n: Node3D = unit_nodes[u]
 		unit_tags.erase(u)
 		if u.escaped:
@@ -1193,7 +1216,7 @@ func _apply_dark() -> void:
 	if lamp_energy.is_empty():
 		for l in lamps:
 			lamp_energy[l] = l.light_energy
-	var off: bool = battle.mission and battle.dark > 0
+	var off: bool = battle.mission and battle.dark > 0 and not dark_coming
 	if painted != null:
 		painted.north_lamps(not off)
 		return
@@ -1402,39 +1425,74 @@ func _start_tool(mode: String) -> void:
 	_refresh()
 
 
+var smoke_coming := Vector2i(-1, -1)   # a can still in the air
+var dark_coming := false               # the box is being worked; the lamps are still on
+
 func _confirm_tool() -> void:
 	var u = selected
 	var at := tool_at
 	var mode := tool_mode
 	tool_mode = ""
+	moves.hold()
 	match mode:
 		"smoke":
 			if battle.smoke(u, at):
-				Sfx.fx("smoke")
-				feel.shake(0.2)
-				_pop_at(at, "SMOKE", C_SMOKE)
+				smoke_coming = at
+				_throw(u, at, C_SMOKE, func():
+					smoke_coming = NO_TILE
+					Sfx.fx("smoke")
+					feel.shake(0.2)
+					_pop_at(at, "SMOKE", C_SMOKE))
 		"flash":
 			var hit: Array = battle.flash_targets(at)
 			if battle.flashbang(u, at):
-				Sfx.fx("flash")
-				feel.screen_flash(Color(1, 1, 0.95, 0.7), 0.5)
-				feel.shake(0.6)
-				feel.buzz(90)
-				_pop_at(at, "FLASH", Color(1, 1, 0.85))
-				for g in hit:
-					_pop(g, "STUNNED", C_FG)
+				_throw(u, at, Color(0.35, 0.37, 0.36), func():
+					Sfx.fx("flash")
+					feel.screen_flash(Color(1, 1, 0.95, 0.7), 0.5)
+					feel.shake(0.6)
+					feel.buzz(90)
+					_pop_at(at, "FLASH", Color(1, 1, 0.85))
+					for g in hit:
+						_pop(g, "STUNNED", C_FG))
 		"lights":
 			if battle.lights_out(u):
-				Sfx.fx("lights")
-				feel.screen_flash(Color(0, 0, 0, 0.55), 0.7)
-				_pop(u, "LIGHTS OUT", C_FG)
+				dark_coming = true
+				moves.turn_to(u, to_world(battle.junction))
+				moves.cue(u, "use", 0.9, 1.4)
+				_then(Moves.WORK_S, func():
+					dark_coming = false
+					Sfx.fx("lights")
+					feel.screen_flash(Color(0, 0, 0, 0.55), 0.7)
+					_pop(u, "LIGHTS OUT", C_FG))
 		"radio":
 			var tried: bool = battle.can_radio(u)
 			var ok: bool = battle.radio(u)
 			if tried:
 				Sfx.fx("static", -4.0)
-			_pop(u, "THEY BUY IT" if ok else "BLOWN", C_GOOD if ok else C_RED)
+				moves.cue(u, "radio", 1.8)
+				_then(Moves.WORK_S, func(): _pop(u, "THEY BUY IT" if ok else "BLOWN", C_GOOD if ok else C_RED))
+			else:
+				_pop(u, "BLOWN", C_RED)
+	if not busy:
+		moves.let_all_go()   # it came to nothing
 	_refresh()
+
+
+## Somebody is at it for a moment, and nobody else moves meanwhile; then it shows.
+func _then(seconds: float, what: Callable) -> void:
+	busy = true
+	moves.after(seconds, func():
+		what.call()
+		moves.let_all_go()
+		busy = false
+		_refresh())
+
+
+func _throw(u, at: Vector2i, col: Color, lands: Callable) -> void:
+	moves.turn_to(u, to_world(at))
+	moves.cue(u, "throw")
+	moves.after(Moves.THROW_S, func(): moves.lob(u, to_world(at) + Vector3(0, _ground(at) + 0.1, 0), col))
+	_then(Moves.THROW_S + Moves.FLY_S, lands)
 
 
 func _pop_at(p: Vector2i, text: String, col: Color) -> void:
@@ -1520,7 +1578,7 @@ func _process(delta: float) -> void:
 		overlay.queue_redraw()  # rings and tags follow units while they tween
 		top_overlay.queue_redraw()
 	_update_rigs()
-	_update_bodies()
+	moves.step(delta)
 	_update_rings()
 	_exit_frame = -1           # the pill and the tip asked before the rings moved: look again for the picture itself
 	_marker_cache_frame = -1
@@ -1823,6 +1881,8 @@ func _draw_smoke() -> void:
 		return
 	var t := Time.get_ticks_msec() / 1000.0
 	for sm in battle.smokes:
+		if sm[0] == smoke_coming:
+			continue   # still in the air
 		for p in Battle.area3(sm[0]):
 			var c := to_world(p) + Vector3(0, _ground(p) + 0.5, 0)
 			for k in range(3):
@@ -1844,10 +1904,10 @@ func _update_rings() -> void:
 			if painted != null:
 				ring_nodes[u][0].layers = 0
 		var n: MeshInstance3D = ring_nodes[u][0]
-		n.visible = u.alive() and unit_nodes[u].visible
+		n.visible = moves.up(u) and unit_nodes[u].visible
 		if not n.visible:
 			continue
-		var col: Color = C_RING_US if u.side == Battle.US else (C_RING_WAVER if u.wavering else C_RING_REGIME)
+		var col: Color = C_RING_US if moves.ours(u) else (C_RING_WAVER if u.wavering else C_RING_REGIME)
 		if u == selected:
 			col = Color(1.0, 0.93, 0.78)
 		var segments := 14 if painted != null and painted.low else 28
@@ -1878,7 +1938,7 @@ func _update_beams() -> void:
 			beam_nodes[u] = [fresh, Vector3.INF, 0.0, ""]
 		var e: Array = beam_nodes[u]
 		var n: MeshInstance3D = e[0]
-		n.visible = u.alive() and body.visible and u.stun <= 0 and u.busy <= 0 and u.nerve > 0 and battle.stunned <= 0
+		n.visible = moves.up(u) and body.visible and not moves.stunned(u) and u.busy <= 0 and u.nerve > 0 and battle.stunned <= 0
 		if not n.visible:
 			continue
 		var at := body.global_position
@@ -2046,6 +2106,11 @@ static func _pips(n: int, ch: String) -> String:
 
 
 func _face(u) -> void:
+	if moves.busy(u):
+		return   # he is turned to what he is doing
+	if u == selected and aimed != null and u.facing == Vector2i.ZERO:
+		moves.turn_to(u, to_world(aimed.pos))
+		return
 	if u.facing != Vector2i.ZERO:   # he looks where the rules say he looks: his body, his ring and his torch agree
 		unit_nodes[u].rotation.y = atan2(-u.facing.x, -u.facing.y)
 		return
@@ -2469,21 +2534,53 @@ func _on_shoot() -> void:
 	if selected == null or aimed == null:
 		return
 	var target = aimed
+	moves.hold()
 	var hit: bool = battle.shoot(selected, target)
 	_flash(selected, target, hit)
 	_refresh()
 
 
 func _on_subdue() -> void:
-	if battle.subdue(selected, aimed):
-		_pop(aimed, "SUBDUED", C_FG)
+	var u = selected
+	var target = aimed
+	moves.hold()
+	if battle.subdue(u, target):
+		_strike(u, target, "punch", true, true, func(): _pop(target, "SUBDUED", C_FG))
+	else:
+		moves.let_all_go()
 	_refresh()
 
 
+## Somebody hits somebody by hand: the arm goes out, and then it lands.
+func _strike(from, to, clip: String, hit: bool, last: bool, lands: Callable) -> void:
+	moves.turn_to(from, unit_nodes[to].global_position)
+	moves.cue(from, clip)
+	if hit:
+		moves.owed[to] = moves.owed.get(to, 0) + 1
+	moves.after(Moves.REACH_S, func():
+		if hit:
+			Sfx.fx("hurt", -6.0)
+			feel.shake(0.2)
+			moves.struck(to, last, from)
+		if moves.waiting == 0 and not busy:
+			moves.let_all_go()
+		lands.call()
+		_seen())
+
+
 func _on_persuade() -> void:
+	var u = selected
 	var target = aimed
-	var ok: bool = battle.persuade(selected, target)
-	_pop(target, "JOINS YOU" if ok else "REFUSES", C_GOOD if ok else C_MUTED)
+	moves.hold()
+	var ok: bool = battle.persuade(u, target)
+	moves.turn_to(u, to_world(target.pos))
+	moves.cue(u, "talk", 1.1)
+	_then(Moves.WORK_S, func():
+		_pop(target, "JOINS YOU" if ok else "REFUSES", C_GOOD if ok else C_MUTED)
+		if ok:
+			moves.let_go(target)
+			_refresh_units()   # the helmet comes off
+			moves.cue(target, "agree"))
 	_refresh()
 
 
@@ -2494,19 +2591,33 @@ func _on_overwatch() -> void:
 
 func _on_upload() -> void:
 	if battle.do_upload(selected):
+		moves.turn_to(selected, to_world(battle.box))
+		moves.cue(selected, "use")
 		Sfx.fx("static")
 	_refresh()
 
 
 func _on_stabilize() -> void:
-	battle.stabilize(selected)
+	var who = battle.stabilize_target(selected)
+	if battle.stabilize(selected):
+		moves.turn_to(selected, to_world(who.pos))
+		moves.cue(selected, "kneel_work", 1.6)
 	_refresh()
 
 
 func _on_revive() -> void:
-	var up = battle.revive_target(selected)
-	if battle.revive(selected) and up != null:
-		_pop(up, "BACK UP", C_GOOD)
+	var u = selected
+	var up = battle.revive_target(u)
+	moves.hold()
+	if battle.revive(u) and up != null:
+		moves.turn_to(u, to_world(up.pos))
+		moves.cue(u, "kneel_work", 1.6)
+		_then(Moves.WORK_S, func():
+			_pop(up, "BACK UP", C_GOOD)
+			moves.let_go(up)
+			moves.cue(up, "get_up", 0.0, 1.3))
+	else:
+		moves.let_all_go()
 	_refresh()
 
 
@@ -2534,7 +2645,16 @@ func _confirm_leave(downed: Array) -> void:
 
 
 func _do_leave() -> void:
-	battle.leave(selected)
+	var u = selected
+	moves.hold([u])
+	if battle.leave(u):   # off down the street, not gone in a blink
+		var tw := create_tween()
+		tw.tween_property(unit_nodes[u], "position:z", unit_nodes[u].position.z + 2.4, 0.5)
+		moves.after(0.5, func():
+			moves.let_go(u)
+			_seen())
+	else:
+		moves.let_go(u)
 	selected = null
 	var left: Array = battle.alive_units(Battle.US)
 	if not left.is_empty():
@@ -2542,14 +2662,25 @@ func _do_leave() -> void:
 	_refresh()
 
 
+## A shot the rules have already settled: the gun comes up, and then it is fired. `last_on_target`: nothing else hits them this turn.
 func _flash(from, to, hit: bool, last_on_target := true) -> void:
 	_rig_play(from, "shoot", to)
+	moves.aim(from, to)
+	if hit:
+		moves.owed[to] = moves.owed.get(to, 0) + 1
+	moves.after(Moves.AIM_S, _shot_lands.bind(from, to, hit, last_on_target))
+
+
+func _shot_lands(from, to, hit: bool, last_on_target: bool) -> void:
 	Sfx.fx("guard_shot" if from.side == Battle.REGIME else "shot")
-	if hit:
-		get_tree().create_timer(0.18, false).timeout.connect(Sfx.fx.bind("hurt"))
+	var a: Vector3 = moves.muzzle(from)
+	moves.shoot(from)
+	moves.tracer(from, to, hit)
 	# Feel: a hit lands (hit-stop, shake, buzz); losing one of ours lands hardest.
-	feel.muzzle_smoke(world_root, to_world(from.pos) + Vector3(0, _ground(from.pos) + 1.35, 0))
+	feel.muzzle_smoke(world_root, a)
 	if hit:
+		moves.struck(to, last_on_target, from)
+		get_tree().create_timer(0.18, false).timeout.connect(Sfx.fx.bind("hurt"))
 		var down: bool = not to.alive() and last_on_target   # replayed turns: only the shot that downed them
 		var ours: bool = to.side == Battle.US
 		feel.hit_stop(Feel.STOP_DOWN if down else Feel.STOP_HIT)
@@ -2557,11 +2688,12 @@ func _flash(from, to, hit: bool, last_on_target := true) -> void:
 		feel.buzz((160 if down else 70) if ours else 30)
 	else:
 		feel.shake(0.12)
-	_body_shoot(from, to)
-	var a := to_world(from.pos) + Vector3(0, _ground(from.pos) + 1.35, 0)
+	if moves.waiting == 0 and not busy:
+		moves.let_all_go()   # and whoever lost their nerve over it
+	_pop(to, "HIT" if hit else "MISS", Color(1.0, 0.4, 0.3) if hit else C_MUTED)
+	_seen()
 	if painted != null:
 		painted.flash(self, a)
-		_pop(to, "HIT" if hit else "MISS", Color(1.0, 0.4, 0.3) if hit else C_MUTED)
 		return
 	var light := OmniLight3D.new()
 	light.position = a
@@ -2572,7 +2704,6 @@ func _flash(from, to, hit: bool, last_on_target := true) -> void:
 	var tw := create_tween()
 	tw.tween_property(light, "light_energy", 0.0, 0.25)
 	tw.tween_callback(light.queue_free)
-	_pop(to, "HIT" if hit else "MISS", Color(1.0, 0.4, 0.3) if hit else C_MUTED)
 
 
 func _pop(at, text: String, col: Color) -> void:
@@ -2604,30 +2735,34 @@ func _on_end_turn() -> void:
 		before[u] = u.pos
 	var log_start: int = battle.log.size()
 	_coach_done()
+	moves.hold()
 	battle.end_turn()
+	var news: Array = battle.log.slice(log_start)
+	moves.let_go_but(battle.units.filter(func(u): return news.any(func(l): return _touches(l, u))))
 	_refresh()
-	# 8.5 pass (first-timer: "the enemy turn takes your squad apart and you can't see how"): one
-	# guard at a time, then each shot on its own beat, then a card listing what happened.
-	# Patrols walk their round together; anyone who is onto you moves on his own, so you see who did what.
+	# 8.5 pass (first-timer: "the enemy turn takes your squad apart and you can't see how"): one guard at a time, and what he
+	# did where he did it, in the order it happened. Nobody falls before he has got there and fired (animation review, Dec 30).
+	# Patrols walk their round together.
 	var rounds := create_tween().set_parallel(true)
-	var after: Array[Array] = []
+	var legs := {}
 	rounds.tween_interval(0.05)
 	for u in battle.units:
 		if u.side != Battle.REGIME or not before.has(u) or before[u] == u.pos or not unit_nodes.has(u):
 			continue
 		var way := _way(before[u], u.pos)
-		if u.state == Battle.PATROL:
-			rounds.tween_subtween(_walk(u, way))
+		if u.state == Battle.PATROL and not moves.shown.has(u):
+			rounds.tween_subtween(_walk(u, way, PATROL_STEP))
 		else:
-			after.append([u, way])
+			legs[u] = way
 	await rounds.finished
-	for a in after:
-		await _walk(a[0], a[1]).finished
+	for i in news.size():
+		await _replay(news[i], news.slice(i + 1), legs)
+	for u in legs.keys():
+		await _leg(u, legs)
+	while moves.waiting > 0:
+		await get_tree().process_frame
 	await get_tree().create_timer(0.2, false).timeout
-	var shots: Array = battle.log.slice(log_start).filter(func(l): return _shot_line(l))
-	for i in shots.size():
-		_flash_from_line(shots[i], shots.slice(i + 1))
-		await get_tree().create_timer(ENEMY_SHOT_GAP, false, false, true).timeout
+	moves.let_all_go()
 	busy = false
 	var lines: Array = battle.log.slice(log_start)
 	if not lines.is_empty() and not battle.is_over() and not "--autoplay" in OS.get_cmdline_user_args():
@@ -2639,12 +2774,70 @@ func _on_end_turn() -> void:
 	_save_fight()  # checkpoint at the start of each of your turns
 
 
+## Does this line say something happened to them that has to be seen happening?
+func _touches(line: String, u) -> bool:
+	if not line.begins_with(u.name + " "):
+		return _named(line, u) and (_shot_line(line) or _baton_line(line))
+	return ["puts his hands up", "dives for cover", "escapes north", "breaks and runs", " out"].any(func(w): return w in line)
+
+
+static func _named(line: String, u) -> bool:
+	return line.begins_with(u.name + " ") or (" " + u.name + " ") in line
+
+
+static func _baton_line(line: String) -> bool:
+	return " clubs " in line or " swings at " in line
+
+
+## His walk, once.
+func _leg(u, legs: Dictionary) -> void:
+	if u != null and legs.has(u):
+		var way: Array[Vector2i] = legs[u]
+		legs.erase(u)
+		await _walk(u, way).finished
+
+
+## One line of the regime's turn, acted out: whoever it is about gets there first.
+func _replay(line: String, later: Array, legs: Dictionary) -> void:
+	var who = null
+	var whom = null
+	for u in battle.units:
+		if line.begins_with(u.name + " "):
+			who = u
+		elif _named(line, u):
+			whom = u
+	if who == null or not unit_nodes.has(who):
+		return
+	if _shot_line(line) and whom != null:
+		await _leg(who, legs)
+		await _leg(whom, legs)
+		_flash(who, whom, " hits " in line or " hit " in line, not later.any(func(l): return (_shot_line(l) or _baton_line(l)) and not l.begins_with(whom.name + " ") and _named(l, whom)))
+		await get_tree().create_timer(ENEMY_SHOT_GAP, false, false, true).timeout
+	elif _baton_line(line) and whom != null:
+		await _leg(who, legs)
+		var hit := " clubs " in line
+		_strike(who, whom, "swing", hit, not later.any(func(l): return _baton_line(l) and not l.begins_with(whom.name + " ") and _named(l, whom)),
+			func(): _pop(whom, "HIT" if hit else "MISS", Color(1.0, 0.4, 0.3) if hit else C_MUTED))
+		await get_tree().create_timer(ENEMY_SHOT_GAP, false, false, true).timeout
+	elif "dives for cover" in line:
+		moves.let_go(who)
+		if legs.has(who):
+			moves.cue(who, "dive", maxf(0.6, legs[who].size() * ENEMY_STEP + 0.2))
+		await _leg(who, legs)
+	elif "puts his hands up" in line or "escapes north" in line or "breaks and runs" in line:
+		while moves.waiting > 0:
+			await get_tree().process_frame
+		await _leg(who, legs)
+		moves.let_go(who)
+		_seen()
+
+
 ## Someone walking tile by tile, boots and all.
-func _walk(u, way: Array[Vector2i]) -> Tween:
+func _walk(u, way: Array[Vector2i], step := ENEMY_STEP) -> Tween:
 	var tw := create_tween()
 	for p in way:
 		tw.tween_callback(Sfx.fx.bind("step", -6.0))
-		tw.tween_property(unit_nodes[u], "position", to_world(p) + Vector3(0, _ground(p), 0), ENEMY_STEP)
+		tw.tween_property(unit_nodes[u], "position", to_world(p) + Vector3(0, _ground(p), 0), step)
 	return tw
 
 
@@ -2667,19 +2860,6 @@ func _way(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 		out.push_front(b)
 		b = from[b]
 	return out
-
-
-func _flash_from_line(line: String, later: Array = []) -> void:
-	var shooter = null
-	var target = null
-	for u in battle.units:
-		if line.begins_with(u.name + " "):
-			shooter = u
-		elif (" " + u.name + " ") in line or line.contains(" " + u.name + " ("):
-			target = u
-	if shooter != null and target != null:
-		var again := later.any(func(l): return (" " + target.name + " ") in l or l.contains(" " + target.name + " ("))
-		_flash(shooter, target, " hits " in line or " hit " in line, not again)
 
 
 static func _shot_line(line: String) -> bool:
@@ -2986,7 +3166,7 @@ func _capture_sprite_sizes() -> void:
 # ---------- HD-2D cutout characters ----------
 
 ## Off since Nov 25: the standards want real 3D on a humanoid skeleton, and the Meshy cast does that
-## (_update_bodies). The cutout code stays for now in case Duff wants the HD-2D look back.
+## (moves.gd). The cutout code stays for now in case Duff wants the HD-2D look back.
 const USE_CUTOUTS := false
 
 ## Units without calibrated sprite joints still use their 3D models.
@@ -3285,79 +3465,13 @@ func _capture_rig(out_dir: String) -> void:
 	get_tree().quit()
 
 
-# ---------- 3D cast animation (Meshy clips) ----------
-
-var body_seen := {}      # unit -> [feet position, hp] last frame
-var body_shot_until := {} # unit -> msec when the shoot pose ends
-
-## Pick each body's clip from what the unit is doing: walking (sneaking crouches, 1 hp limps),
-## shooting, hit when it loses hp, the death clip when it goes down, idle otherwise.
-func _update_bodies() -> void:
-	if battle == null:
-		return
-	var now := Time.get_ticks_msec()
-	for u in battle.units:
-		if not unit_nodes.has(u) or not unit_nodes[u].has_meta("anim"):
-			continue
-		var n: Node3D = unit_nodes[u]
-		var ap: AnimationPlayer = n.get_meta("anim")
-		var feet := n.global_position
-		var seen: Array = body_seen.get(u, [feet, u.hp])
-		var moving: bool = (feet - seen[0]).length_squared() > 0.0005 * 0.0005
-		var body: Node3D = n.get_node("Body")
-		var want := "c/idle"
-		if u.surrendered:
-			want = "c/crouch_walk"   # White Flag: kneels, hands down (no hands-up clip yet)
-		elif not u.alive():
-			want = "c/death"
-		elif u.hp < seen[1]:
-			want = "c/hit"
-		elif body_shot_until.get(u, 0) > now:
-			want = "c/shoot"
-		elif moving:
-			want = "c/sneak" if sneak_walk and u == selected else ("c/injured_walk" if u.hp <= 1 and u.side == Battle.US else ("c/run" if u.side == Battle.US or u.nerve <= 0 or u.state != Battle.PATROL else "c/walk"))
-			var d: Vector3 = feet - seen[0]
-			n.rotation.y = lerp_angle(n.rotation.y, atan2(d.x, d.z) + PI, minf(1.0, get_process_delta_time() * 14.0))
-		elif u.hidden and u.side == Battle.US:
-			want = "c/crouch_walk"   # keeping low: the crouch, held still
-		elif ap.current_animation in ["c/hit"] and ap.is_playing():
-			want = "c/hit"
-		if want != "c/shoot":
-			body.rotation.y = PI
-		# One-shot clips (death, shoot) end with current_animation == "": compare the assigned
-		# clip too, or a dead body gets up and falls again every clip length (fresh-eyes, Nov 25).
-		var once := want == "c/death" or want == "c/shoot"
-		if ap.current_animation != want and not (once and ap.assigned_animation == want):
-			var still: bool = want == "c/crouch_walk" and u.hidden
-			ap.play(want, 0.15, 0.0 if still else 1.0)
-			if still:
-				ap.seek(0.35, true)
-			if want == "c/shoot":
-				ap.seek(SHOOT_FROM, true)
-		body_seen[u] = [feet, u.hp]
-
-
-## The shoot clip draws, turns side-on and fires with the right arm out. Show its firing
-## stretch, turned so that arm points at the target.
-const SHOOT_FROM := 1.8
-const SHOOT_FOR_MS := 1100
-
-func _body_shoot(from, to) -> void:
-	if not unit_nodes.has(from) or not unit_nodes[from].has_meta("anim"):
-		return
-	var n: Node3D = unit_nodes[from]
-	var d: Vector3 = to_world(to.pos) - to_world(from.pos)
-	n.rotation.y = atan2(d.x, d.z) + PI
-	(n.get_node("Body") as Node3D).rotation.y = PI + PI / 2.0
-	body_shot_until[from] = Time.get_ticks_msec() + SHOOT_FOR_MS
-
-
 # ---------- first-minute coach (standards/08: teach by doing, 4 words, once) ----------
 
 const STEP_RUN := 0.21        # seconds a tile: about 4.8 m a second, what the run clip covers (0.12 skated)
 const STEP_SNEAK := 0.34
 const ENEMY_STEP := 0.30      # seconds a tile for a guard on the regime turn
-const ENEMY_SHOT_GAP := 0.4    # seconds between their shots
+const PATROL_STEP := 0.42     # and on his round: he walks it (at 0.30 the walk clip had to hurry)
+const ENEMY_SHOT_GAP := 0.5   # seconds from one of their shots to the next: aim, fire, land
 const COACH_FILE := "user://coach.cfg"
 var coach: Label
 var sneak_walk := false   # the move now playing was a sneak (sneaking resets as it starts)
