@@ -2487,3 +2487,10 @@ func test_every_recruit_has_a_body_of_their_own() -> void:
 		many += 1
 	check(many == 13, "thirteen recruits (%d)" % many)
 	t.free()
+
+
+## The city's YOUR PEOPLE list: an inked face for everyone with a portrait, not a letter (tools/districts/faces.py).
+func test_everyone_with_a_portrait_has_an_inked_face_on_the_city() -> void:
+	for c in Data.cast():
+		var p := str(c.get("portrait", ""))
+		check(p != "" and ResourceLoader.exists("res://assets/ui/districts/faces/%s.png" % p.get_file().get_basename()), "%s has an inked face" % c.name)
