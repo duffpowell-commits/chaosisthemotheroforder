@@ -1591,8 +1591,39 @@ func _draw_goal_markers() -> void:
 	if not aired and battle.box.x >= 0:
 		var at := cam.unproject_position(to_world(battle.box) + Vector3(0, 2.4, 0))
 		_marker(font, at, "▣ %s %d/%d" % [_obj("marker", "UPLOAD HERE"), battle.upload, battle.upload_turns], Color(1.0, 0.7, 0.35))
-	var mid := cam.unproject_position(to_world(Vector2i(Battle.W / 2, Battle.H - 1)) + Vector3(0, 0.05, 0.6))
-	_marker(font, mid, ("▼ EXIT" + ("" if aired else _exit_note())).to_upper(), C_GOOD if aired else C_MUTED)
+	_marker(font, _exit_at(font), ("▼ EXIT" + ("" if aired else _exit_note())).to_upper(), C_GOOD if aired else C_MUTED)
+
+
+var _exit_spot := Vector2.ZERO
+var _exit_frame := -1
+
+
+## Where EXIT is written: the middle of the south edge, or the nearest place along it that crosses nobody's ring (Vig, PR #62).
+## It goes by where people stand, not by their steps, so it doesn't hop about while somebody walks past.
+func _exit_at(font: Font) -> Vector2:
+	if _exit_frame == Engine.get_process_frames():
+		return _exit_spot
+	_exit_frame = Engine.get_process_frames()
+	var rings: Array[Rect2] = []
+	for u in battle.units:
+		if u.alive() and Battle.in_bounds(u.pos):
+			var c := to_world(u.pos) + Vector3(0, _ground(u.pos) + 0.05, 0)
+			var r := Rect2(cam.unproject_position(c), Vector2.ZERO)
+			for d in [Vector3(0.48, 0, 0), Vector3(-0.48, 0, 0), Vector3(0, 0, 0.48), Vector3(0, 0, -0.48)]:
+				r = r.expand(cam.unproject_position(c + d))
+			rings.append(r)
+	var text := ("▼ EXIT" + ("" if battle.objective_done() or battle.crowd_broken else _exit_note())).to_upper()
+	var edge := to_world(Vector2i(Battle.W / 2, Battle.H - 1)) + Vector3(0, 0.05, 0)
+	for z in [0.6, 1.3]:
+		for i in range(Battle.W * 2 - 1):
+			var x := (i + 1) / 2 * 0.5 * (1 if i % 2 == 0 else -1)
+			var at := cam.unproject_position(edge + Vector3(x, 0, z))
+			if i == 0 and z == 0.6:
+				_exit_spot = at   # everywhere taken: the middle after all
+			if not _hits(_marker_layout(font, at, text)[0], rings):
+				_exit_spot = at
+				return at
+	return _exit_spot
 
 
 func _marker(font: Font, at: Vector2, t: String, col: Color) -> void:
@@ -1668,8 +1699,7 @@ func _goal_marker_rects_now() -> Array[Rect2]:
 	if not aired and battle.box.x >= 0:
 		var at := cam.unproject_position(to_world(battle.box) + Vector3(0, 2.4, 0))
 		out.append(_marker_layout(font, at, "▣ %s %d/%d" % [_obj("marker", "UPLOAD HERE"), battle.upload, battle.upload_turns])[0])
-	var mid := cam.unproject_position(to_world(Vector2i(Battle.W / 2, Battle.H - 1)) + Vector3(0, 0.05, 0.6))
-	out.append(_marker_layout(font, mid, ("▼ EXIT" + ("" if aired else _exit_note())).to_upper())[0])
+	out.append(_marker_layout(font, _exit_at(font), ("▼ EXIT" + ("" if aired else _exit_note())).to_upper())[0])
 	return out
 
 
@@ -1928,7 +1958,7 @@ func _draw_tags() -> void:
 			if not _hits(r, placed):
 				break
 			r = _clamp_tag(_place_tag(r, placed, 1 if r.position.y < (TOP_H + vh - BOTTOM_H) / 2.0 else -1), vw, vh)
-		placed.append(r)
+		placed.append(r.grow_individual(8, 0, 8, 0))   # room beside it: "MARKSMAN ? ?" was two guards (Vig, PR #62)
 		drawn_tags.append(r)
 		var ring: Color = C_RING_US if u.side == Battle.US else (C_RING_WAVER if u.wavering else C_RING_REGIME)
 		var feet := cam.unproject_position(_feet(u))

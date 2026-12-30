@@ -561,6 +561,7 @@ func _run() -> void:
 
 	await _hands_on_the_map()
 	await _nothing_on_the_buttons()
+	await _exit_beside_the_people()
 	print("CARD TOUCH PASS" if ok else "CARD TOUCH FAIL")
 	quit(0 if ok else 1)
 
@@ -583,3 +584,59 @@ func _nothing_on_the_buttons() -> void:
 			on.faces += int(r.intersects(t._faces_rect()))
 			on.buttons += int(r.intersects(t.end_btn.get_global_rect()) or r.intersects(t.acts.get_global_rect()))
 	expect(on.news + on.faces + on.buttons == 0, "the EXIT label keeps off the news, the faces and the buttons %s" % str(on))
+
+
+## Vig, PR #62: at the Garden Party the EXIT label ran through the ring under Corvina's feet, and one guard's "?" stood right
+## against the next guard's tag ("MARKSMAN ? ?"). Our people stand along the south edge, the guards in a knot.
+func _exit_beside_the_people() -> void:
+	var ours: Array = t.battle.alive_units("us")
+	var free := []
+	for row in [t.Battle.H - 1, t.Battle.H - 2]:
+		for x in range(2, t.Battle.W - 2):
+			if t.battle.standable(Vector2i(x, row)):
+				free.append(Vector2i(x, row))
+	free.sort_custom(func(a, b): return absi(a.x - t.Battle.W / 2) < absi(b.x - t.Battle.W / 2))
+	var touched := 0
+	var seen := 0
+	for shift in 6:   # where they stand along the edge
+		for i in ours.size():
+			ours[i].pos = free[(i * 2 + shift) % free.size()]
+			t.unit_nodes[ours[i]].position = t.to_world(ours[i].pos)
+		t._refresh()
+		t._frame_camera(true)
+		await _frames(2)
+		if t.cam_tween:
+			t.cam_tween.custom_step(1.0)
+		await _frames(3)
+		var marks: Array[Rect2] = t.goal_marker_rects()
+		var exit: Rect2 = marks[marks.size() - 1]
+		for u in ours:
+			seen += 1
+			for a in 12:
+				if exit.has_point(t.cam.unproject_position(t.to_world(u.pos) + Vector3(cos(a * PI / 6), 0.05, sin(a * PI / 6)) * 0.45)):
+					touched += 1
+					break
+	expect(seen > 0 and touched == 0, "the EXIT label stays off the rings of whoever stands along the edge (%d of %d touched)" % [touched, seen])
+	var guards: Array = t.battle.alive_units("regime")
+	var close := 0
+	var tagged := 0
+	for back in range(3, 8):   # a knot of them in front of our people, a row further off each time
+		var spots := []
+		for dy in 3:
+			for dx in range(-2, 3):
+				var at := Vector2i(t.Battle.W / 2 + dx, t.Battle.H - 1 - back - dy)
+				if t.battle.standable(at):
+					spots.append(at)
+		for i in guards.size():
+			guards[i].pos = spots[(i * 2 + back) % spots.size()]
+			guards[i].state = t.Battle.PATROL
+			t.unit_nodes[guards[i]].position = t.to_world(guards[i].pos)
+		t._refresh()
+		await _frames(4)
+		var tags: Array[Rect2] = t.drawn_tags
+		tagged += tags.size() - ours.size()
+		for i in tags.size():
+			for j in range(i + 1, tags.size()):
+				close += int(tags[i].grow_individual(6, 0, 6, 0).intersects(tags[j]))
+	expect(tagged >= 10, "the guards in the knot were tagged (%d)" % tagged)
+	expect(close == 0, "two tags side by side have room between them (%d pairs without)" % close)

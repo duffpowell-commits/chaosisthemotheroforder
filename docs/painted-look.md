@@ -30,7 +30,7 @@ Big shapes carry the colour. The ground stays dull so people stand out.
 
 ## On the ground and on the screen
 1. Where you can go is a chalk line round the area, with almost no fill. It lies under people's feet, never across them.
-2. Nothing covers a guard: the camera steps back and the noise bar slides aside. No bars. Squad faces bottom left, what they can do bottom right, the goal and the noise along the top.
+2. Nothing covers a guard: the camera steps back and the noise bar slides aside. No bars. Squad faces bottom left, what they can do bottom right, the goal and the noise along the top. EXIT is written at the nearest place along the south edge that crosses nobody's ring, and two tags side by side always have room between them (Vig, PR #62).
 3. One lettering everywhere (Anton). A guard nobody can see gets no tag.
 
 ## Never
