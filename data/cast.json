@@ -98,7 +98,7 @@
     0.82,
     0.62
    ],
-   "portrait": "res://assets/portraits/mara_worried_warm.png",
+   "portrait": "res://assets/portraits/brisa_cold.png",
    "line": "Chairs the stallholders' association and the route out the back of the market. Pays the inspectors because someone has to.",
    "faction": "The stallholders",
    "short": "Brisa",
@@ -140,7 +140,7 @@
     0.78,
     1.0
    ],
-   "portrait": "res://assets/portraits/kesh_scared_warm.png",
+   "portrait": "res://assets/portraits/juno_cold.png",
    "line": "Student union president with forty thousand followers and one rule: nobody gets hurt on her feed.",
    "faction": "The students",
    "short": "Juno",
@@ -184,7 +184,7 @@
     0.8,
     0.95
    ],
-   "portrait": "res://assets/portraits/teodor_betrayed_cold.png",
+   "portrait": "res://assets/portraits/reyk_cold.png",
    "line": "Riot sergeant, Precinct 2, demoted for writing down what he saw at the dormitories. Still has the notebook.",
    "faction": "The officers who came over",
    "short": "Reyk",
@@ -227,7 +227,7 @@
     0.8,
     0.86
    ],
-   "portrait": "res://assets/portraits/mara_calm_cold.png",
+   "portrait": "res://assets/portraits/corvina_cold.png",
    "line": "Runs St. Brannock's parish, its kitchen and, unofficially, half its hospital. Has buried more of this city than the police have.",
    "faction": "The parish",
    "short": "Corvina",
@@ -270,7 +270,7 @@
     0.84,
     0.92
    ],
-   "portrait": "res://assets/portraits/duff_tired_cold.png",
+   "portrait": "res://assets/portraits/pryce_hall_cold.png",
    "line": "Deputy Minister for Public Order, paperwork side. Has not slept since the dormitories and blames the coffee.",
    "faction": "The reform bureaucrats",
    "short": "Pryce-Hall",

@@ -2426,14 +2426,21 @@ func test_saved_walkout_cannot_be_replayed_as_a_different_loss() -> void:
 func test_named_cast_uses_full_colour_portraits_in_dialogue_and_endings() -> void:
 	var game = load("res://scripts/ui/game.gd").new()
 	game.s = city()
-	for id in ["ilse", "dov", "renata", "sami", "oren", "lida", "pell", "yusra"]:
-		var path := "res://assets/portraits/%s_cold.png" % id
-		var speaker: String = id.to_upper()
-		var who: String = id.capitalize()
+	var own := 0
+	for c in Data.cast():
+		if not c.get("kind", "") in ["key", "cast"] or c.id == "teodor":
+			continue
+		var path := "res://assets/portraits/%s_cold.png" % c.id
+		var who := str(c.get("short", c.name))
+		var speaker := who.to_upper()
 		check(ResourceLoader.exists(path) and Story.portrait(speaker) == path, "cast portrait for " + who)
 		check(game._portrait_for(speaker) == path and game.face_of(who) == path, "both frames for " + who)
 		check(game._tint_for(speaker) == Color.WHITE and game._tint_for(who) == Color.WHITE, "full colour for " + who)
-	check(game._tint_for("BRISA") != Color.WHITE, "retain the stand-in tint for Brisa")
+		check(ResourceLoader.exists("res://assets/ui/districts/faces/%s_cold.png" % c.id), "a printed face in the city for " + who)
+		var named: String = Text.SPEAKERS.get(speaker, speaker.capitalize())   # the way the transcript prints it: Pryce-Hall lost his hyphen
+		check(named == who or named.ends_with(" " + who), "%s is written %s" % [who, named])
+		own += 1
+	check(own == 13, "all thirteen (%d)" % own)
 	game.free()
 
 
@@ -2457,7 +2464,7 @@ func test_everyone_wears_their_own_face_in_a_fight() -> void:
 	var t = load("res://scripts/tactics/tactical.gd").new()
 	var seen := {}
 	for c in Data.cast():
-		if c.get("kind", "") != "cast" or str(c.get("portrait", "")) == "":
+		if not c.get("kind", "") in ["key", "cast"] or c.id == "teodor":
 			continue
 		var u := Battle.Unit.new()
 		u.side = Battle.US
@@ -2466,7 +2473,7 @@ func test_everyone_wears_their_own_face_in_a_fight() -> void:
 		check(not seen.has(f[0]), "%s looks like %s" % [u.name, seen.get(f[0], "")])
 		seen[f[0]] = u.name
 		check(ResourceLoader.exists(FightHud.FACE % f[0]) and f[1] == Color.WHITE, "%s's own colours" % u.name)
-	check(seen.size() == 8, "all eight (%d)" % seen.size())
+	check(seen.size() == 13, "all thirteen (%d)" % seen.size())
 	t.free()
 
 

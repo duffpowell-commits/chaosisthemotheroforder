@@ -1252,7 +1252,7 @@ func face_of(name: String) -> String:
 func _tint_for(speaker_or_name: String) -> Color:
 	for c in Data.cast():
 		if str(c.get("short", c.name)).to_upper() == speaker_or_name.to_upper() or c.name == speaker_or_name:
-			if c.get("kind", "") == "cast" and c.get("portrait", "") != "":
+			if str(c.get("portrait", "")).get_file().begins_with(str(c.id) + "_"):   # their own picture, not somebody else's
 				return Color.WHITE
 			if c.get("kind", "") in ["key", "cast"] and c.id != "teodor":
 				var t: Array = c.get("tint", [1, 1, 1])
