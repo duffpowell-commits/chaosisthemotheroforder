@@ -1340,14 +1340,20 @@ func _fits(at: Vector3, target: Vector3, pts: Array[Vector2i]) -> bool:
 	var left := squad_row.get_global_rect().grow(18)   # the faces and the buttons are in the corners; between them is yard
 	left.position.y -= 24   # the hearts over the faces
 	var right := acts.get_global_rect().merge(end_btn.get_global_rect()).grow(34)
+	var faces := squad_row.get_global_rect()
+	var keys := acts.get_global_rect().merge(end_btn.get_global_rect())
 	for p in pts:
 		var w := to_world(p) + Vector3(0, _ground(p), 0)
-		for off: Vector3 in [Vector3.ZERO, Vector3(0, 1.9, 0), Vector3(-0.5, 0, 0), Vector3(0.5, 0, 0), Vector3(0, 0, 0.5)]:   # feet, head, and the ring round the feet
-			var q := w + off
+		for y in [0.0, 1.9]:
+			var q := w + Vector3(0, y, 0)
 			if cam.is_position_behind(q):
 				return false
 			var at_px := cam.unproject_position(q)
 			if not safe.has_point(at_px) or left.has_point(at_px) or right.has_point(at_px):
+				return false
+		for a in 8:   # the ring round their feet clears the buttons too
+			var rim := cam.unproject_position(w + Vector3(0.48, 0, 0).rotated(Vector3.UP, a * PI / 4))
+			if faces.has_point(rim) or keys.has_point(rim):
 				return false
 	return true
 
