@@ -262,7 +262,8 @@ Commands, standing rules and guards (push guard, fresh-eyes, rule lock): AGENTS.
 - UI screenshots: `xvfb-run -a godot --path . --rendering-driver opengl3 -- --shots`
 - Portraits: `xvfb-run -a godot --path . --rendering-driver opengl3 res://scenes/render_test.tscn -- --portraits`
 - Autoplay (watch a whole mission, ~6 min in the sandbox):
-  `xvfb-run -a godot --path . --rendering-driver opengl3 res://scenes/tactical.tscn -- --autoplay [--loud] --out /tmp/autoplay`
+  `xvfb-run -a godot --path . --rendering-driver opengl3 res://scenes/tactical.tscn -- --autoplay --mission <id> [--loud] --out /tmp/autoplay`
+  (`<id>` from `data/missions.json`; without one it only plays the Signal Box. Changed several fights? Run each one, a few at a time.)
   then `python3 tools/make_gif.py /tmp/autoplay docs/renders/autoplay_quiet.gif`. Exits 1 if it stalls.
   Run it after any change to the tactical scene and look at the frames before pushing.
 - Web export: `godot --headless --path . --export-release "Web" build/web/index.html`
