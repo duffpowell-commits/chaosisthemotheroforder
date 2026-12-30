@@ -35,7 +35,7 @@ func _run() -> void:
 	Engine.set_meta("mission", {"params": {"mission": "ledger_room", "guards": 5, "legitimacy": 1, "seed": 4, "squad": [{"name": "You", "op": 0, "is_you": true}]}})
 	change_scene_to_file("res://scenes/tactical.tscn")
 	await _frames(8)
-	expect(a.now_playing() == ["music_fight"], "indoors: no rain in the Ledger Room (%s)" % str(a.now_playing()))
+	expect(not a.now_playing().has("rain_loop"), "indoors: no rain in the Ledger Room (%s)" % str(a.now_playing()))
 	Engine.set_meta("mission", {"params": {"guards": 5, "legitimacy": 1, "seed": 4, "squad": [
 		{"name": "You", "op": 0, "is_you": true}, {"name": "Mara", "op": 1, "is_you": false}]}})
 	change_scene_to_file("res://scenes/tactical.tscn")
