@@ -2028,9 +2028,11 @@ const PaintedYard = preload("res://scripts/painted/painted_yard.gd")
 
 
 func test_the_painted_yards_were_built_on_the_maps_the_rules_use() -> void:
-	check(PaintedYard.covers("signal_box") and not PaintedYard.covers("dead_air"), "the Signal Box is painted; a mission without a yard keeps the street")
-	for id in PaintedYard.PLACES:
-		check(PaintedYard.covers(id) and PaintedYard.probes(id).map == Data.mission(id).map, "%s: same map. If a crate moves in missions.json, rebuild the yard (tools/painted, pack.gd)" % id)
+	var missions := Data.rows("missions", "missions")
+	check(missions.size() == 12 and PaintedYard.PLACES.size() == 12, "all twelve fights have a painted yard")
+	for mission in missions:
+		var id := str(mission.id)
+		check(PaintedYard.covers(id) and PaintedYard.probes(id).map == mission.map, "%s: same map. If a crate moves in missions.json, rebuild the yard (tools/painted, pack.gd)" % id)
 	# The light people stand in comes from the same bake: bright under the south lamp, dark behind the crates.
 	check(PaintedYard.reach(Vector3(-2.7, 0, 1.7)).x > 0.4, "the south lamp reaches the tracks (%.2f)" % PaintedYard.reach(Vector3(-2.7, 0, 1.7)).x)
 	check(PaintedYard.reach(Vector3(5.0, 0, 3.0)).x < 0.3, "and not the far corner (%.2f)" % PaintedYard.reach(Vector3(5.0, 0, 3.0)).x)
@@ -2061,6 +2063,23 @@ func test_the_fox_only_shows_where_its_wall_stands() -> void:
 				check(b.tile(b.fox) == Battle.FULL and b.tile(b.fox + Vector2i(1, 0)) == Battle.FULL and b.tile(b.fox + Vector2i(0, 1)) == Battle.FLOOR, "%s: the fox is on a wall somebody can see (%s)" % [d.id, b.fox])
 			elif d.id == "signal_box":
 				check(false, "the Signal Box has all its fox walls (%d)" % i)
+
+
+## Vig, Dec 25: for one frame, as police walked in, black shapes covered the Customs Gate. What people hold is drawn as one batch, and the
+## batch made itself a new buffer each time somebody joined.
+func test_reinforcements_do_not_remake_what_people_hold() -> void:
+	var world := Node3D.new()
+	var yard = PaintedYard.new()
+	yard.build(world, true, "customs_shed")
+	var room: int = yard.hand_batch.instance_count
+	for i in 30:
+		var held := MeshInstance3D.new()
+		held.mesh = BoxMesh.new()
+		world.add_child(held)
+		yard.hand_parts.append(held)
+		yard._sync_hands()
+		check(yard.hand_batch.instance_count == room, "%d things held: still the same buffer (%d)" % [i + 1, yard.hand_batch.instance_count])
+	world.free()
 
 
 func test_the_painted_cast_is_light_and_brings_no_heavy_pictures() -> void:
@@ -2236,3 +2255,28 @@ func test_not_enough_agrees_with_the_rules() -> void:
 				check(could.size() == anyone, "%s: no warning, and anyone can go (%s)" % [at, could])
 			else:
 				check(could == j.movers, "%s: a warning, and only %s can go (the page says %s)" % [at, could, j.movers])
+
+
+func test_painted_mark_batch_tracks_motion_and_visibility() -> void:
+	const Marks = preload("res://scripts/tactics/ground_marks.gd")
+	var parent := Node3D.new()
+	var batch := Marks.Batch.new()
+	batch.output = Marks.node(parent, 0.5)
+	var a := Marks.node(parent, 0.5)
+	var b := Marks.node(parent, 0.5)
+	a.mesh = Marks.ring(Color.RED, false, true, 14)
+	b.mesh = Marks.ring(Color.BLUE, true, false, 14)
+	var pieces := {0: [a], 1: [b]}
+	batch.update(pieces)
+	var first := batch.output.mesh
+	check(first.get_surface_count() == 1 and first.surface_get_array_len(0) == 171, "both rings and a facing wedge in one surface")
+	batch.update(pieces)
+	check(first == batch.output.mesh, "stationary marks keep the existing mesh")
+	b.position.x = 3.0
+	a.visible = false
+	batch.update(pieces)
+	check(batch.output.mesh.surface_get_array_len(0) == 87 and batch.output.mesh.get_aabb().position.x > 2.5, "only the moved visible ring remains")
+	b.visible = false
+	batch.update(pieces)
+	check(not batch.output.visible, "no stale rings when the last unit leaves")
+	parent.free()

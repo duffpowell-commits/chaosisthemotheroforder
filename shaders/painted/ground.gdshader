@@ -12,7 +12,7 @@ uniform vec3 warm = vec3(1.45, 0.86, 0.42);
 uniform vec3 cold = vec3(0.92, 1.12, 1.38);
 uniform vec2 on = vec2(1.0);
 uniform vec4 flash = vec4(0.0);
-uniform float paving = 0.0;        // 0 gravel and two tracks, 1 cobbles, 2 a paved road through setts
+uniform float paving = 0.0;        // 0 gravel and two tracks, 1 cobbles, 2 a paved road through setts, 3 polished tiles a metre square, 4 big concrete slabs
 uniform vec3 stone_a = vec3(0.11);
 uniform vec3 stone_b = vec3(0.08);
 varying vec3 wp;
@@ -46,8 +46,17 @@ void fragment() {
 		base = mix(stone_b, stone_a, st.y) * mix(1.0, 0.42, st.x);
 		base = mix(base, vec3(0.072, 0.072, 0.080), road);
 	}
-	base *= mix(0.70, 1.36, b1.r) * mix(0.86, 1.14, b2.g);
-	float wet = smoothstep(0.60, 0.66, big + 0.10 * (b2.r - 0.5)) * (1.0 - 0.6 * t);
+	float polish = 0.0;
+	if (paving > 2.5) {
+		bool tiles = paving < 3.5;
+		vec2 p = (wp.xz + vec2(0.0, 0.5) + (b2.rg - 0.5) * 0.05) / (tiles ? 1.0 : 2.0);   // the joints run where one move ends and the next begins
+		vec2 f = abs(fract(p) - 0.5);
+		float shade = tiles ? mod(floor(p.x) + floor(p.y), 2.0) : hash(floor(p));
+		base = mix(stone_b, stone_a, shade) * mix(1.0, 0.45, smoothstep(tiles ? 0.482 : 0.488, 0.497, max(f.x, f.y)));
+		polish = tiles ? 1.0 : 0.0;
+	}
+	base *= mix(vec3(mix(0.70, 1.36, b1.r) * mix(0.86, 1.14, b2.g)), vec3(mix(0.86, 1.16, b1.r)), polish);
+	float wet = smoothstep(0.60, 0.66, big + 0.10 * (b2.r - 0.5)) * (1.0 - 0.6 * t) * (1.0 - polish);
 	base = mix(base, base * 0.36 + vec3(0.004, 0.007, 0.012), wet);
 	vec2 uv = (wp.xz - patch_rect.xy) / patch_rect.zw + (b2.rg - 0.5) * 0.006;   // brushy shadow edges
 	vec3 l = texture(lamps_tex, uv).rgb;
