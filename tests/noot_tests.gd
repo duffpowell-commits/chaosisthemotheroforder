@@ -1189,6 +1189,83 @@ func test_note_reads_the_run() -> void:
 		check(["no spare door", "one spare door", "two spare doors"][doors] in str(Text.note(s, "yards_3").text), "%d spare doors: the note says so" % doors)
 
 
+## The note against the action itself, on both sides of Ready (Codex on #65: support 61 read "60 of 61" with the rally already open).
+func test_note_never_argues_with_the_rally() -> void:
+	var wrong: Array[String] = []
+	for seed_value in 40:   # enough seeds for the one reading in five that is off by one
+		var s: RunState = Campaign.new_run(seed_value, {"tutorial": true})
+		for w in [4, 5]:
+			s.week = w
+			for sure in [1, 2]:
+				for v in [59, 60, 61, 62, 63]:
+					for z in ["dorms", "depot"]:
+						s.zones[z].sentiment = v
+						s.zones[z].certainty = sure
+					var t: String = Text.note(s, "yards_%d" % w).text
+					var right := false
+					if "rally" in Rules.available_actions(s):
+						right = "Dormitories: ready." in t and "Depot: ready." in t
+					elif sure == 2:
+						right = "Dormitories: %d of 61." % v in t and "Depot: %d of 61." % v in t
+					else:
+						right = t.count("~") == 2 and not "ready" in t
+					if not right:
+						wrong.append("seed %d week %d certainty %d support %d: %s" % [seed_value, w, sure, v, t])
+	check(wrong.is_empty(), "the note agrees with whether the rally can be called (%d don't): %s" % [wrong.size(), wrong.slice(0, 2)])
+	# One half heard of and one half short: nothing on the page says the rally is open, so the note only says about.
+	var half: RunState = Campaign.new_run(12, {"tutorial": true})
+	half.week = 4
+	half.zones.dorms.sentiment = 70
+	half.zones.dorms.certainty = 1
+	half.zones.depot.sentiment = 40
+	half.zones.depot.certainty = 2
+	check("Dormitories: ~" in str(Text.note(half, "yards_4").text), "what you only heard is about, not ready: %s" % Text.note(half, "yards_4").text)
+
+
+## One extra scene a week, however many things came true at once, and a save in between doesn't let a second one in.
+func test_first_weeks_one_extra_a_week() -> void:
+	var s: RunState = Campaign.new_run(12, {"tutorial": true})
+	s.flags["talks"] = ["week_1", "week_2", "week_3"]
+	s.week = 3
+	s.supplies = 1
+	s.heat = 5
+	Campaign.ledger_add(s, "lie", "Teodor")
+	for n in ["ledger_first", "heat_five", "flour_gone"]:
+		check(Story.week_scenes(s) == [n], "week %d: %s, and only that (%s)" % [s.week, n, Story.week_scenes(s)])
+		Story.saw(s, n)
+		check(Story.week_scenes(s).is_empty(), "week %d has had its extra scene: %s" % [s.week, Story.week_scenes(s)])
+		var kept = RunState.from_json(s.to_json())
+		check(kept != null and Story.week_scenes(kept).is_empty(), "and a loaded run knows it")
+		s.week += 1
+		Story.saw(s, "week_%d" % s.week)
+
+
+## New Game Plus is never taught, whatever the creator was left on.
+func test_new_game_plus_is_never_taught() -> void:
+	var plus: RunState = Campaign.new_run(5, {"ngp": 1, "tutorial": true})
+	check(not plus.flags.tutorial and not plus.flags.has("talks") and Campaign.lesson(plus) == "", "New Game Plus skips the first weeks' teaching")
+
+
+## The report says what a job really did: near the top there is less left to win.
+func test_report_says_the_real_gain() -> void:
+	for job in ["aid", "expose"]:
+		for from in [40, 95, 100]:
+			var said := {}
+			for seed_value in 12:
+				var y: RunState = Campaign.new_run(seed_value, {"tutorial": false})
+				y.zones.depot.sentiment = from
+				Rules._do_action(y, act(job, 1, "depot"))
+				var c := city(seed_value)
+				c.districts.saltmarket.support = from
+				c.report.clear()
+				Campaign._do(c, act(job, 1, "saltmarket"))
+				for got in [[y.report, int(y.zones.depot.sentiment) - from], [c.report, int(c.districts.saltmarket.support) - from]]:
+					var line: String = " ".join(got[0])
+					if "support" in line:
+						said["+%d support" % got[1] in line] = line
+			check(said.has(true) and not said.has(false), "%s from %d: the report has the real gain (%s)" % [job, from, said])
+
+
 ## Scope M3: "a first-timer bot clears district 1 using only what the game taught it".
 func test_first_timer_bot_clears_district_one() -> void:
 	var cleared := 0

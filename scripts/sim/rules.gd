@@ -72,6 +72,27 @@ static func reading(s: RunState, zone: String) -> Dictionary:
 			return {"certainty": "Rumor", "label": "%s or %s" % [states[lo], states[lo + 1]], "attention": -1}
 
 
+## The number that goes with a Likely reading: to the nearest five, inside the state that was heard, so the two never argue.
+## What was heard can be off by one (reading()), and then this is off with it.
+const HEARD := {"Hostile": [0, 15], "Wary": [20, 35], "Sympathetic": [40, 60], "Ready": [65, 100]}
+
+static func about(support: int, label: String) -> int:
+	return clampi(roundi(support / 5.0) * 5, HEARD[label][0], HEARD[label][1])
+
+
+## reading() with the number the page and the note show: {certainty, label, attention, support, sure}. Support is exact when
+## Confirmed, about() when Likely, -1 when nobody has listened. Once the rally can be called its card is on the page, so a
+## half you have listened to is Ready, whatever was misheard: the page must never say wait beside a rally that is open.
+static func heard(s: RunState, zone: String) -> Dictionary:
+	var r := reading(s, zone)
+	var v := int(s.zones[zone].sentiment)
+	r["sure"] = r.certainty == "Confirmed" or (r.certainty == "Likely" and _both_ready(s))
+	if r.certainty == "Likely" and r.sure:
+		r["label"] = "Ready"
+	r["support"] = v if r.certainty == "Confirmed" else (about(v, r.label) if r.certainty == "Likely" else -1)
+	return r
+
+
 static func available_actions(s: RunState) -> Array[String]:
 	var out: Array[String] = ["aid", "expose", "recruit", "scavenge", "listen", "lay_low", "diversion"]
 	var t: Dictionary = s.teodor
@@ -220,8 +241,11 @@ static func _success_chance(s: RunState, zone: String) -> float:
 	return clampf(p, 0.2, 0.95)
 
 
-static func _shift(s: RunState, zone: String, amount: int) -> void:
-	s.zones[zone].sentiment = clampi(int(s.zones[zone].sentiment) + amount, 0, 100)
+## Returns what really changed: support stops at 0 and 100.
+static func _shift(s: RunState, zone: String, amount: int) -> int:
+	var before := int(s.zones[zone].sentiment)
+	s.zones[zone].sentiment = clampi(before + amount, 0, 100)
+	return int(s.zones[zone].sentiment) - before
 
 
 static func _heat(s: RunState, amount: int) -> void:
@@ -237,18 +261,18 @@ static func _do_action(s: RunState, p: Dictionary) -> void:
 	match p.action:
 		"aid":
 			if s.rng.randf() < _success_chance(s, zone):
-				_shift(s, zone, 10)
+				var gained := _shift(s, zone, 10)
 				s.zones[zone].aid_runs += 1
-				s.report.append("%s ran food and medicine into the %s. +10 support." % [op.name, zone])
+				s.report.append("%s ran food and medicine into the %s. +%d support." % [op.name, zone, gained])
 			else:
 				_heat(s, 1)
 				s.report.append("Police turned back the aid run in the %s. +1 heat." % zone)
 		"expose":
 			_heat(s, 1)
 			if s.rng.randf() < _success_chance(s, zone):
-				_shift(s, zone, 8)
+				var gained := _shift(s, zone, 8)
 				s.legitimacy += 1
-				s.report.append("Posters went up overnight in the %s. People are reading them. +8 support, +1 legitimacy, +1 heat." % zone)
+				s.report.append("Posters went up overnight in the %s. People are reading them. +%d support, +1 legitimacy, +1 heat." % [zone, gained])
 			else:
 				s.report.append("Crews scraped the posters off the %s walls by dawn. +1 heat." % zone)
 		"recruit":

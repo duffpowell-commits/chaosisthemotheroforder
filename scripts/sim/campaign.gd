@@ -99,7 +99,7 @@ static func new_run(seed_value: int, opts := {}) -> RunState:
 	s.bolt_holes = int(diff.bolt_holes)
 	_apply_loss(s)
 	_apply_perks(s)
-	s.flags["tutorial"] = bool(opts.get("tutorial", s.ngp == 0))
+	s.flags["tutorial"] = s.ngp == 0 and bool(opts.get("tutorial", true))   # New Game Plus is never taught, whatever it is asked for
 	if s.flags.tutorial:
 		s.flags["talks"] = []   # the opening scenes this run has seen (Story.week_scenes)
 	Rules.start_week(s)
@@ -426,6 +426,15 @@ static func reading(s: RunState, id: String) -> Dictionary:
 		_:
 			var lo := clampi(true_idx - 1 if hash("%d:%s" % [s.run_seed, id]) % 2 == 0 else true_idx, 0, 2)
 			return {"certainty": "Rumor", "label": "%s or %s" % [states[lo], states[lo + 1]], "attention": -1}
+
+
+## reading() with the number the page shows: exact when Confirmed, Rules.about() when Likely, -1 when nobody has listened.
+static func heard(s: RunState, id: String) -> Dictionary:
+	var r := reading(s, id)
+	var v := int(s.districts[id].support)
+	r["sure"] = r.certainty == "Confirmed"
+	r["support"] = v if r.sure else (Rules.about(v, r.label) if r.certainty == "Likely" else -1)
+	return r
 
 
 ## The next operation the movement can run in a district ("" = none left).
@@ -958,11 +967,14 @@ static func _success_chance(s: RunState, zone: String) -> float:
 	return clampf(p, 0.2, 0.95)
 
 
-static func _shift(s: RunState, zone: String, amount: int) -> void:
+## Returns what really changed: support stops at 0 and 100, and an occupied district stays cold.
+static func _shift(s: RunState, zone: String, amount: int) -> int:
 	var d: Dictionary = s.districts[zone]
 	if d.status == "occupied":
-		return   # an occupied district stays cold
-	d.support = clampi(int(d.support) + amount, 0, 100)
+		return 0
+	var before := int(d.support)
+	d.support = clampi(before + amount, 0, 100)
+	return int(d.support) - before
 
 
 static func _heat(s: RunState, amount: int) -> void:
@@ -983,9 +995,9 @@ static func _do(s: RunState, p: Dictionary) -> void:
 	match p.action:
 		"aid":
 			if s.rng.randf() < _success_chance(s, zone):
-				_shift(s, zone, 10)
+				var gained := _shift(s, zone, 10)
 				s.districts[zone].aid_runs += 1
-				s.report.append("%s ran food and medicine into %s. +10 support." % [op.name, where])
+				s.report.append("%s ran food and medicine into %s. +%d support." % [op.name, where, gained])
 			else:
 				_heat(s, 1)
 				s.report.append("Police turned back the aid run into %s. +1 heat." % where)
@@ -1002,10 +1014,10 @@ static func _do(s: RunState, p: Dictionary) -> void:
 					s.districts[zone].exposes += 1
 					s.report.append("A leaked memo is all anyone in %s can talk about. It reads very well. You wrote it." % where)
 			elif s.rng.randf() < _success_chance(s, zone):
-				_shift(s, zone, 8)
+				var gained := _shift(s, zone, 8)
 				s.legitimacy += 1
 				s.districts[zone].exposes += 1
-				s.report.append("Posters went up overnight in %s. People are reading them. +8 support, +1 legitimacy, +1 heat." % where)
+				s.report.append("Posters went up overnight in %s. People are reading them. +%d support, +1 legitimacy, +1 heat." % [where, gained])
 			else:
 				s.report.append("Crews scraped the posters off the walls of %s by dawn. +1 heat." % where)
 		"recruit":

@@ -16,7 +16,13 @@ player, nobody said who you are, what you want, why six weeks, or whose film it 
 - **END THE WEEK with nobody on a job asks first.** It sits where CONTINUE was a second before, and one tap too many spent a week in silence.
 - **Returning players**: once this phone has been taught as far as week 3, New Game starts on "I know the yards" and offers "Walk me through it".
   New Game Plus still skips it all. A save from before this opens on its week, with a note and no scene.
-- The report says what a job did ("+10 support"), and how a place feels no longer contradicts the number beside it.
+- The report says what a job really did ("+10 support", less near 100).
+- **How a place feels, when somebody only listened** (review of #65): the word is the rules' own Likely reading, still off by one one time in five
+  (slice-spec 6). The number is about that ("~40 of 100") and stays inside the word, so a misheard word has a misheard number; it used to
+  be the true one, rounded, which gave the mistake away. Nothing says "ready" unless it's Confirmed or the rally can already be called, and then
+  the page and the note both do.
+- **One extra scene a week** (`flags.extra_week`): the first shortcut, heat 5 and the flour used to be able to play one after another.
+- **A new visit to New Game forgets the last "Walk me through it"**, and New Game Plus is never taught, whatever it's asked for.
 
 ## 2026-12-30: everything done in a fight can be seen being done
 Duff: "Do a combat animation review ... fix as needed, add them where needed". Every move was filmed from the game's own camera

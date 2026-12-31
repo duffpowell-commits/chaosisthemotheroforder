@@ -49,7 +49,9 @@ var jobs: Array = []        # every job here this week, the likeliest first
 var big: Array = []         # the three that get a card of their own
 var state := "regime"       # regime / free / occupied
 var known := false          # do we know how they feel
-var support := 0
+var support := 0           # as heard: about right when it isn't exact, -1 when nobody has listened
+var exact := false
+var sure := false          # it can be called ready, or not: Confirmed, or the rally is already on the page
 var mood := ""
 var toast: Control
 var shape := Vector2i.ZERO   # the canvas this page was laid out for
@@ -155,17 +157,15 @@ func _build() -> void:
 func _read() -> void:
 	var r: Dictionary
 	if g.in_yards():
-		r = Rules.reading(s, g.zone)
-		support = int(s.zones[g.zone].sentiment)
+		r = Rules.heard(s, g.zone)
 	else:
-		r = Campaign.reading(s, id)
-		support = int(s.districts[id].support)
+		r = Campaign.heard(s, id)
 		state = str(s.districts[id].status)
 	mood = str(r.label)
 	known = r.certainty != "Rumor"
-	if r.certainty == "Likely":
-		support = roundi(support / 5.0) * 5
-		mood = Rules.sentiment_state(support)   # the word used to be off by one now and then, beside a number that gave it away
+	exact = r.certainty == "Confirmed"
+	sure = r.sure
+	support = int(r.support)
 	jobs = jobs_here(g, id)
 	big = jobs.slice(0, 3)
 
@@ -521,9 +521,8 @@ func meter(par: Node, from: Vector2, step: Vector2, one: Callable, mark := 26.0)
 func count_line() -> String:
 	if not known:
 		return "Nobody knows. Listen in."
-	if support >= Campaign.READY_AT:
-		return "%d of 100. Ready." % support
-	return "%d of 100. Ready at %d." % [support, Campaign.READY_AT]
+	var n := "%s%d of 100." % ["" if exact else "~", support]
+	return n + (" Ready." if sure and support >= Campaign.READY_AT else " Ready at %d." % Campaign.READY_AT)
 
 
 ## Patrols, the operation still to run, the person who could bring the place: one short paragraph.
@@ -539,6 +538,8 @@ func facts() -> String:
 	var op := Campaign.next_op(s, id)
 	if op != "":
 		out.append("To do: %s, then a rally." % str(Data.mission(op).get("name", op)))
+	elif not sure:
+		out.append("Their hold is broken.")   # what's left to do depends on something you'd have to listen for
 	elif support < Campaign.READY_AT:
 		out.append("Their hold is broken. Win people over, then rally.")
 	else:
@@ -963,9 +964,9 @@ func _plate(d: Dictionary, at_: Vector2) -> void:
 	if live and q.status == "regime":
 		var bw := maxf(w, 64.0)
 		k.box(Rect2(0, 42, bw, 11), BLACK)
-		var r: Dictionary = Campaign.reading(s, d.id)
+		var r: Dictionary = Campaign.heard(s, d.id)
 		if r.certainty != "Rumor":
-			var v := int(q.support) if r.certainty == "Confirmed" else roundi(int(q.support) / 5.0) * 5
+			var v := int(r.support)
 			k.box(Rect2(2, 44, (bw - 4) * v / 100.0, 7), RED)
 			k.seg(Vector2(2 + (bw - 4) * 0.61, 41), Vector2(2 + (bw - 4) * 0.61, 54), CREAM, 2.0)
 	if hot:

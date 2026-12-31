@@ -94,8 +94,11 @@ func _run() -> void:
 		DirAccess.remove_absolute("user://" + f)
 	root.size = SHAPES[0]
 	await _new_player()
+	await _one_extra_a_week()
 	await _comes_back()
+	await _again_in_one_sitting()
 	await _old_save()
+	await _what_you_heard()
 	await _fits()
 	print("FIRST WEEKS PASS" if ok else "FIRST WEEKS FAIL")
 	quit(0 if ok else 1)
@@ -200,6 +203,102 @@ func _comes_back() -> void:
 	expect(g.where == "dialogue week_1", "which starts it again (%s)" % g.where)
 
 
+## Three things come true in the same week: one of them gets a word this week, and leaving or skipping doesn't let another in.
+func _one_extra_a_week() -> void:
+	var g = await _game({"tutorial": true})
+	g._new_run()
+	g.s.flags["talks"] = ["week_1", "week_2"]
+	g.s.week = 3
+	g.s.heat = 5
+	g.s.supplies = 1
+	Campaign.ledger_add(g.s, "lie", "Teodor")
+	g._start_planning()
+	await _frames(2)
+	await _read("week_3")
+	expect(g.where == "dialogue ledger_first", "after week 3's own scene, one more (%s)" % g.where)
+	await _tap("CONTINUE")
+	g._go_back()
+	await _frames(2)
+	g._continue_run()
+	await _frames(3)
+	expect(g.where == "dialogue ledger_first", "left in the middle, it is that one that plays again (%s)" % g.where)
+	await _tap("skip")
+	expect(g.where == "district", "skipped, the page comes next, not another scene (%s)" % g.where)
+	g._go_back()
+	await _frames(2)
+	g._continue_run()
+	await _frames(3)
+	expect(g.where == "district", "and not after coming back either (%s)" % g.where)
+	for next in [[4, "heat_five"], [5, "flour_gone"]]:
+		g.s.week = next[0]
+		g._start_planning()
+		await _frames(2)
+		await _tap("skip")
+		expect(g.where == "dialogue " + next[1], "week %d gets the next one (%s)" % [next[0], g.where])
+		await _read(next[1])
+		expect(g.where == "district", "read, the page comes next (%s)" % g.where)
+
+
+## New Game again without closing the game: the last answer isn't carried over, and New Game Plus never teaches.
+func _again_in_one_sitting() -> void:
+	var g = current_scene   # the one that was just asked to walk them through it
+	g.show_title()
+	await _frames(3)
+	await _tap("NEW GAME")
+	expect(g.where == "creator" and g.new_opts.get("tutorial") == false, "a second New Game starts on 'I know the yards' again (%s)" % [g.new_opts.get("tutorial")])
+	await _tap("walk_walk")
+	await _tap("difficulty_story")
+	expect(g.new_opts.get("tutorial") == true and g.new_opts.difficulty == "story", "changing another row keeps the answer")
+	# A run finishes: the next one is New Game Plus.
+	var c := ConfigFile.new()
+	c.set_value("legacy", "runs", 1)
+	c.save(g.Screens.LEGACY_PATH)
+	g.show_title()
+	await _frames(3)
+	await _tap("NEW GAME")
+	expect(g.screen.find_child("walk_know", true, false) == null, "New Game Plus doesn't ask")
+	await _tap("begin")
+	await _frames(2)
+	g.opening.skip()
+	await _frames(3)
+	expect(g.s.ngp == 1 and not g.s.flags.tutorial and g.where == "district", "and doesn't teach (%s)" % g.where)
+	DirAccess.remove_absolute(g.Screens.LEGACY_PATH)
+
+
+## How a place feels, the number beside it and the note, when all you have is what somebody heard. The word is the rules' own
+## reading (one in five is off by one), the number is about that, and neither argues with a rally that can be called.
+func _what_you_heard() -> void:
+	var g = await _game({"tutorial": true})
+	g._new_run()
+	g.s.week = 4
+	var bad: Array[String] = []
+	var off := 0
+	for seed_value in 60:
+		g.s.run_seed = seed_value
+		for v in [25, 45, 59, 60, 61, 62, 63]:
+			for sure in [1, 2]:
+				for z in ["dorms", "depot"]:
+					g.s.zones[z].sentiment = v
+					g.s.zones[z].certainty = sure
+				g.zone = "dorms"
+				g.show_district()
+				var page = g.screen.get_node("page")
+				var open: bool = "rally" in Campaign.available_actions(g.s)
+				var heard: String = g.Rules.reading(g.s, "dorms").label
+				var says: String = page.count_line()
+				if heard != g.Rules.sentiment_state(v):
+					off += 1
+				var right: bool = page.mood == g.Rules.sentiment_state(page.support)
+				right = right and page.mood == ("Ready" if open else heard)
+				right = right and says.ends_with("Ready.") == open and says.begins_with("~") == (sure == 1)
+				right = right and (sure == 1 or page.support == v)
+				if not right:
+					bad.append("seed %d, support %d, certainty %d: %s / %s" % [seed_value, v, sure, page.mood, says])
+	for b in bad.slice(0, 6):
+		print("  ", b)
+	expect(bad.is_empty() and off > 20, "the word, the number and the rally agree, and what you heard can still be wrong (%d don't, %d misheard)" % [bad.size(), off])
+
+
 ## A save written before any of this existed: it opens on its week, with a note and no scene.
 func _old_save() -> void:
 	var g = await _game()
@@ -242,19 +341,6 @@ func _fits() -> void:
 					for p in ScreenFit.problems(g.screen, root.get_visible_rect()):
 						bad.append("%s text %d, %s: %s" % [shape, size, node, p])
 					g._dialogue_step()
-	# The word and the number beside it say the same thing ("They're sympathetic, 25 of 100", found Dec 31, 2026).
-	var wrong := 0
-	var g2 = await _game({"tutorial": true})
-	g2._new_run()
-	for seed_value in 60:
-		g2.s.run_seed = seed_value
-		g2.s.zones.dorms.certainty = 1
-		g2.zone = "dorms"
-		g2.show_district()
-		var page = g2.screen.get_node("page")
-		if page.mood != g2.Rules.sentiment_state(page.support):
-			wrong += 1
-	expect(wrong == 0, "how they feel matches the number beside it (%d of 60 don't)" % wrong)
 	for b in bad.slice(0, 12):
 		print("  ", b)
 	expect(bad.is_empty() and looked > 300, "%d pages and lines fit on every shape and text size (%d don't)" % [looked, bad.size()])

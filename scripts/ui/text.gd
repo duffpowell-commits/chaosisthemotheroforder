@@ -273,12 +273,9 @@ static func note(s, id: String) -> Dictionary:
 static func what_it_takes(s) -> String:
 	var out: Array[String] = []
 	for z in ["dorms", "depot"]:
-		var r: Dictionary = RulesOf.reading(s, z)
-		var v := int(s.zones[z].sentiment)
-		if r.certainty == "Likely":
-			v = roundi(v / 5.0) * 5   # the same rounding the page gives you (district_page.gd _read)
+		var r: Dictionary = RulesOf.heard(s, z)   # the same reading as the page (district_page.gd _read)
 		out.append("%s: %s." % ["Dormitories" if z == "dorms" else "Depot", "nobody's listened" if r.certainty == "Rumor" \
-			else ("ready" if v >= RulesOf.READY_AT else "%d of %d" % [v, RulesOf.READY_AT])])
+			else ("ready" if r.sure and r.label == "Ready" else "%s%d of %d" % ["" if r.certainty == "Confirmed" else "~", r.support, RulesOf.READY_AT])])
 	out.append("The film: %s." % ("aired" if s.broadcast_aired else "not aired"))
 	if s.teodor.strike_used:
 		out.append("The strike: called.")
