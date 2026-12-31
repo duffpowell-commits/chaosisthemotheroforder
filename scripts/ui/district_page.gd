@@ -522,7 +522,9 @@ func count_line() -> String:
 	if not known:
 		return "Nobody knows. Listen in."
 	var n := "%s%d of 100." % ["" if exact else "~", support]
-	return n + (" Ready." if sure and support >= Campaign.READY_AT else " Ready at %d." % Campaign.READY_AT)
+	if support < Campaign.READY_AT:
+		return n + " Ready at %d." % Campaign.READY_AT
+	return n + (" Ready." if sure else " Listen again.")   # heard, not confirmed: one in five of these is wrong
 
 
 ## Patrols, the operation still to run, the person who could bring the place: one short paragraph.
@@ -549,7 +551,7 @@ func facts() -> String:
 
 ## Their name for how a place feels about you.
 func mood_line() -> String:
-	return Text.mood_line(mood)
+	return Text.mood_line(mood, sure or not known)
 
 
 ## The note that goes with this week, pinned to the page. False when there is none.
@@ -967,7 +969,7 @@ func _plate(d: Dictionary, at_: Vector2) -> void:
 		var r: Dictionary = Campaign.heard(s, d.id)
 		if r.certainty != "Rumor":
 			var v := int(r.support)
-			k.box(Rect2(2, 44, (bw - 4) * v / 100.0, 7), RED)
+			k.box(Rect2(2, 44, (bw - 4) * v / 100.0, 7), RED if r.sure else Color(RED, 0.55))   # paler when it's only what was heard
 			k.seg(Vector2(2 + (bw - 4) * 0.61, 41), Vector2(2 + (bw - 4) * 0.61, 54), CREAM, 2.0)
 	if hot:
 		k.disc(Vector2(maxf(w, 64.0) - 2, 8), 9, RED, CREAM, 3.0)

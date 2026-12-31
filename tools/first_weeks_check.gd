@@ -265,38 +265,88 @@ func _again_in_one_sitting() -> void:
 	DirAccess.remove_absolute(g.Screens.LEGACY_PATH)
 
 
-## How a place feels, the number beside it and the note, when all you have is what somebody heard. The word is the rules' own
-## reading (one in five is off by one), the number is about that, and neither argues with a rally that can be called.
+## What the page really says about a place, read off its labels, against the jobs really on it. The word is the rules' own reading
+## (one in five is off by one). Something you only heard is written as heard, so a wrong "ready" sends nobody looking for a
+## rally that isn't there (Codex on #65), and once the rally is there nothing beside it says wait.
 func _what_you_heard() -> void:
 	var g = await _game({"tutorial": true})
 	g._new_run()
 	g.s.week = 4
 	var bad: Array[String] = []
 	var off := 0
+	var false_ready := 0
+	var false_wait := 0
 	for seed_value in 60:
 		g.s.run_seed = seed_value
-		for v in [25, 45, 59, 60, 61, 62, 63]:
+		for v in [[25, 25], [59, 59], [60, 60], [61, 61], [63, 63], [60, 70], [70, 40]]:   # dorms, depot: both alike, and not
 			for sure in [1, 2]:
+				g.s.zones.dorms.sentiment = v[0]
+				g.s.zones.depot.sentiment = v[1]
 				for z in ["dorms", "depot"]:
-					g.s.zones[z].sentiment = v
 					g.s.zones[z].certainty = sure
 				g.zone = "dorms"
 				g.show_district()
-				var page = g.screen.get_node("page")
-				var open: bool = "rally" in Campaign.available_actions(g.s)
+				var said := _page_says(g)
 				var heard: String = g.Rules.reading(g.s, "dorms").label
-				var says: String = page.count_line()
-				if heard != g.Rules.sentiment_state(v):
-					off += 1
-				var right: bool = page.mood == g.Rules.sentiment_state(page.support)
-				right = right and page.mood == ("Ready" if open else heard)
-				right = right and says.ends_with("Ready.") == open and says.begins_with("~") == (sure == 1)
-				right = right and (sure == 1 or page.support == v)
-				if not right:
-					bad.append("seed %d, support %d, certainty %d: %s / %s" % [seed_value, v, sure, page.mood, says])
+				off += int(heard != g.Rules.sentiment_state(v[0]))
+				false_ready += int(heard == "Ready" and not said.rally)
+				var wrong := _argues(g, said, heard, v[0], sure)
+				var half: String = str(g.Text.note(g.s, "yards_4").text).get_slice("Depot", 0)
+				if (said.rally or (sure == 2 and v[0] >= 61)) != ("Dormitories: ready." in half):
+					wrong += " note: " + half
+				if sure == 1 and not said.rally and heard == "Ready" and not "Dormitories: sounds ready, listen again." in half:
+					wrong += " note: " + half
+				if wrong != "":
+					bad.append("yards, seed %d, support %s, certainty %d:%s" % [seed_value, v, sure, wrong])
+	# The city: one place at a time can be ready.
+	g.s = Campaign.new_run(4, {"tutorial": false})
+	g.s.ending = "window_closes"
+	Campaign._yards_ended(g.s)
+	g.s.event = {}
+	for seed_value in 60:
+		g.s.run_seed = seed_value
+		for v in [36, 59, 60, 61, 70]:
+			for sure in [1, 2]:
+				g.s.districts.saltmarket.support = v
+				g.s.districts.saltmarket.certainty = sure
+				g.DistrictPage.open(g, "saltmarket", false)
+				var said := _page_says(g)
+				var heard: String = Campaign.reading(g.s, "saltmarket").label
+				false_wait += int(said.rally and heard != "Ready")
+				false_ready += int(heard == "Ready" and not said.rally)
+				var wrong := _argues(g, said, heard, v, sure)
+				if wrong != "":
+					bad.append("city, seed %d, support %d, certainty %d:%s" % [seed_value, v, sure, wrong])
 	for b in bad.slice(0, 6):
 		print("  ", b)
-	expect(bad.is_empty() and off > 20, "the word, the number and the rally agree, and what you heard can still be wrong (%d don't, %d misheard)" % [bad.size(), off])
+	expect(bad.is_empty() and off > 20 and false_ready > 5 and false_wait > 5, "the page, the note and the jobs on it agree (%d don't; %d misheard, %d of them a false ready, %d a false wait)" % [bad.size(), off, false_ready, false_wait])
+
+
+## The words on the page now, all together, and whether a rally is one of its jobs.
+func _page_says(g) -> Dictionary:
+	var page = g.screen.get_node("page")
+	var text := ""
+	for l in page.find_children("*", "Label", true, false):
+		text += l.text + "\n"
+	return {"text": text.to_lower(), "rally": page.jobs.any(func(j): return j.action == "rally")}
+
+
+## "" if what is written fits what is known, otherwise what is wrong with it.
+func _argues(g, said: Dictionary, heard: String, support: int, sure: int) -> String:
+	var t: String = said.text
+	var out := ""
+	if said.rally:
+		if not "they're ready" in t or "ready at 61" in t or "listen again" in t:
+			out += " a rally is open and the page says wait"
+	elif sure == 2:
+		if not ("they're " + g.Rules.sentiment_state(support).to_lower()) in t or not ("%d of 100. ready%s" % [support, "." if support >= 61 else " at 61"]) in t:
+			out += " confirmed, and it doesn't say so"
+	else:
+		if not ("they sound " + heard.to_lower()) in t or "they're " + heard.to_lower() in t or not "~" in t:
+			out += " only heard, and it reads as fact"
+		if heard == "Ready" and (not "listen again" in t or "ready at 61" in t):
+			out += " a ready nobody has confirmed doesn't say so"
+	return out
 
 
 ## A save written before any of this existed: it opens on its week, with a note and no scene.

@@ -20,7 +20,7 @@ player, nobody said who you are, what you want, why six weeks, or whose film it 
 - **How a place feels, when somebody only listened** (review of #65): the word is the rules' own Likely reading, still off by one one time in five
   (slice-spec 6). The number is about that ("~40 of 100") and stays inside the word, so a misheard word has a misheard number; it used to
   be the true one, rounded, which gave the mistake away. Nothing says "ready" unless it's Confirmed or the rally can already be called, and then
-  the page and the note both do.
+  the page and the note both do. Until then it reads as heard: "They sound ready", "~65 of 100. Listen again."
 - **One extra scene a week** (`flags.extra_week`): the first shortcut, heat 5 and the flour used to be able to play one after another.
 - **A new visit to New Game forgets the last "Walk me through it"**, and New Game Plus is never taught, whatever it's asked for.
 

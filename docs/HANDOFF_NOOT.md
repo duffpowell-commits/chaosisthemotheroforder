@@ -10,6 +10,7 @@ other builder's branch or PR until both are labeled for review.
 - Notes: `Text.LESSONS` + `Text.note(s, id)`, which fills in the run's numbers and never more than `Rules.reading` gives away.
 - Support on a page or note comes from `Rules.heard` / `Campaign.heard` (never from `sentiment` / `support` directly): exact when Confirmed,
   "~" and inside the heard word when Likely, `sure` only when Confirmed or the rally is already open.
+  Not sure reads as heard: "They sound ready", "~65 of 100. Listen again.", and "sounds ready, listen again" in the note.
 - Empty week: `_end_week(sure)`. Scripts that mean to end one call `_end_week(true)`.
 - Returning players: `game.gd knows_yards()` (`user://story.cfg`), the "The first weeks" row in `Screens.new_game`.
 - Check: `tools/first_weeks_check.gd` -> `FIRST WEEKS PASS` (in CI; `-- --pics DIR` for pictures).

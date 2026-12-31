@@ -1208,7 +1208,7 @@ func test_note_never_argues_with_the_rally() -> void:
 					elif sure == 2:
 						right = "Dormitories: %d of 61." % v in t and "Depot: %d of 61." % v in t
 					else:
-						right = t.count("~") == 2 and not "ready" in t
+						right = not ": ready." in t and t.count("~") + t.count("sounds ready, listen again") == 2
 					if not right:
 						wrong.append("seed %d week %d certainty %d support %d: %s" % [seed_value, w, sure, v, t])
 	check(wrong.is_empty(), "the note agrees with whether the rally can be called (%d don't): %s" % [wrong.size(), wrong.slice(0, 2)])
@@ -1219,7 +1219,8 @@ func test_note_never_argues_with_the_rally() -> void:
 	half.zones.dorms.certainty = 1
 	half.zones.depot.sentiment = 40
 	half.zones.depot.certainty = 2
-	check("Dormitories: ~" in str(Text.note(half, "yards_4").text), "what you only heard is about, not ready: %s" % Text.note(half, "yards_4").text)
+	var says: String = Text.note(half, "yards_4").text
+	check("Dormitories: ~" in says or "Dormitories: sounds ready, listen again." in says, "what you only heard isn't given as fact: %s" % says)
 
 
 ## The same in the city, where one place at a time can be ready: its rally is on the page the week it is.

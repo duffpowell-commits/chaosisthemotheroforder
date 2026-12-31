@@ -130,8 +130,9 @@ const JOBS := {
 
 
 ## A few words for a district page: how a place feels about you, said about the people in it.
-static func mood_line(label: String) -> String:
-	return "They're " + label.to_lower() if not " or " in label else label + "?"
+## `sure`: somebody has confirmed it, or the rally is already open. Otherwise it is only what was heard, and reads that way.
+static func mood_line(label: String, sure := true) -> String:
+	return ("They're " if sure else "They sound ") + label.to_lower() if not " or " in label else label + "?"
 
 
 # ---------- the whole city (NOOT M1) ----------
@@ -274,8 +275,12 @@ static func what_it_takes(s) -> String:
 	var out: Array[String] = []
 	for z in ["dorms", "depot"]:
 		var r: Dictionary = RulesOf.heard(s, z)   # the same reading as the page (district_page.gd _read)
-		out.append("%s: %s." % ["Dormitories" if z == "dorms" else "Depot", "nobody's listened" if r.certainty == "Rumor" \
-			else ("ready" if r.sure and r.label == "Ready" else "%s%d of %d" % ["" if r.certainty == "Confirmed" else "~", r.support, RulesOf.READY_AT])])
+		var word := "%s%d of %d" % ["" if r.certainty == "Confirmed" else "~", r.support, RulesOf.READY_AT]
+		if r.certainty == "Rumor":
+			word = "nobody's listened"
+		elif r.label == "Ready":
+			word = "ready" if r.sure else "sounds ready, listen again"
+		out.append("%s: %s." % ["Dormitories" if z == "dorms" else "Depot", word])
 	out.append("The film: %s." % ("aired" if s.broadcast_aired else "not aired"))
 	if s.teodor.strike_used:
 		out.append("The strike: called.")
