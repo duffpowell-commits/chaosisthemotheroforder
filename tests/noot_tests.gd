@@ -1237,8 +1237,15 @@ func test_a_city_place_never_argues_with_its_rally() -> void:
 				var word: String = Campaign.reading(c, "saltmarket").label
 				var open: bool = "saltmarket" in Campaign.targets(c, "rally")
 				off += int(word != Rules.sentiment_state(v))
+				# Only a confirmed number is exact. An open rally tells you they're past 61, not by how much (Codex on #65).
+				if int(r.support) != (v if sure == 2 else Rules.about(v, r.label)):
+					wrong.append("seed %d certainty %d: a real %d is shown as %d" % [seed_value, sure, v, r.support])
 				if r.label != ("Ready" if open else word) or Rules.sentiment_state(r.support) != r.label or (open and not r.sure):
 					wrong.append("seed %d certainty %d support %d: %s ~%d, rally %s" % [seed_value, sure, v, r.label, r.support, open])
+	var quiet := city(3)
+	quiet.districts.saltmarket.support = 62
+	quiet.districts.saltmarket.certainty = 0
+	check(int(Campaign.heard(quiet, "saltmarket").support) == -1 and not Campaign.heard(quiet, "saltmarket").sure, "nobody listened: no number at all, rally or not")
 	check(wrong.is_empty() and off > 20, "a place, its number and its rally agree (%d don't, %d misheard): %s" % [wrong.size(), off, wrong.slice(0, 2)])
 
 

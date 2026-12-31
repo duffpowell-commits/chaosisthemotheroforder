@@ -305,7 +305,7 @@ func _what_you_heard() -> void:
 	g.s.event = {}
 	for seed_value in 60:
 		g.s.run_seed = seed_value
-		for v in [36, 59, 60, 61, 70]:
+		for v in [36, 59, 60, 61, 62, 63, 70]:
 			for sure in [1, 2]:
 				g.s.districts.saltmarket.support = v
 				g.s.districts.saltmarket.certainty = sure
@@ -335,6 +335,8 @@ func _page_says(g) -> Dictionary:
 func _argues(g, said: Dictionary, heard: String, support: int, sure: int) -> String:
 	var t: String = said.text
 	var out := ""
+	if sure == 1 and not ("~%d of 100" % g.Rules.about(support, "Ready" if said.rally else heard)) in t:
+		out += " only heard, and the number isn't an estimate"
 	if said.rally:
 		if not "they're ready" in t or "ready at 61" in t or "listen again" in t:
 			out += " a rally is open and the page says wait"

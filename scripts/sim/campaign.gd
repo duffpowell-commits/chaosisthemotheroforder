@@ -436,7 +436,7 @@ static func heard(s: RunState, id: String) -> Dictionary:
 	r["sure"] = r.certainty == "Confirmed" or (r.certainty == "Likely" and id in targets(s, "rally"))
 	if r.certainty == "Likely" and r.sure:
 		r["label"] = "Ready"
-	r["support"] = v if r.sure else (Rules.about(v, r.label) if r.certainty == "Likely" else -1)
+	r["support"] = v if r.certainty == "Confirmed" else (Rules.about(v, r.label) if r.certainty == "Likely" else -1)
 	return r
 
 
