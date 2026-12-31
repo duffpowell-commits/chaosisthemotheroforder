@@ -98,6 +98,8 @@ var busy := false:
 		if on != busy:
 			_no_orders()   # whatever finger is down was put down for something else
 		busy = on
+var acting := false    # the regime's turn is being shown; the rules are through with it already
+var arrived := false   # ...and its reinforcements have come
 var feel: Feel   # shake, hit-stop, buzz, flashes (scripts/tactics/feel.gd)
 var alarm_heard := true   # the alarm sounds once, when it trips (a resumed alarmed fight stays quiet)
 var world_root: Node3D
@@ -361,6 +363,7 @@ func _new_battle(s: int) -> void:
 	moves = Moves.new(self)
 	smoke_coming = NO_TILE
 	dark_coming = false
+	acting = false
 	ring_nodes.clear()
 	beam_nodes.clear()
 	marks = GroundMarks.node(world_root)
@@ -865,6 +868,31 @@ func _refresh() -> void:
 	_no_orders()   # what's selected, aimed at or armed may have changed under a finger
 	_ring_alarm()
 	var over: bool = battle.is_over()
+	if acting:   # the rules are a turn ahead by now; the top of the screen isn't (Vig, PR #64)
+		top_label.text = "TURN %d  ·  THEIR MOVE" % (battle.turn - 1)
+	else:
+		_refresh_top()
+	if not busy:   # while something is being acted out, the news waits for it
+		_show_news(battle.log.size())
+	_tips()
+	if selected != null and not moves.up(selected):
+		selected = null
+	if aimed != null and (not aimed.alive() or aimed.side == Battle.US):
+		aimed = null
+	_refresh_squad()
+	_frame_camera()
+	_refresh_units()
+	_refresh_tiles()
+	_refresh_column()
+	end_btn.disabled = busy or over
+	if over and not busy and moves.waiting == 0 and not result_panel.visible:   # not before the last blow has landed
+		_show_result()
+	if over and coach != null and is_instance_valid(coach):
+		coach.visible = false  # no "Tap a blue tile" over a result (e.g. a resumed, finished fight)
+
+
+## The turn, the job, the noise and what presses.
+func _refresh_top() -> void:
 	var who := "your move" if battle.side == Battle.US else "their move"
 	top_label.text = "TURN %d  ·  %s" % [battle.turn, who.to_upper()]
 	noise.visible = battle.mission and not battle.nonviolent
@@ -889,23 +917,6 @@ func _refresh() -> void:
 	else:
 		goal_btn.text = "GUARDS LEFT: %d" % battle.alive_units(Battle.REGIME).size()
 		meter_label.text = ""
-	if not busy:   # while something is being acted out, the news waits for it
-		_show_news(battle.log.size())
-	_tips()
-	if selected != null and not selected.alive():
-		selected = null
-	if aimed != null and (not aimed.alive() or aimed.side == Battle.US):
-		aimed = null
-	_refresh_squad()
-	_frame_camera()
-	_refresh_units()
-	_refresh_tiles()
-	_refresh_column()
-	end_btn.disabled = busy or over
-	if over and not busy and moves.waiting == 0 and not result_panel.visible:   # not before the last blow has landed
-		_show_result()
-	if over and coach != null and is_instance_valid(coach):
-		coach.visible = false  # no "Tap a blue tile" over a result (e.g. a resumed, finished fight)
 
 
 ## The last two lines of news, as of line `n`.
@@ -914,8 +925,8 @@ func _show_news(n: int) -> void:
 
 
 ## Once, and not before whatever set it off has been heard.
-func _ring_alarm() -> void:
-	if battle and battle.alarm and not alarm_heard and moves.waiting == 0:
+func _ring_alarm(told := false) -> void:
+	if battle and battle.alarm and not alarm_heard and moves.waiting == 0 and (told or not acting):
 		alarm_heard = true
 		Sfx.fx("alarm")
 		feel.alarm_pulse()
@@ -959,8 +970,8 @@ func _refresh_squad() -> void:
 			note = "OUT COLD" if battle.rescue else "DEAD"
 		elif not up:
 			note = "STABLE" if moves.stable(u) else "DOWN: %d" % u.bleed
-		var b := FightHud.face(_cast_face(u)[0], _cast_face(u)[1], _short_name(u), _hearts(moves.hp(u)) if up else "", u.ap, note,
-			u == selected, not up or (u.ap <= 0 and battle.side == Battle.US), func(): _select(u))
+		var b := FightHud.face(_cast_face(u)[0], _cast_face(u)[1], _short_name(u), _hearts(moves.hp(u)) if up else "", 0 if acting else u.ap, note,
+			u == selected, not up or (u.ap <= 0 and battle.side == Battle.US and not acting), func(): _select(u))
 		b.disabled = not u.alive() or busy
 		squad_row.add_child(b)
 
@@ -981,6 +992,8 @@ func _refresh_units() -> void:
 			unit_nodes[u].queue_free()   # he came over: the visor goes, a face shows (the helmet rule)
 			unit_nodes.erase(u)
 		if not unit_nodes.has(u):
+			if acting and not arrived:
+				continue   # nobody has said they're here yet
 			_spawn_unit(u)  # reinforcements
 		if moves.shown.has(u):
 			continue   # something is on its way to them: their name says what it said until it lands
@@ -1695,7 +1708,7 @@ func _exit_at(font: Font) -> Vector2:
 	var rings: Array[Rect2] = []
 	var stand := []
 	for u in battle.units:
-		if not u.alive() or not ring_nodes.has(u) or not ring_nodes[u][0].visible:
+		if not moves.up(u) or not ring_nodes.has(u) or not ring_nodes[u][0].visible:
 			continue
 		stand.append(u.pos)
 		var n: Node3D = ring_nodes[u][0]
@@ -1704,6 +1717,8 @@ func _exit_at(font: Font) -> Vector2:
 			r = r.expand(cam.unproject_position(n.global_position + d))
 		if u.facing != Vector2i.ZERO:   # the arrow on it
 			r = r.expand(cam.unproject_position(n.global_transform * Vector3(0, 0, -0.78)))
+		if u.escaped:   # running out right through where it is written: all of them, not only their feet (Vig, PR #64)
+			r = r.expand(cam.unproject_position(n.global_position + Vector3(0, 1.95, 0))).grow_individual(10, 0, 10, 0)
 		rings.append(r)
 	var text := ("▼ EXIT" + ("" if battle.objective_done() or battle.crowd_broken else _exit_note())).to_upper()
 	var edge := to_world(Vector2i(Battle.W / 2, Battle.H - 1)) + Vector3(0, 0.05, 0)
@@ -2750,6 +2765,8 @@ func _shot_lands(from, to, hit: bool, last_on_target: bool, then: Callable) -> v
 	tw.tween_callback(light.queue_free)
 
 
+const POP_RISE := 0.6
+
 func _pop(at, text: String, col: Color) -> void:
 	var b := to_world(at.pos) + Vector3(0, _ground(at.pos) + 1.2, 0)
 	var pop := Label3D.new()
@@ -2762,9 +2779,13 @@ func _pop(at, text: String, col: Color) -> void:
 	pop.outline_size = 12
 	pop.modulate = col
 	pop.position = b + Vector3(0, 1.1, 0)
+	for i in 24:   # over somebody at the far wall it went under the top of the screen (Vig, PR #64)
+		if cam.unproject_position(pop.position + Vector3(0, POP_RISE + 0.3, 0)).y > TOP_H * 0.5:
+			break
+		pop.position.y -= 0.15
 	world_root.add_child(pop)
 	var tw := create_tween()
-	tw.tween_property(pop, "position:y", pop.position.y + 0.6, 0.9)
+	tw.tween_property(pop, "position:y", pop.position.y + POP_RISE, 0.9)
 	tw.tween_callback(pop.queue_free)
 
 
@@ -2782,6 +2803,8 @@ func _on_end_turn() -> void:
 	var log_start: int = battle.log.size()
 	_coach_done()
 	moves.hold()
+	acting = true
+	arrived = false
 	battle.end_turn()
 	var news: Array = battle.log.slice(log_start)
 	moves.let_go_but(battle.units.filter(func(u): return news.any(func(l): return _touches(l, u))))
@@ -2804,12 +2827,18 @@ func _on_end_turn() -> void:
 	for i in news.size():
 		await _replay(news[i], news.slice(i + 1), legs)
 		_show_news(log_start + i + 1)
+		if news[i] == "The alarm sounds":
+			_ring_alarm(true)
+		elif news[i].begins_with("Reinforcements pour in") or news[i].begins_with("More police come down"):
+			arrived = true
+			_refresh_units()
 	for u in legs.keys():
 		await _leg(u, legs)
 	while moves.waiting > 0:
 		await get_tree().process_frame
 	await get_tree().create_timer(0.2, false).timeout
 	moves.let_all_go()
+	acting = false
 	busy = false
 	var lines: Array = battle.log.slice(log_start)
 	if not lines.is_empty() and not battle.is_over() and not "--autoplay" in OS.get_cmdline_user_args():
@@ -2860,12 +2889,14 @@ func _replay(line: String, later: Array, legs: Dictionary) -> void:
 		await _leg(whom, legs)
 		_flash(who, whom, " hits " in line or " hit " in line, not later.any(func(l): return (_shot_line(l) or _baton_line(l)) and not l.begins_with(whom.name + " ") and _named(l, whom)))
 		await get_tree().create_timer(ENEMY_SHOT_GAP, false, false, true).timeout
+		await _landed()
 	elif _baton_line(line) and whom != null:
 		await _leg(who, legs)
 		var hit := " clubs " in line
 		_strike(who, whom, "swing", hit, not later.any(func(l): return _baton_line(l) and not l.begins_with(whom.name + " ") and _named(l, whom)),
 			func(): _pop(whom, "HIT" if hit else "MISS", Color(1.0, 0.4, 0.3) if hit else C_MUTED))
 		await get_tree().create_timer(ENEMY_SHOT_GAP, false, false, true).timeout
+		await _landed()
 	elif "dives for cover" in line:
 		moves.let_go(who)
 		if legs.has(who):
@@ -2877,6 +2908,13 @@ func _replay(line: String, later: Array, legs: Dictionary) -> void:
 		await _leg(who, legs)
 		moves.let_go(who)
 		_seen()
+
+
+## The pause between two of them runs on the wall clock and a shot on the game's, which a hit slows down: on a slow phone the
+## news was a picture ahead of the hit (Vig, PR #64). So wait for the hit itself.
+func _landed() -> void:
+	while moves.waiting > 0:
+		await get_tree().process_frame
 
 
 ## Someone walking tile by tile, boots and all.

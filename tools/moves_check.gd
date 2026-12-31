@@ -125,6 +125,8 @@ func _run() -> void:
 	expect(fell >= 4, "and enough of them fell to say so")
 	await _in_a_hurry()
 	await _on_the_way_out()
+	await _on_a_slow_phone()
+	await _words_on_the_screen()
 	await _batons()
 	await _when_it_shows()
 	for need in ["move", "shoot", "overwatch", "smoke", "flash", "subdue", "stabilize", "revive", "upload"]:
@@ -226,7 +228,7 @@ func _on_the_way_out() -> void:
 	await _open(["garden_party", 4, 0])
 	var b = t.battle
 	var you = b.units[0]
-	you.pos = Vector2i(9, Battle.H - 1)
+	you.pos = Vector2i(Battle.W / 2, Battle.H - 1)   # right behind the word EXIT
 	t.unit_nodes[you].position = t.to_world(you.pos)
 	b.upload = b.upload_turns   # the job is done, so the way out is open
 	t._select(you)
@@ -247,18 +249,97 @@ func _on_the_way_out() -> void:
 	var seen := true
 	var far := 0.0
 	var pictures := 0
+	var crossed := 0
 	while t.busy:
 		pictures += 1
 		seen = seen and body.visible
 		far = maxf(far, body.position.z - from)
+		if body.visible and t.drawn_exit.has_area():
+			for h in [0.1, 0.9, 1.7]:
+				crossed += int(t.drawn_exit.has_point(t.cam.unproject_position(body.global_position + Vector3(0, h, 0))))
 		await process_frame
 	expect(pictures > 3 and var_to_str(b.to_dict()) == gone and b.turn == 1, "on the way out: three more taps came, and none was taken (%d pictures left to go)" % pictures)
 	expect(seen and far > 2.2, "on the way out: seen until %.1f m down the street" % far)
+	expect(crossed == 0, "on the way out: nobody runs through the word EXIT (%d times)" % crossed)
 	expect(not body.visible and t.selected != you and t.selected != null, "on the way out: then gone, and the next person is up")
 	await _tap(_middle(t.end_btn))
 	expect(t.busy or b.turn == 2, "on the way out: and End turn counts again")
 	await _settle()
 	Engine.max_fps = 0
+
+
+## A phone that takes more than half a second over a picture: does what is written still keep step with what is seen? (Vig, PR #64: the news said
+## Juno was down while her face still had a heart, and the top of the screen said it was your move all through theirs.)
+func _on_a_slow_phone() -> void:
+	var downs := 0
+	var ahead: Array[String] = []
+	var wrong_side := 0
+	var pictures := 0
+	var early_ones := 0
+	for dice in [4, 9, 13]:
+		await _open(["garden_party", dice, 0])
+		var b = t.battle
+		var i := 0
+		for g in b.alive_units(Battle.REGIME).slice(0, 4):   # four of them right on top of you, everybody one hit from going down
+			g.state = Battle.ALERT
+			g.pos = [Vector2i(5, 9), Vector2i(8, 9), Vector2i(9, 7), Vector2i(6, 7)][i]
+			t.unit_nodes[g].position = t.to_world(g.pos)
+			i += 1
+		i = 0
+		for u in b.alive_units(Battle.US):
+			u.hp = 1
+			u.pos = [Vector2i(5, 11), Vector2i(8, 11), Vector2i(9, 9), Vector2i(4, 9)][i]
+			t.unit_nodes[u].position = t.to_world(u.pos)
+			i += 1
+		b.alarm = true
+		b.reinforce_in = 1
+		b.reinforcements = 2
+		t.alarm_heard = true
+		t._refresh()
+		var turn: int = b.turn
+		var here: int = t.unit_nodes.size()
+		t._on_end_turn()
+		while t.busy:
+			OS.delay_msec(620)
+			await process_frame
+			pictures += 1
+			if not t.busy:
+				break
+			if t.top_label.text != "TURN %d  ·  THEIR MOVE" % turn:
+				wrong_side += 1
+			if t.unit_nodes.size() > here and not (t.log_label.text.contains("Reinforcements") or t.arrived):
+				early_ones += 1
+			var ours: Array = b.units.filter(func(u): return u.side == Battle.US)
+			for k in ours.size():
+				var said: bool = Array(t.log_label.text.split("\n")).any(func(l): return l.contains(" " + ours[k].name + " (") and l.ends_with(", down"))
+				var face := " ".join(t.squad_row.get_child(k).find_children("*", "Label", true, false).map(func(l): return l.text))
+				if said:
+					downs += 1
+					if t.moves.up(ours[k]) or not (face.contains("DOWN") or face.contains("STABLE")):
+						ahead.append("%s: %s" % [ours[k].name, face])
+		t._close_card()
+		Engine.time_scale = 1.0
+	expect(downs > 0 and ahead.is_empty(), "on a slow phone: nobody is down in the news before they are down on their face (%d pictures said so)%s" % [downs, "" if ahead.is_empty() else ": " + ", ".join(ahead.slice(0, 4))])
+	expect(wrong_side == 0, "on a slow phone: it says THEIR MOVE until it is yours (wrong in %d of %d pictures)" % [wrong_side, pictures])
+	expect(early_ones == 0, "on a slow phone: reinforcements come when the news says so (early in %d)" % early_ones)
+
+
+## HIT over somebody at the far wall stays on the screen (Vig, PR #64).
+func _words_on_the_screen() -> void:
+	await _open(["garden_party", 4, 0])
+	await create_timer(0.8).timeout
+	var cut := 0
+	var seen := 0
+	for x in range(0, Battle.W, 2):
+		var g = t.battle.alive_units(Battle.REGIME)[0]
+		g.pos = Vector2i(x, 0)
+		if t.cam.unproject_position(t.to_world(g.pos)).y < 0.0:
+			continue
+		t._pop(g, "HIT", Color.WHITE)
+		var word: Label3D = t.world_root.get_child(t.world_root.get_child_count() - 1)
+		seen += 1
+		cut += int(t.cam.unproject_position(word.position + Vector3(0, T.POP_RISE + 0.25, 0)).y < 0.0)
+	expect(seen > 0 and cut == 0, "a word over somebody at the far wall is all on the screen (%d of %d cut off)" % [cut, seen])
 
 
 ## A baton that misses is a swing, not a gunshot (Codex, PR #64).

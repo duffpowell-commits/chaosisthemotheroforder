@@ -232,6 +232,18 @@ func _run() -> void:
 		t._refresh()
 		await _for(0.4)
 		t._do_leave())
+	await beat("baton", 1.6, func():
+		t.battle.nonviolent = true
+		t.battle.shots_fired = false
+		put(g1, Vector2i(9, 8), Vector2i(0, 1))
+		t._refresh()
+		await _for(0.4)
+		t.busy = true
+		await t._replay("%s swings at You and misses (40%%)" % g1.name, [], {})
+		await _for(0.8)
+		await t._replay("%s clubs You (40%%)" % g1.name, [], {})
+		t.busy = false
+		t.battle.nonviolent = false)
 	await beat("police_turn", 2.5, func():
 		# the real turn: they walk, then shoot; somebody of yours is one hit from going down
 		you.hp = 1
