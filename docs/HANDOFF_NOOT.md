@@ -365,3 +365,11 @@ art and the Ledger's lines -> credits -> New Game Plus (first cut).
   same fight, log for log.
 - The squad bot moved from `tools/mission_sim.gd` to `scripts/tactics/mission_bot.gd` (the sim and the drawn
   autoplay both call it).
+
+## Bodies in a fight (Dec 30, 2026)
+- `scripts/tactics/moves.gd` decides what is seen; `battle.gd` decides what happens, first and at once. `tactical.gd` calls the rule, then
+  `moves` shows it: `hold()` keeps everybody drawn as they were, `aim` / `cue` / `after` play it, `struck` / `let_go` show the result.
+- Never read `moves` from a rule, a save or the bot. Drawing code asks `moves.up/hp/ours(u)`, not `u.alive()`, or it gives the ending away.
+- A new action: call the rule, `moves.cue(u, "clip")`, and put its effects in `moves.after(...)` (or `_then`, which also holds the buttons).
+- A new clip: a row in `tools/clips/retarget_ual.gd` and its name in `MESHY_CLIPS` (`render_test.gd`); credit it in `assets/characters/meshy/SOURCES.md`.
+- Check: `tools/moves_check.gd` -> `MOVES PASS` (in CI). Film: `tools/anim_film.gd` (its header says how; `close=9 at=you` for a close-up).

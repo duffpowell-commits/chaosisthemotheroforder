@@ -274,7 +274,9 @@ func _figure(pos: Vector3, coat: Color, parent: Node3D, height := 1.75, visor :=
 ## Returned node behaves like a _person() one (faces -Z, rotation.y turns it); the model sits in
 ## a child "Body" turned 180 degrees because Meshy exports face +Z. Its AnimationPlayer is the
 ## node's "anim" meta, clips under "c/<name>".
-const MESHY_CLIPS := ["idle", "walk", "run", "shoot", "hit", "death", "crouch_walk", "injured_walk", "sneak"]
+const MESHY_CLIPS := ["idle", "walk", "run", "death", "crouch_walk", "stand",
+	"fire", "reload", "ready", "crouch", "kneel_work", "use", "talk", "punch", "swing", "hit_chest", "hit_head", "dive", "throw", "radio",
+	"knockback", "get_up", "shield", "stagger", "agree", "hands_up", "wounded", "limp"]
 var _meshy_lib: AnimationLibrary
 const MESHY_GLOW := 0.03
 const UNIT_LAYER := 1 << 19   # render layer 20: the cast, so a key light can pick them out
@@ -317,19 +319,6 @@ func _meshy_person(kind: String, pos: Vector3, rot_y: float, parent: Node3D) -> 
 	ap.play("c/idle")
 	ap.seek(rng.randf() * ap.current_animation_length, true)
 	outer.set_meta("anim", ap)
-	# A plain pistol in the right hand (code-drawn, like the cutout's: no gun art needed).
-	var skel: Skeleton3D = body.find_children("*", "Skeleton3D", true, false)[0]
-	var hand := BoneAttachment3D.new()
-	hand.bone_name = "RightHand"
-	skel.add_child(hand)
-	var gun := MeshInstance3D.new()
-	var gm := BoxMesh.new()
-	gm.size = Vector3(0.035, 0.11, 0.2)
-	gun.mesh = gm
-	gun.material_override = _flat(Color(0.06, 0.06, 0.07), 0.4)
-	hand.add_child(gun)
-	gun.scale = Vector3.ONE / maxf(skel.global_transform.basis.get_scale().x, 0.0001)
-	gun.position = Vector3(0, 8.0, 4.0)
 	return outer
 
 

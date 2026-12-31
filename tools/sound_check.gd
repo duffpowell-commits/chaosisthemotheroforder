@@ -58,10 +58,11 @@ func _run() -> void:
 	n = a.heard.size()
 	var g = b.alive_units("regime")[0] if b.alive_units("regime").size() > 0 else null
 	t._flash(you, g, true)
-	await create_timer(0.3).timeout
+	await create_timer(0.8).timeout   # the gun comes up first, then the shot, then the grunt
 	expect(_heard(a, "shot", n) and _heard(a, "hurt", n), "our shot + a grunt on a hit")
 	n = a.heard.size()
 	t._flash(g, you, false)
+	await create_timer(0.8).timeout
 	expect(_heard(a, "guard_shot", n) and not _heard(a, "hurt", n), "their rifle; no grunt on a miss")
 	# The alarm sounds once, when it trips.
 	n = a.heard.size()
@@ -84,6 +85,8 @@ func _run() -> void:
 					you.pos = at + d
 					break
 		t._confirm_tool()
+		while t.busy:   # the can flies, the box is worked: then it is heard
+			await process_frame
 		var want: String = {"smoke": "smoke", "flash": "flash", "lights": "lights", "radio": "static"}[mode]
 		print("     %s -> %s" % [mode, str(a.heard.slice(n))])
 		expect(_heard(a, want, n), "%s plays %s" % [mode, want])
@@ -91,6 +94,8 @@ func _run() -> void:
 	var f = t.feel
 	f.trauma = 0.0
 	t._flash(g, you, true)
+	while t.moves.waiting > 0:
+		await process_frame
 	expect(f.trauma > 0.0 and Engine.time_scale < 0.5, "a hit shakes the camera and stops time (trauma %.2f, scale %.2f)" % [f.trauma, Engine.time_scale])
 	await create_timer(0.5, true, false, true).timeout
 	expect(Engine.time_scale == 1.0, "time comes back after the hit-stop")
@@ -98,6 +103,8 @@ func _run() -> void:
 	st.set_value("shake", false)
 	f.trauma = 0.0
 	t._flash(you, g, true)
+	while t.moves.waiting > 0:
+		await process_frame
 	expect(f.trauma == 0.0, "SHAKE off: no shake")
 	f._flash.color.a = 0.0   # the tool loop's flashbang may still be fading
 	f.screen_flash(Color(1, 1, 1, 0.7), 0.5)
