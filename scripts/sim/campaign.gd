@@ -429,10 +429,13 @@ static func reading(s: RunState, id: String) -> Dictionary:
 
 
 ## reading() with the number the page shows: exact when Confirmed, Rules.about() when Likely, -1 when nobody has listened.
+## As in the yards (Rules.heard): once this place's rally is on its page, what you heard about it can't say wait.
 static func heard(s: RunState, id: String) -> Dictionary:
 	var r := reading(s, id)
 	var v := int(s.districts[id].support)
-	r["sure"] = r.certainty == "Confirmed"
+	r["sure"] = r.certainty == "Confirmed" or (r.certainty == "Likely" and id in targets(s, "rally"))
+	if r.certainty == "Likely" and r.sure:
+		r["label"] = "Ready"
 	r["support"] = v if r.sure else (Rules.about(v, r.label) if r.certainty == "Likely" else -1)
 	return r
 

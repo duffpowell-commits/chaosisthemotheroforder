@@ -1222,6 +1222,25 @@ func test_note_never_argues_with_the_rally() -> void:
 	check("Dormitories: ~" in str(Text.note(half, "yards_4").text), "what you only heard is about, not ready: %s" % Text.note(half, "yards_4").text)
 
 
+## The same in the city, where one place at a time can be ready: its rally is on the page the week it is.
+func test_a_city_place_never_argues_with_its_rally() -> void:
+	var wrong: Array[String] = []
+	var off := 0
+	for seed_value in 60:
+		var c := city(seed_value)
+		for v in [35, 36, 59, 60, 61, 62, 63, 80]:
+			for sure in [1, 2]:
+				c.districts.saltmarket.support = v
+				c.districts.saltmarket.certainty = sure
+				var r: Dictionary = Campaign.heard(c, "saltmarket")
+				var word: String = Campaign.reading(c, "saltmarket").label
+				var open: bool = "saltmarket" in Campaign.targets(c, "rally")
+				off += int(word != Rules.sentiment_state(v))
+				if r.label != ("Ready" if open else word) or Rules.sentiment_state(r.support) != r.label or (open and not r.sure):
+					wrong.append("seed %d certainty %d support %d: %s ~%d, rally %s" % [seed_value, sure, v, r.label, r.support, open])
+	check(wrong.is_empty() and off > 20, "a place, its number and its rally agree (%d don't, %d misheard): %s" % [wrong.size(), off, wrong.slice(0, 2)])
+
+
 ## One extra scene a week, however many things came true at once, and a save in between doesn't let a second one in.
 func test_first_weeks_one_extra_a_week() -> void:
 	var s: RunState = Campaign.new_run(12, {"tutorial": true})
