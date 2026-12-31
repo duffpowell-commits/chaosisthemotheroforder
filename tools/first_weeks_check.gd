@@ -1,0 +1,262 @@
+extends SceneTree
+## The first weeks as a new player gets them (Duff, Dec 31, 2026: "a better tutorial and guidance on why things are
+## necessary ... keep it story driven"): the opening, Mara and Kesh before each week, their note on the page, the question
+## before an empty week, leaving mid-scene and coming back, and New Game for somebody who has been here before.
+## Everything is tapped where it is drawn.
+##   godot --headless --path . --script tools/first_weeks_check.gd        -> last line FIRST WEEKS PASS
+##   xvfb-run -a godot --path . --rendering-driver opengl3 --script tools/first_weeks_check.gd -- --pics /tmp/first_weeks
+
+const Campaign = preload("res://scripts/sim/campaign.gd")
+const Story = preload("res://scripts/dialogue/story.gd")
+const RunState = preload("res://scripts/sim/run_state.gd")
+const SavedFile = preload("res://scripts/saved_file.gd")
+const ScreenFit = preload("res://tools/screen_fit.gd")
+const SHAPES := [Vector2i(1280, 720), Vector2i(1688, 780), Vector2i(1280, 960)]   # a 16:9 phone, a long one, a tablet
+
+var ok := true
+var pics := ""
+var shot_n := 0
+
+
+func _init() -> void:
+	var args := OS.get_cmdline_user_args()
+	var i := args.find("--pics")
+	if i >= 0 and i + 1 < args.size():
+		pics = args[i + 1]
+		DirAccess.make_dir_recursive_absolute(pics)
+	_run.call_deferred()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func expect(cond: bool, msg: String) -> void:
+	print(("ok   " if cond else "FAIL ") + msg)
+	ok = ok and cond
+
+
+func _shot(name: String) -> void:
+	if pics == "":
+		return
+	await _frames(3)
+	shot_n += 1
+	root.get_viewport().get_texture().get_image().save_png("%s/%02d_%s.png" % [pics, shot_n, name])
+
+
+func _click(at: Vector2) -> void:
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = root.get_final_transform() * at   # taps come in window pixels
+		e.global_position = e.position
+		Input.parse_input_event(e)
+		Input.flush_buffered_events()
+		await process_frame
+	await _frames(2)
+
+
+## Taps the button with this name or these words, wherever it is drawn. False if there isn't one to tap.
+func _tap(what: String) -> bool:
+	var g = current_scene
+	var from: Node = g.overlay if g.overlay != null else g.screen
+	for b in from.find_children("*", "BaseButton", true, false):
+		if b.is_visible_in_tree() and not b.disabled and (str(b.name) == what or (b is Button and b.text.contains(what))):
+			await _click(b.get_global_rect().get_center())
+			return true
+	print("  nothing to tap called ", what, " on ", g.where)
+	return false
+
+
+## Reads a scene to the end by tapping CONTINUE; returns how many lines it had.
+func _read(name: String) -> int:
+	var g = current_scene
+	var n := 0
+	while g.where == "dialogue " + name and n < 40:
+		if n in [0, 5]:
+			await _shot(name + "_%d" % n)
+		await _tap("CONTINUE")
+		n += 1
+	return n
+
+
+func _game(opts := {}):
+	change_scene_to_file("res://scenes/game.tscn")
+	await _frames(4)
+	current_scene.new_opts = opts
+	return current_scene
+
+
+func _run() -> void:
+	for f in ["run.save", "plan.save", "fight.save", "story.cfg", "legacy.cfg"]:
+		DirAccess.remove_absolute("user://" + f)
+	root.size = SHAPES[0]
+	await _new_player()
+	await _comes_back()
+	await _old_save()
+	await _fits()
+	print("FIRST WEEKS PASS" if ok else "FIRST WEEKS FAIL")
+	quit(0 if ok else 1)
+
+
+func _new_player() -> void:
+	var g = await _game()
+	g.Screens.new_game(g)
+	await _frames(3)
+	expect(g.screen.find_child("walk_know", true, false) == null, "a new player isn't asked whether they know the yards")
+	await _tap("begin")
+	await _frames(2)
+	g.opening.skip()
+	await _frames(3)
+	expect(g.where == "dialogue week_1", "the opening leads into week 1's scene (%s)" % g.where)
+	# Left halfway through: Continue starts the scene again, not the week without it.
+	await _tap("CONTINUE")
+	g._go_back()
+	await _frames(2)
+	g._continue_run()
+	await _frames(3)
+	expect(g.where == "dialogue week_1" and g.dlg_log.size() == 1, "leave in the middle and Continue plays it again from the top (%s, line %d)" % [g.where, g.dlg_log.size()])
+	expect(await _read("week_1") >= 6 and g.where == "district", "it reads through to the page (%s)" % g.where)
+	await _shot("week_1_page")
+	var note: Node = g.screen.find_child("lesson", true, false)
+	expect(note != null and _says(note, "depot is the other half"), "week 1's note is pinned to the page, and points at the other half of the yards")
+	g._go_back()
+	await _frames(2)
+	g._continue_run()
+	await _frames(3)
+	expect(g.where == "district", "seen once, it doesn't play again")
+	# One tap too many.
+	await _tap("end_week")
+	expect(g.overlay != null and g.s.week == 1, "END THE WEEK with nobody on a job asks first")
+	await _shot("nobody_has_a_job")
+	await _tap("GIVE OUT JOBS")
+	expect(g.overlay == null and g.where == "district" and g.s.week == 1, "and goes back to the page")
+	# A real first week.
+	for job in [["job_aid", "who_1"], ["job_listen", "who_2"]]:
+		await _tap(job[0])
+		await _tap(job[1])
+	expect(g.plan.size() == 2, "two jobs given by touch")
+	await _tap("end_week")
+	await _frames(3)
+	expect(g.where == "report" and g.s.week == 2, "a week with jobs in it just ends (%s)" % g.where)
+	await _shot("week_1_report")
+	await _tap("PLAN WEEK 2")
+	expect(g.where == "dialogue week_2", "week 2 opens with its scene (%s)" % g.where)
+	var skip: Button = g.screen.find_child("skip", true, false)
+	expect(skip != null and skip.get_global_rect().size.y >= 60, "with SKIP beside CONTINUE")
+	await _read("week_2")
+	await _shot("week_2_page")
+	# The rest of the weeks, one read and one skipped, on the page each time with the right note.
+	for w in range(3, 7):
+		g.s.week = w
+		g.s.heat = 0
+		g.s.supplies = 6
+		if w == 4:
+			for z in ["dorms", "depot"]:
+				g.s.zones[z].certainty = 2 if z == "dorms" else 0
+			g.s.zones.dorms.sentiment = 45
+		g._start_planning()
+		await _frames(2)
+		expect(g.where == "dialogue week_%d" % w, "week %d opens with its scene (%s)" % [w, g.where])
+		if w == 5:
+			await _tap("skip")
+		else:
+			await _read("week_%d" % w)
+		expect(g.where == "district" and g.screen.find_child("lesson", true, false) != null, "then the page, with a note on it (week %d, %s)" % [w, g.where])
+		await _shot("week_%d_page" % w)
+	expect(not g.knows_yards(), "nothing says they know the yards until a taught week 3 has really been played")
+	g.s.week = 3
+	g._start_planning()
+	g._end_week(true)
+	await _frames(3)
+	expect(g.knows_yards(), "after week 3 this phone knows the yards")
+
+
+func _says(n: Node, words: String) -> bool:
+	return n.find_children("*", "Label", true, false).any(func(l): return words in l.text)
+
+
+func _comes_back() -> void:
+	var g = await _game()
+	g.Screens.new_game(g)
+	await _frames(3)
+	expect(g.screen.find_child("walk_know", true, false) != null and g.new_opts.tutorial == false, "somebody who's been here is offered the yards without the teaching, and that's what's picked")
+	await _shot("creator_again")
+	await _tap("begin")
+	await _frames(2)
+	g.opening.skip()
+	await _frames(3)
+	expect(g.where == "district" and "expose" in Campaign.available_actions(g.s) and g.screen.find_child("lesson", true, false) == null, "no scene, no note, every job open (%s)" % g.where)
+	g.Screens.new_game(g)
+	await _frames(3)
+	await _tap("walk_walk")
+	expect(g.new_opts.tutorial == true, "and they can ask to be walked through it")
+	await _tap("begin")
+	await _frames(2)
+	g.opening.skip()
+	await _frames(3)
+	expect(g.where == "dialogue week_1", "which starts it again (%s)" % g.where)
+
+
+## A save written before any of this existed: it opens on its week, with a note and no scene.
+func _old_save() -> void:
+	var g = await _game()
+	var s: RunState = Campaign.new_run(77, {"tutorial": true})
+	s.week = 2
+	s.flags.erase("talks")
+	SavedFile.put(g.SAVE_PATH, s.to_json().to_utf8_buffer())
+	DirAccess.remove_absolute(g.PLAN_PATH)
+	g._continue_run()
+	await _frames(3)
+	expect(g.where == "district" and g.s.week == 2 and g.screen.find_child("lesson", true, false) != null, "a save from before the scenes opens on its page (%s)" % g.where)
+
+
+## Every line and every note fits, and every button can be reached, on three shapes of screen at each text size.
+func _fits() -> void:
+	var st = root.get_node("Settings")
+	var bad: Array[String] = []
+	var looked := 0
+	for shape in SHAPES:
+		root.size = shape
+		for size in [0, 2]:
+			st.values = st.DEFAULTS.duplicate()
+			st.set_value("text_size", size)
+			var g = await _game({"tutorial": true})
+			g._new_run()
+			for w in range(1, 7):
+				g.s.week = w
+				g.s.bolt_holes = w % 3
+				g.s.kills = 3 if w > 4 else 0
+				g.show_district()
+				await _frames(1)
+				looked += 1
+				for m in g.screen.get_node("page").misfits:
+					bad.append("%s text %d, week %d: %s" % [shape, size, w, m])
+			for node in Story.WEEK_NODES:
+				g.show_dialogue(node, func(_v): g.where = "done", true)
+				while g.where != "done":
+					await _frames(1)
+					looked += 1
+					for p in ScreenFit.problems(g.screen, root.get_visible_rect()):
+						bad.append("%s text %d, %s: %s" % [shape, size, node, p])
+					g._dialogue_step()
+	# The word and the number beside it say the same thing ("They're sympathetic, 25 of 100", found Dec 31, 2026).
+	var wrong := 0
+	var g2 = await _game({"tutorial": true})
+	g2._new_run()
+	for seed_value in 60:
+		g2.s.run_seed = seed_value
+		g2.s.zones.dorms.certainty = 1
+		g2.zone = "dorms"
+		g2.show_district()
+		var page = g2.screen.get_node("page")
+		if page.mood != g2.Rules.sentiment_state(page.support):
+			wrong += 1
+	expect(wrong == 0, "how they feel matches the number beside it (%d of 60 don't)" % wrong)
+	for b in bad.slice(0, 12):
+		print("  ", b)
+	expect(bad.is_empty() and looked > 300, "%d pages and lines fit on every shape and text size (%d don't)" % [looked, bad.size()])
+	st.values = st.DEFAULTS.duplicate()
+	st.save_settings()

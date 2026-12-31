@@ -564,7 +564,15 @@ static func new_game(g) -> void:
 	var hero: Dictionary = o.get("hero", {})
 	if not hero.has("look"):
 		hero = {"look": "duff", "loss": "claim", "cls": "talker"}
+	var walk = o.get("tutorial")   # only the row below sets it (or a check)
 	o = {"difficulty": str(o.get("difficulty", "standard")), "hero": hero}
+	# Somebody who has been through the yards on this phone isn't walked through them again unless they ask. New Game Plus
+	# never is (Campaign.new_run).
+	var offer: bool = int(leg.runs) == 0 and g.knows_yards()
+	if walk != null:
+		o["tutorial"] = bool(walk)
+	elif offer:
+		o["tutorial"] = false
 	g.new_opts = o
 	g.where = "creator"
 	g._clear()
@@ -613,6 +621,8 @@ static func new_game(g) -> void:
 	_creator_row(g, body, "What you lost", Text.LOSSES, "loss", str(hero.loss))
 	_creator_row(g, body, "What you're good at", class_rows, "cls", str(hero.cls))
 	_creator_row(g, body, "How hard they play", diff_rows, "difficulty", str(o.difficulty))
+	if offer:
+		_creator_row(g, body, "The first weeks", Text.WALKS, "walk", "walk" if o.tutorial else "know")
 	var foot: HBoxContainer = g._hbox(14)
 	col.add_child(foot)
 	var back: Button = g._ink_button("BACK", g.show_title, false)
@@ -662,6 +672,8 @@ static func _creator_row(g, parent: VBoxContainer, label: String, options: Array
 static func _creator_pick(g, key: String, id: String) -> void:
 	if key == "difficulty":
 		g.new_opts["difficulty"] = id
+	elif key == "walk":
+		g.new_opts["tutorial"] = id == "walk"
 	else:
 		g.new_opts["hero"][key] = id
 	new_game(g)

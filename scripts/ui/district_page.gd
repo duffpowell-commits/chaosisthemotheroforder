@@ -165,6 +165,7 @@ func _read() -> void:
 	known = r.certainty != "Rumor"
 	if r.certainty == "Likely":
 		support = roundi(support / 5.0) * 5
+		mood = Rules.sentiment_state(support)   # the word used to be off by one now and then, beside a number that gave it away
 	jobs = jobs_here(g, id)
 	big = jobs.slice(0, 3)
 
@@ -550,7 +551,7 @@ func mood_line() -> String:
 	return Text.mood_line(mood)
 
 
-## The one idea the game is teaching this week, pinned to the page. False when there is none.
+## The note that goes with this week, pinned to the page. False when there is none.
 func lesson(r: Rect2) -> bool:
 	var n: String = Campaign.lesson(s)
 	if n == "" or not Text.LESSONS.has(n):
@@ -560,8 +561,15 @@ func lesson(r: Rect2) -> bool:
 	var k := ink(c)
 	k.box(Rect2(7, 8, r.size.x, r.size.y), Color(BLACK, 0.6))
 	k.box(Rect2(Vector2.ZERO, r.size), CREAM, RED, 5.0)
-	head(c, str(Text.LESSONS[n].title), 24, RED, Rect2(16, 8, r.size.x - 32, 32))
-	words(c, str(Text.LESSONS[n].text), 20, BLACK, Rect2(16, 42, r.size.x - 32, r.size.y - 48))
+	var note: Dictionary = Text.note(s, n)
+	# Whoever wrote it, beside it. Nobody signs a note once they're gone.
+	var from := 16.0
+	for i in s.operatives.size():
+		if str(s.operatives[i].name) == str(note.get("by", "")) and not s.operatives[i].dead:
+			face(c, i, Rect2(11, 12, 50, 50), CREAM, RED, 3.0)
+			from = 70.0
+	head(c, str(note.title), 24, RED, Rect2(from, 8, r.size.x - from - 14, 32))
+	words(c, str(note.text), 20, BLACK, Rect2(from, 39, r.size.x - from - 10, r.size.y - 45))
 	return true
 
 
@@ -709,9 +717,11 @@ static func poster_box(game, title: String) -> VBoxContainer:
 	box.add_child(t)
 	var most := room.y - 90.0
 	scroll.custom_minimum_size.y = most
-	(func():
+	var fit := func():   # again whenever a line wraps: measured once, before the width was known, a short sheet stayed tall
 		if is_instance_valid(scroll):
-			scroll.custom_minimum_size.y = minf(most, box.get_combined_minimum_size().y + 4)).call_deferred()
+			scroll.custom_minimum_size.y = minf(most, box.get_combined_minimum_size().y + 4)
+	box.minimum_size_changed.connect(fit)
+	fit.call_deferred()
 	return box
 
 

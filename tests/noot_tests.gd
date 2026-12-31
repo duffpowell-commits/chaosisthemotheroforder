@@ -1076,13 +1076,12 @@ func test_act1_recruits_have_scenes_for_all_three_paths() -> void:
 
 func test_lessons_teach_one_idea_a_week() -> void:
 	var s: RunState = Campaign.new_run(12, {"tutorial": true})
-	check(Campaign.lesson(s) == "yards_1" and Text.LESSONS.has("yards_1"), "week 1 has its lesson")
+	for w in range(1, 7):   # Dec 31, 2026: weeks 4 to 6 used to explain nothing, and they are the ones you win in
+		s.week = w
+		check(Campaign.lesson(s) == "yards_%d" % w and Text.LESSONS.has("yards_%d" % w), "week %d has its note" % w)
+	s.week = 1
 	Campaign.resolve_week(s, [act("aid", 1, "depot")])
-	check(Campaign.lesson(s) == "yards_2", "week 2 has the next one")
-	Campaign.resolve_week(s, [act("aid", 1, "depot")])
-	check(Campaign.lesson(s) == "yards_3", "week 3 the last")
-	Campaign.resolve_week(s, [act("scavenge", 1)])
-	check(Campaign.lesson(s) == "", "then the yards stop explaining")
+	check(s.flags.get("lesson_yards_1", false) and Campaign.lesson(s) == "yards_2", "a week that is over has had its note")
 	var off: RunState = Campaign.new_run(12, {"tutorial": false})
 	check(Campaign.lesson(off) == "", "a run without lessons has none")
 	var c := city()
@@ -1092,7 +1091,102 @@ func test_lessons_teach_one_idea_a_week() -> void:
 	c.act = 2
 	check(Campaign.lesson(c) == "act_2", "and so does the coalition")
 	for id in Text.LESSONS:
-		check(str(Text.LESSONS[id].text).length() < 260, "lesson %s is short enough to read at a glance" % id)
+		for doors in 3:
+			s.bolt_holes = doors
+			check(str(Text.note(s, id).text).length() < 260, "note %s is short enough to read at a glance" % id)
+
+
+## The first weeks open with a scene (Duff, Dec 31, 2026: "guidance on why things are necessary ... keep it story driven").
+func test_first_weeks_open_with_a_scene_once() -> void:
+	var s: RunState = Campaign.new_run(12, {"tutorial": true})
+	for w in range(1, 7):
+		s.week = w
+		check(Story.week_scenes(s) == ["week_%d" % w] and Story.has_node("week_%d" % w), "week %d opens with its scene: %s" % [w, Story.week_scenes(s)])
+		Story.saw(s, "week_%d" % w)
+		check(Story.week_scenes(s).is_empty(), "week %d's scene plays once" % w)
+	var kept = RunState.from_json(s.to_json())
+	check(kept != null and Story.week_scenes(kept).is_empty(), "a loaded run remembers what it has seen")
+	check(Story.week_scenes(Campaign.new_run(12, {"tutorial": false})).is_empty(), "a run without the lessons has none")
+	# A run saved before the scenes existed has no list of them: it carries on as it was.
+	var old: RunState = Campaign.new_run(12, {"tutorial": true})
+	old.flags.erase("talks")
+	var back = RunState.from_json(old.to_json())
+	check(back != null and Story.week_scenes(back).is_empty() and Campaign.lesson(back) == "yards_1", "a save from before the scenes opens, with its note and no scene")
+	# Nobody speaks who isn't there.
+	var gone: RunState = Campaign.new_run(12, {"tutorial": true})
+	gone.operatives[1].dead = true
+	check(Story.week_scenes(gone).is_empty(), "no scene with Mara in it once Mara is dead")
+
+
+func test_first_weeks_scenes_answer_what_you_did() -> void:
+	var s: RunState = Campaign.new_run(12, {"tutorial": true})
+	s.flags["talks"] = ["week_1", "week_2", "week_3", "week_4"]
+	s.week = 4
+	check(Story.week_scenes(s).is_empty(), "nothing extra on an ordinary week")
+	s.supplies = 1
+	check(Story.week_scenes(s) == ["flour_gone"], "the last of the flour is worth a word")
+	s.heat = 5
+	check(Story.week_scenes(s) == ["heat_five"], "being stopped in the street comes before the flour, one a week")
+	Campaign.ledger_add(s, "lie", "Teodor")
+	check(Story.week_scenes(s) == ["ledger_first"], "the first shortcut comes before both")
+	for n in ["ledger_first", "heat_five", "flour_gone"]:
+		Story.saw(s, n)
+	check(Story.week_scenes(s).is_empty(), "each of them once")
+	# Week 2 counts who came: more if somebody was fed, fewer if nobody was.
+	var fed: RunState = Campaign.new_run(12, {"tutorial": true})
+	fed.zones.depot.aid_runs = 1
+	check(Story.context(fed).fed and not Story.context(Campaign.new_run(12, {"tutorial": true})).fed, "the scene knows whether anybody ate")
+	# The city: the week after the yards, whichever way they went.
+	for how in ["district_turns", "window_closes"]:
+		var c: RunState = Campaign.new_run(4, {"tutorial": true})
+		c.zones.dorms.sentiment = 70
+		c.zones.depot.sentiment = 70
+		c.ending = how
+		Campaign._yards_ended(c)
+		check(Story.week_scenes(c) == (["yards_lost", "city_first"] if how == "window_closes" else ["city_first"]), "%s: %s" % [how, Story.week_scenes(c)])
+		c.week += 1
+		check(Story.week_scenes(c).is_empty(), "only in the first week there")
+
+
+## Words only: a scene that teaches never sets anything the rules read, so skipping one changes nothing.
+func test_first_weeks_scenes_change_nothing() -> void:
+	for node in Story.WEEK_NODES:
+		check(Story.has_node(node), "the scene %s is written" % node)
+		for op in Story.load_nodes().get(node, []):
+			check(op.op != "set" and op.op != "menu", "%s only talks (%s)" % [node, op.op])
+	var a: RunState = Campaign.new_run(31, {"tutorial": true})
+	var b: RunState = Campaign.new_run(31, {"tutorial": true})
+	for w in 3:
+		for n in Story.week_scenes(a):
+			Story.saw(a, n)
+		for r in [a, b]:
+			Campaign.resolve_week(r, [act("aid", 1, "depot"), act("listen", 2, "dorms")] if r.supplies >= 2 and r.ready_operatives().size() == 3 else [])
+	check(a.zones == b.zones and a.heat == b.heat and a.report == b.report and a.rng.state == b.rng.state, "a run that watched them and one that didn't roll the same dice")
+
+
+## Week 4's note is filled in from the run, and never says more than you have found out.
+func test_note_reads_the_run() -> void:
+	var s: RunState = Campaign.new_run(12, {"tutorial": true})
+	s.week = 4
+	s.zones.dorms.sentiment = 45
+	s.zones.dorms.certainty = 2
+	s.zones.depot.sentiment = 70
+	s.zones.depot.certainty = 0
+	s.legitimacy = 2
+	var t: String = Text.note(s, "yards_4").text
+	check("Dormitories: 45 of 61" in t and "Legitimacy: 2 of 3" in t, "it has your numbers: %s" % t)
+	check(not "70" in t and "Depot: nobody's listened" in t, "it doesn't give away what nobody has listened for: %s" % t)
+	check("not aired" in t, "and whether the film has been seen")
+	s.zones.depot.certainty = 2
+	s.broadcast_aired = true
+	s.legitimacy = 3
+	t = Text.note(s, "yards_4").text
+	check("Depot: ready" in t and "Legitimacy: 3 of 3" in t and not "not aired" in t, "it keeps up: %s" % t)
+	s.kills = 3
+	check("3 dead" in str(Text.note(s, "yards_4").text) and Rules.rally_ending(s) == "occupiers", "and it says when too many have died for a rally to set the place free")
+	for doors in 3:
+		s.bolt_holes = doors
+		check(["no spare door", "one spare door", "two spare doors"][doors] in str(Text.note(s, "yards_3").text), "%d spare doors: the note says so" % doors)
 
 
 ## Scope M3: "a first-timer bot clears district 1 using only what the game taught it".

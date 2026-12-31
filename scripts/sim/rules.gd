@@ -239,18 +239,18 @@ static func _do_action(s: RunState, p: Dictionary) -> void:
 			if s.rng.randf() < _success_chance(s, zone):
 				_shift(s, zone, 10)
 				s.zones[zone].aid_runs += 1
-				s.report.append("%s ran food and medicine into the %s." % [op.name, zone])
+				s.report.append("%s ran food and medicine into the %s. +10 support." % [op.name, zone])
 			else:
 				_heat(s, 1)
-				s.report.append("Police turned back the aid run in the %s." % zone)
+				s.report.append("Police turned back the aid run in the %s. +1 heat." % zone)
 		"expose":
 			_heat(s, 1)
 			if s.rng.randf() < _success_chance(s, zone):
 				_shift(s, zone, 8)
 				s.legitimacy += 1
-				s.report.append("Posters went up overnight in the %s. People are reading them." % zone)
+				s.report.append("Posters went up overnight in the %s. People are reading them. +8 support, +1 legitimacy, +1 heat." % zone)
 			else:
-				s.report.append("Crews scraped the posters off the %s walls by dawn." % zone)
+				s.report.append("Crews scraped the posters off the %s walls by dawn. +1 heat." % zone)
 		"recruit":
 			_heat(s, 1)
 			if s.rng.randf() < _success_chance(s, zone):

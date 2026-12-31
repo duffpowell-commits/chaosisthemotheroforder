@@ -72,14 +72,14 @@ func _run() -> void:
 	expect(o.caption_text.get_theme_font_size("font_size") >= 28, "captions are at least 28 px")
 	_tap(skip.get_global_rect().get_center())
 	await _frames(3)
-	expect(g.opening == null and g.where == "district" and g.s.week == 1, "tapping SKIP lands on week 1's desk")
+	expect(g.opening == null and g.where == "dialogue week_1" and g.s.week == 1, "tapping SKIP lands on week 1's first scene")
 
 	# 3. Android back skips it (doesn't drop to the title).
 	g._new_run(true)
 	await _frames(3)
 	g._go_back()
 	await _frames(3)
-	expect(g.opening == null and g.where == "district", "back skips the opening to the desk, not the title")
+	expect(g.opening == null and g.where == "dialogue week_1", "back skips the opening to the first scene, not the title")
 
 	# 4. Esc skips it (desktop browsers).
 	g._new_run(true)
@@ -90,7 +90,7 @@ func _run() -> void:
 	Input.parse_input_event(esc)
 	Input.flush_buffered_events()
 	await _frames(3)
-	expect(g.opening == null and g.where == "district", "Esc skips the opening")
+	expect(g.opening == null and g.where == "dialogue week_1", "Esc skips the opening")
 
 	# 5. Played to the end: each cut shows in turn, then the desk.
 	g._new_run(true)
@@ -113,7 +113,7 @@ func _run() -> void:
 	expect(o.title_card.visible and not o.caption_box.visible, "at 16.5 s: the title card")
 	o.advance(2.0)
 	await _frames(3)
-	expect(g.opening == null and g.where == "district", "the natural end lands on the desk")
+	expect(g.opening == null and g.where == "dialogue week_1", "the natural end lands on the first scene")
 
 	# 6. Scripts and the Continue fallback call _new_run() bare: no opening.
 	g.new_opts = {"tutorial": false}   # scripted plans use every action from week 1

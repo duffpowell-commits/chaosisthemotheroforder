@@ -235,15 +235,59 @@ const STILLS := {
 	"kell": {"art": "res://assets/ui/story/still_phones.jpg", "line": "They come out of Kell blinking, with nothing in their hands, and somebody is there for each of them."},
 }
 
-## The Rail Yards teach one idea a week; the city and the coalition get one note each (Campaign.lesson).
+## The note pinned to a week's page (Campaign.lesson): one idea a week in the Rail Yards, then one each for the city and the
+## coalition. `by` is whose handwriting it is. The scene that says why plays before it (dialogue/first_weeks.dlg).
+## Duff picked these lines on Dec 31, 2026 ("Use these lines"). note() fills in what depends on the run.
 const LESSONS := {
-	"yards_1": {"title": "Week 1 · people first", "text": "A place moves when its people do. Feed them, listen in, and go and meet the foreman. Tap a job, then tap who goes. One job each, three a week."},
-	"yards_2": {"title": "Week 2 · they notice", "text": "Posters win support and legitimacy, and heat. At heat 9 they come for you. Lay low brings it down. The Signal Box is open too: whoever you send leads it, and anyone without a job goes along."},
-	"yards_3": {"title": "Week 3 · look over there", "text": "They only have so many patrols. A signal fire pulls them to one side of the yards and off the other. Once both sides are ready and the footage has aired, call the rally."},
-	"city_1": {"title": "The city", "text": "Tap a place to go there. Each one takes the same three things: support, its operation, then a rally. Most have someone who could bring the place with them. Listen twice and you learn what they hide."},
+	"yards_1": {"by": "Mara", "title": "Feed people first", "text": "Three of us, so three jobs a week. Feed people. Send someone to listen, so we know who's with us. Go and see Teodor at the depot, he's up at two. And the depot is the other half of this place. They eat too."},
+	"yards_2": {"by": "Mara", "title": "Show them the film", "text": "The Signal Box is the one that matters. Whoever has no job that week goes along. Not ready? Posters tell the same story, slower. Either way they notice us. That's heat. At nine they come to the door. Laying low brings it down."},
+	"yards_3": {"by": "Kesh", "title": "They're looking", "text": "Heat goes up one every week from here. Every patrol makes a job on that side harder. A decoy moves two of them. Laying low takes three off. If they come for us we've got {doors}."},
+	"yards_4": {"by": "Mara", "title": "What it takes", "text": "{count}"},
+	"yards_5": {"by": "Mara", "title": "What it takes", "text": "{count}"},
+	"yards_6": {"by": "Mara", "title": "Last week", "text": "If it's ready, call it. If it isn't, feed people. We'll want them to remember us."},
+	"city_1": {"by": "Mara", "title": "Pick one place", "text": "Pick one place and stay with it. Listen first. Listen twice and you'll hear what they're hiding."},
 	"act_2": {"title": "The coalition", "text": "Four jobs a week now. Allies ask for promises and envoys offer deals. Each ally has things they won't stand for: do them and they grow uneasy, then leave. Sit down with them before it comes to that."},
 	"act_3": {"title": "The last two", "text": "Kell and Continuity Square. Take the Square and it is over, and then it starts: seven articles, and every one either gives power away or keeps it."},
 }
+
+
+## New Game, for someone who has been through the yards on this phone before (Screens.new_game).
+const WALKS := [
+	{"id": "know", "title": "I know the yards", "line": "Every job from week one, nobody explains, and the first fight can kill."},
+	{"id": "walk", "title": "Walk me through it", "line": "Mara and Kesh say why, a week at a time."},
+]
+
+const RulesOf = preload("res://scripts/sim/rules.gd")
+
+## A note as it reads this week: {title, text, by}. The numbers are the run's own, and only what you have found out.
+static func note(s, id: String) -> Dictionary:
+	var n: Dictionary = (LESSONS.get(id, {}) as Dictionary).duplicate()
+	if n.is_empty():
+		return n
+	n["text"] = str(n.text).format({"doors": ["no spare door", "one spare door. One", "two spare doors. Then none"][clampi(int(s.bolt_holes), 0, 2)],
+		"count": what_it_takes(s) if s.phase == "yards" else ""})
+	return n
+
+
+## What the rally still needs, line for line with Rules.rally_ending.
+static func what_it_takes(s) -> String:
+	var out: Array[String] = []
+	for z in ["dorms", "depot"]:
+		var r: Dictionary = RulesOf.reading(s, z)
+		var v := int(s.zones[z].sentiment)
+		if r.certainty == "Likely":
+			v = roundi(v / 5.0) * 5   # the same rounding the page gives you (district_page.gd _read)
+		out.append("%s: %s." % ["Dormitories" if z == "dorms" else "Depot", "nobody's listened" if r.certainty == "Rumor" \
+			else ("ready" if v >= RulesOf.READY_AT else "%d of %d" % [v, RulesOf.READY_AT])])
+	out.append("The film: %s." % ("aired" if s.broadcast_aired else "not aired"))
+	if s.teodor.strike_used:
+		out.append("The strike: called.")
+	else:
+		out.append("Legitimacy: %d of 3, or get Teodor to call the strike." % clampi(int(s.legitimacy), 0, 3))
+	if int(s.kills) >= 3:   # Rules.rally_ending: past this the rally still fills the yards, and you hold them as an occupier
+		out.append("%d dead. They'd remember that part." % int(s.kills))
+	return " ".join(out)
+
 
 ## Character creator (M3): what you lost before any of this. Small gifts; nothing is locked out.
 const LOSSES := [

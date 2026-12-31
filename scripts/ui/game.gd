@@ -340,8 +340,9 @@ func _pending_scene() -> Dictionary:
 
 ## A dialogue scene (docs/slice-spec.md §11.4): portrait, speaker, line, then
 ## either Continue or the choices. Calls on_done(vars) when the scene ends.
-func show_dialogue(node: String, on_done: Callable) -> void:
+func show_dialogue(node: String, on_done: Callable, skippable := false) -> void:
 	where = "dialogue " + node
+	dlg_skippable = skippable
 	dlg_runner = Dialogue.Runner.new(Story.load_nodes(), Story.context_for(s, Story.who_of(node)))
 	if node == "talk":
 		dlg_runner.ctx.wait_for_aid = not Story.waiting_meeting(s, plan.values()).is_empty()
@@ -360,6 +361,8 @@ func show_dialogue(node: String, on_done: Callable) -> void:
 			dlg_log.append({"speaker": old.speaker, "text": old.text})
 	_dialogue_step()
 
+
+var dlg_skippable := false   # the first weeks' scenes: SKIP beside CONTINUE
 
 ## Who set the meeting up, when it wasn't you ("" otherwise). Vig, Dec 22: Mara was sent and the page said AGENT: YOU.
 var dlg_with := ""
@@ -440,7 +443,17 @@ func _dialogue_step() -> void:
 		var go := _ink_button("CONTINUE  ▶", _dialogue_step, true)
 		go.size_flags_horizontal = Control.SIZE_SHRINK_END
 		go.custom_minimum_size = Vector2(300, 72)
-		col.add_child(go)
+		if dlg_skippable:
+			var foot := _hbox(14)
+			foot.alignment = BoxContainer.ALIGNMENT_END
+			var skip := _ink_button("SKIP", func(): _finish_dialogue(dlg_runner), false)
+			skip.name = "skip"
+			skip.custom_minimum_size = Vector2(150, 72)
+			foot.add_child(skip)
+			foot.add_child(go)
+			col.add_child(foot)
+		else:
+			col.add_child(go)
 	else:
 		tc.add_child(_typed("WHAT DO YOU SAY?", 22, C_STAMP))
 		for o in ev.options:
@@ -540,7 +553,7 @@ func _play_opening() -> void:
 		opening.queue_free()
 		opening = null
 		Sfx.music("music_dossier")
-		show_district())
+		_open_week())
 
 
 ## True when a run save from this version is on disk. A save from an older build (or a broken file) is set
@@ -607,6 +620,8 @@ func _continue_run() -> void:
 	_load_plan()
 	if s.is_over():
 		show_ending()
+	elif plan.is_empty():
+		_open_week()   # left in the middle of a week's scene: it plays again from the top
 	else:
 		show_district()
 
@@ -614,17 +629,55 @@ func _continue_run() -> void:
 func _start_planning() -> void:
 	plan.clear()
 	place = ""   # a new week starts on the map
-	show_district()
+	_open_week()
 
 
-func _end_week() -> void:
+## What a week opens with: the first weeks' scenes if any are left to see (Story.week_scenes), then the page.
+func _open_week() -> void:
+	var talks := Story.week_scenes(s)
+	if talks.is_empty():
+		show_district()
+		return
+	var node: String = talks[0]
+	show_dialogue(node, func(_vars):
+		Story.saw(s, node)
+		_put_run()
+		_open_week(), true)
+
+
+## `sure`: the player has said they mean to let the week go by with nobody on a job. END THE WEEK sits where CONTINUE
+## was a second before, and one tap too many used to spend a week in silence (found playing the first weeks, Dec 31, 2026).
+func _end_week(sure := false) -> void:
 	var entries := plan.values()
+	if entries.is_empty() and not sure and not s.ready_operatives().is_empty() and s.event.is_empty():
+		_ask_empty_week()
+		return
 	var err := Campaign.validate(s, entries)
 	if err != "":
 		message.text = err
 		return
 	# Teodor's scenes play first: what you say in them decides the plan's choice.
 	_play_scenes(Story.pre_scenes(s, entries) if in_yards() else Story.city_pre_scenes(s, entries), entries, func(): _resolve(entries, true))
+
+
+func _ask_empty_week() -> void:
+	var box := DistrictPage.poster_box(self, "Nobody's got a job")
+	overlay.name = "empty_week"
+	var says := _hbox(18)
+	box.add_child(says)
+	if s.operatives.any(func(o): return o.name == "Kesh" and not o.dead):   # he counts everybody
+		var shot := _polaroid(load(face_of("Kesh")), Vector2(110, 110), -2.0)
+		says.add_child(shot)
+	var ask := _label("Are we resting or hiding?", 28, Poster.BLACK, true)
+	ask.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ask.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	says.add_child(ask)
+	var row := _hbox(14)
+	box.add_child(row)
+	for b in [["Give out jobs", _close_overlay, true], ["Let the week go", func(): _close_overlay(); _end_week(true), false]]:
+		var btn: Button = DistrictPage.poster_button(self, b[0], b[1], b[2])
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(btn)
 
 
 ## with_story: the UI passes true so the night-before dream can play (scripts call it bare and go straight on).
@@ -667,6 +720,21 @@ var unpaid_json := ""
 const STORY_SEEN := "user://story.cfg"   # one-off scenes already played, per run seed (not in the run save)
 
 
+## True once a run on this phone has been taught as far as the third week: New Game then offers to leave the teaching out.
+func knows_yards() -> bool:
+	var c := ConfigFile.new()
+	c.load(STORY_SEEN)
+	return bool(c.get_value("taught", "yards", false))
+
+
+func _mark_taught() -> void:
+	var c := ConfigFile.new()
+	c.load(STORY_SEEN)
+	if not bool(c.get_value("taught", "yards", false)):
+		c.set_value("taught", "yards", true)
+		c.save(STORY_SEEN)
+
+
 func _dream_seen() -> bool:
 	var c := ConfigFile.new()
 	c.load(STORY_SEEN)
@@ -689,6 +757,8 @@ func _after_mission(m: Dictionary) -> void:
 
 func _after_resolve(entries: Array, before: Dictionary) -> void:
 	plan.clear()
+	if s.flags.get("tutorial", false) and (s.week > 3 or s.phase != "yards"):
+		_mark_taught()
 	# Rules moves to the next week unless the run ended mid-week (week six's end does move it on).
 	var done_week: int = maxi(1, s.week - 1) if (not s.is_over() or s.ending == "window_closes") else s.week
 	PlayStats.log_event("week_done", {"week": done_week, "heat": s.heat, "cash": s.cash,

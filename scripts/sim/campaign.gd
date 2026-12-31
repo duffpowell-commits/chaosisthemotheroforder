@@ -100,6 +100,8 @@ static func new_run(seed_value: int, opts := {}) -> RunState:
 	_apply_loss(s)
 	_apply_perks(s)
 	s.flags["tutorial"] = bool(opts.get("tutorial", s.ngp == 0))
+	if s.flags.tutorial:
+		s.flags["talks"] = []   # the opening scenes this run has seen (Story.week_scenes)
 	Rules.start_week(s)
 	return s
 
@@ -126,10 +128,10 @@ static func _apply_loss(s: RunState) -> void:
 		s.districts[LOSS_HOME[loss]].support = int(s.districts[LOSS_HOME[loss]].support) + 6
 
 
-## The one idea this week is teaching (an id in Text.LESSONS), or "" once it has been seen.
+## The note pinned to this week's page (an id in Text.LESSONS), or "" once it has been seen.
 static func lesson(s: RunState) -> String:
 	var id := ""
-	if s.phase == "yards" and s.flags.get("tutorial", false) and s.week <= 3:
+	if s.phase == "yards" and s.flags.get("tutorial", false):
 		id = "yards_%d" % s.week
 	elif s.phase == "city":
 		if s.act == 1:
@@ -983,10 +985,10 @@ static func _do(s: RunState, p: Dictionary) -> void:
 			if s.rng.randf() < _success_chance(s, zone):
 				_shift(s, zone, 10)
 				s.districts[zone].aid_runs += 1
-				s.report.append("%s ran food and medicine into %s." % [op.name, where])
+				s.report.append("%s ran food and medicine into %s. +10 support." % [op.name, where])
 			else:
 				_heat(s, 1)
-				s.report.append("Police turned back the aid run into %s." % where)
+				s.report.append("Police turned back the aid run into %s. +1 heat." % where)
 		"expose":
 			_heat(s, 1)
 			if choice == "fabricate":
@@ -1003,9 +1005,9 @@ static func _do(s: RunState, p: Dictionary) -> void:
 				_shift(s, zone, 8)
 				s.legitimacy += 1
 				s.districts[zone].exposes += 1
-				s.report.append("Posters went up overnight in %s. People are reading them." % where)
+				s.report.append("Posters went up overnight in %s. People are reading them. +8 support, +1 legitimacy, +1 heat." % where)
 			else:
-				s.report.append("Crews scraped the posters off the walls of %s by dawn." % where)
+				s.report.append("Crews scraped the posters off the walls of %s by dawn. +1 heat." % where)
 		"recruit":
 			_heat(s, 1)
 			if s.rng.randf() < _success_chance(s, zone):

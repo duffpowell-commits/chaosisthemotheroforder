@@ -4,6 +4,14 @@ For any AI or person picking this build up. Newest milestone first. Scope: the l
 Full Game Scope v1" (Duff, Dec 15, 2026). This is one side of a blind two-builder comparison: don't open the
 other builder's branch or PR until both are labeled for review.
 
+## The first weeks (Dec 31, 2026)
+- Scenes: `dialogue/first_weeks.dlg`. Which one plays: `Story.week_scenes(s)`; seen ones are in `flags.talks` (missing = a save from before, no
+  scenes). `game.gd _open_week` plays them before the page; SKIP finishes one. They must never `set` anything (a test checks).
+- Notes: `Text.LESSONS` + `Text.note(s, id)`, which fills in the run's numbers and never more than `Rules.reading` gives away.
+- Empty week: `_end_week(sure)`. Scripts that mean to end one call `_end_week(true)`.
+- Returning players: `game.gd knows_yards()` (`user://story.cfg`), the "The first weeks" row in `Screens.new_game`.
+- Check: `tools/first_weeks_check.gd` -> `FIRST WEEKS PASS` (in CI; `-- --pics DIR` for pictures).
+
 ## How to check anything here
 - `tools/test.sh` -> `TESTS PASS` (parse check, tests/run_tests.gd, run -> mission -> run flow).
 - `for t in qol_check district_check opening_check card_touch_check sound_check; do godot --headless --path . --script tools/$t.gd; done`
