@@ -49,6 +49,7 @@ var jobs: Array = []        # every job here this week, the likeliest first
 var big: Array = []         # the three that get a card of their own
 var state := "regime"       # regime / free / occupied
 var known := false          # do we know how they feel
+var old := false            # we did, but it was weeks ago
 var support := 0           # as heard: about right when it isn't exact, -1 when nobody has listened
 var exact := false
 var sure := false          # it can be called ready, or not: Confirmed, or the rally is already on the page
@@ -163,6 +164,7 @@ func _read() -> void:
 		state = str(s.districts[id].status)
 	mood = str(r.label)
 	known = r.certainty != "Rumor"
+	old = r.old
 	exact = r.certainty == "Confirmed"
 	sure = r.sure
 	support = int(r.support)
@@ -520,11 +522,11 @@ func meter(par: Node, from: Vector2, step: Vector2, one: Callable, mark := 26.0)
 ## What the row of ten means, in words.
 func count_line() -> String:
 	if not known:
-		return "Nobody knows. Listen in."
+		return "That's old news. Listen again." if old else "Nobody knows. Listen in."
 	var n := "%s%d of 100." % ["" if exact else "~", support]
 	if support < Campaign.READY_AT:
 		return n + " Ready at %d." % Campaign.READY_AT
-	return n + (" Ready." if sure else " Listen again.")   # heard, not confirmed: one in five of these is wrong
+	return n + (" Ready." if sure else " Can't be sure.")   # heard, not confirmed: one in five of these is wrong, and next week's listen is no surer
 
 
 ## Patrols, the operation still to run, the person who could bring the place: one short paragraph.

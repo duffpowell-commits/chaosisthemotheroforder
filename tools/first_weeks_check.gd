@@ -99,6 +99,7 @@ func _run() -> void:
 	await _again_in_one_sitting()
 	await _old_save()
 	await _what_you_heard()
+	await _heard_a_while_ago()
 	await _fits()
 	print("FIRST WEEKS PASS" if ok else "FIRST WEEKS FAIL")
 	quit(0 if ok else 1)
@@ -290,11 +291,13 @@ func _what_you_heard() -> void:
 				var heard: String = g.Rules.reading(g.s, "dorms").label
 				off += int(heard != g.Rules.sentiment_state(v[0]))
 				false_ready += int(heard == "Ready" and not said.rally)
+				if false_ready == 1 and sure == 1 and heard == "Ready" and not said.rally:
+					await _shot("heard_not_confirmed")
 				var wrong := _argues(g, said, heard, v[0], sure)
 				var half: String = str(g.Text.note(g.s, "yards_4").text).get_slice("Depot", 0)
 				if (said.rally or (sure == 2 and v[0] >= 61)) != ("Dormitories: ready." in half):
 					wrong += " note: " + half
-				if sure == 1 and not said.rally and heard == "Ready" and not "Dormitories: sounds ready, listen again." in half:
+				if sure == 1 and not said.rally and heard == "Ready" and not "Dormitories: sounds ready, can't be sure." in half:
 					wrong += " note: " + half
 				if wrong != "":
 					bad.append("yards, seed %d, support %s, certainty %d:%s" % [seed_value, v, sure, wrong])
@@ -322,6 +325,39 @@ func _what_you_heard() -> void:
 	expect(bad.is_empty() and off > 20 and false_ready > 5 and false_wait > 5, "the page, the note and the jobs on it agree (%d don't; %d misheard, %d of them a false ready, %d a false wait)" % [bad.size(), off, false_ready, false_wait])
 
 
+## Vig, playing #65: listen once in week 2, give nobody a job in week 3, and week 4 said nobody had ever listened. Tapped the
+## same way here. What was heard and has gone stale is old news; what nobody has listened for still says so.
+func _heard_a_while_ago() -> void:
+	var g = await _game({"tutorial": true})
+	g._new_run()
+	g._start_planning()
+	await _frames(3)
+	await _tap("skip")
+	await _tap("end_week")
+	await _tap("LET THE WEEK GO")
+	await _frames(3)
+	await _tap("PLAN WEEK 2")
+	await _tap("skip")
+	await _tap("job_listen")
+	await _tap("who_1")
+	await _tap("end_week")
+	await _frames(3)
+	await _tap("PLAN WEEK 3")
+	await _tap("skip")
+	expect("they sound" in _page_says(g).text, "week 3: what was heard last week is on the page")
+	await _tap("end_week")
+	await _tap("LET THE WEEK GO")
+	await _frames(3)
+	await _tap("PLAN WEEK 4")
+	while g.where.begins_with("dialogue "):
+		await _tap("skip")
+	var t: String = _page_says(g).text
+	expect(g.s.week == 4 and int(g.s.zones.dorms.listens) == 1 and int(g.s.zones.dorms.certainty) == 0, "week 4: listened once, two weeks ago")
+	expect("dormitories: old news, listen again." in t and "that's old news. listen again." in t and not "~" in t, "it's old news, on the page and in the note, with no number")
+	expect("depot: nobody's listened." in t, "and where nobody has ever listened, it says that")
+	await _shot("week_4_old_news")
+
+
 ## The words on the page now, all together, and whether a rally is one of its jobs.
 func _page_says(g) -> Dictionary:
 	var page = g.screen.get_node("page")
@@ -338,7 +374,7 @@ func _argues(g, said: Dictionary, heard: String, support: int, sure: int) -> Str
 	if sure == 1 and not ("~%d of 100" % g.Rules.about(support, "Ready" if said.rally else heard)) in t:
 		out += " only heard, and the number isn't an estimate"
 	if said.rally:
-		if not "they're ready" in t or "ready at 61" in t or "listen again" in t:
+		if not "they're ready" in t or "ready at 61" in t or "can't be sure" in t:
 			out += " a rally is open and the page says wait"
 	elif sure == 2:
 		if not ("they're " + g.Rules.sentiment_state(support).to_lower()) in t or not ("%d of 100. ready%s" % [support, "." if support >= 61 else " at 61"]) in t:
@@ -346,7 +382,7 @@ func _argues(g, said: Dictionary, heard: String, support: int, sure: int) -> Str
 	else:
 		if not ("they sound " + heard.to_lower()) in t or "they're " + heard.to_lower() in t or not "~" in t:
 			out += " only heard, and it reads as fact"
-		if heard == "Ready" and (not "listen again" in t or "ready at 61" in t):
+		if heard == "Ready" and (not "can't be sure" in t or "ready at 61" in t):
 			out += " a ready nobody has confirmed doesn't say so"
 	return out
 

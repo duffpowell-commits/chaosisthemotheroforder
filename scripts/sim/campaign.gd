@@ -437,6 +437,7 @@ static func heard(s: RunState, id: String) -> Dictionary:
 	if r.certainty == "Likely" and r.sure:
 		r["label"] = "Ready"
 	r["support"] = v if r.certainty == "Confirmed" else (Rules.about(v, r.label) if r.certainty == "Likely" else -1)
+	r["old"] = r.certainty == "Rumor" and int(s.districts[id].listens) > 0
 	return r
 
 

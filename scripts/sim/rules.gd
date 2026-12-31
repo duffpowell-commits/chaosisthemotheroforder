@@ -90,6 +90,7 @@ static func heard(s: RunState, zone: String) -> Dictionary:
 	if r.certainty == "Likely" and r.sure:
 		r["label"] = "Ready"
 	r["support"] = v if r.certainty == "Confirmed" else (about(v, r.label) if r.certainty == "Likely" else -1)
+	r["old"] = r.certainty == "Rumor" and int(s.zones[zone].listens) > 0   # somebody listened, too long ago to go on
 	return r
 
 

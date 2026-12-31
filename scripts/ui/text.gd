@@ -277,9 +277,9 @@ static func what_it_takes(s) -> String:
 		var r: Dictionary = RulesOf.heard(s, z)   # the same reading as the page (district_page.gd _read)
 		var word := "%s%d of %d" % ["" if r.certainty == "Confirmed" else "~", r.support, RulesOf.READY_AT]
 		if r.certainty == "Rumor":
-			word = "nobody's listened"
+			word = "old news, listen again" if r.old else "nobody's listened"
 		elif r.label == "Ready":
-			word = "ready" if r.sure else "sounds ready, listen again"
+			word = "ready" if r.sure else "sounds ready, can't be sure"
 		out.append("%s: %s." % ["Dormitories" if z == "dorms" else "Depot", word])
 	out.append("The film: %s." % ("aired" if s.broadcast_aired else "not aired"))
 	if s.teodor.strike_used:

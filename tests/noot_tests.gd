@@ -1208,7 +1208,7 @@ func test_note_never_argues_with_the_rally() -> void:
 					elif sure == 2:
 						right = "Dormitories: %d of 61." % v in t and "Depot: %d of 61." % v in t
 					else:
-						right = not ": ready." in t and t.count("~") + t.count("sounds ready, listen again") == 2
+						right = not ": ready." in t and t.count("~") + t.count("sounds ready, can't be sure") == 2
 					if not right:
 						wrong.append("seed %d week %d certainty %d support %d: %s" % [seed_value, w, sure, v, t])
 	check(wrong.is_empty(), "the note agrees with whether the rally can be called (%d don't): %s" % [wrong.size(), wrong.slice(0, 2)])
@@ -1220,7 +1220,7 @@ func test_note_never_argues_with_the_rally() -> void:
 	half.zones.depot.sentiment = 40
 	half.zones.depot.certainty = 2
 	var says: String = Text.note(half, "yards_4").text
-	check("Dormitories: ~" in says or "Dormitories: sounds ready, listen again." in says, "what you only heard isn't given as fact: %s" % says)
+	check("Dormitories: ~" in says or "Dormitories: sounds ready, can't be sure." in says, "what you only heard isn't given as fact: %s" % says)
 
 
 ## The same in the city, where one place at a time can be ready: its rally is on the page the week it is.
@@ -1247,6 +1247,26 @@ func test_a_city_place_never_argues_with_its_rally() -> void:
 	quiet.districts.saltmarket.certainty = 0
 	check(int(Campaign.heard(quiet, "saltmarket").support) == -1 and not Campaign.heard(quiet, "saltmarket").sure, "nobody listened: no number at all, rally or not")
 	check(wrong.is_empty() and off > 20, "a place, its number and its rally agree (%d don't, %d misheard): %s" % [wrong.size(), off, wrong.slice(0, 2)])
+
+
+## Never listened, and listened too long ago, are different things (Vig on #65), in the yards and in the city.
+func test_old_news_is_not_no_news() -> void:
+	var s: RunState = Campaign.new_run(12, {"tutorial": true})
+	s.week = 4
+	check("Dormitories: nobody's listened." in str(Text.note(s, "yards_4").text), "nobody has: %s" % Text.note(s, "yards_4").text)
+	s.zones.dorms.listens = 1
+	var t: String = Text.note(s, "yards_4").text
+	check("Dormitories: old news, listen again." in t and "Depot: nobody's listened." in t, "somebody did, a while ago: %s" % t)
+	check(int(Rules.heard(s, "dorms").support) == -1 and Rules.heard(s, "dorms").certainty == "Rumor", "it still tells you no number")
+	# However often you listen, planning never gets past "likely" (rules.gd start_week), so nothing may tell you to listen until you're sure.
+	for w in 3:
+		Campaign.resolve_week(s, [act("listen", 1, "dorms"), act("listen", 2, "depot")])
+		check(Rules.reading(s, "dorms").certainty == "Likely", "listened this week: likely, not confirmed")
+		s.zones.dorms.sentiment = 80
+		s.zones.depot.sentiment = 20
+		check(not "ready, listen again" in str(Text.note(s, "yards_5").text), "so a heard ready doesn't send you round in circles: %s" % Text.note(s, "yards_5").text)
+		s.ending = ""
+		s.week = 4
 
 
 ## One extra scene a week, however many things came true at once, and a save in between doesn't let a second one in.
