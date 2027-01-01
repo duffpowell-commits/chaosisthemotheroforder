@@ -98,6 +98,22 @@ jobs:
           echo "pack: $PCK bytes"
           test "$PCK" -lt 50000000
           ls -la build/web
+      - name: Keep the release web build with this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: build/web/
+          if-no-files-found: error
+      - name: Check that the retained build starts in Chrome
+        if: github.event_name == 'pull_request'
+        run: |
+          # Use the site's pinned browser check on the same files, without publishing.
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 2 -o boot_check.py https://raw.githubusercontent.com/duffpowell-commits/3-eyed-fox/603a01f6aad0b2b791072d36b7c10a247e58fbab/tools/boot_check.py
+          echo "d3fa92a9b94d4e0cba6edeecad984a4f60b5fd13c5135ae58046495da308f238  boot_check.py" | sha256sum -c -
+          python3 -m pip install -q playwright==1.56.0 pillow==12.0.0
+          cd "$GITHUB_WORKSPACE"
+          python3 "$RUNNER_TEMP"/boot_check.py build/web
       - name: Publish web build to GitHub Pages (main only)
         if: github.ref == 'refs/heads/main'
         run: |
