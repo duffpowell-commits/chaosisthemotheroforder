@@ -1502,7 +1502,7 @@ func _touch_first_weeks() -> void:
 	for size in range(st.TEXT_SCALES.size()):
 		st.values = st.DEFAULTS.duplicate()
 		st.set_value("text_size", size)
-		for f in ["user://run.save", "user://plan.save", "user://fight.save"]:
+		for f in ["user://run.save", "user://plan.save", "user://fight.save", "user://story.cfg"]:   # story.cfg: a phone that has never been taught
 			DirAccess.remove_absolute(f)
 		change_scene_to_file("res://scenes/game.tscn")
 		await _frames(5)
@@ -1512,7 +1512,7 @@ func _touch_first_weeks() -> void:
 		ok = ok and await _touch(g, "SKIP")
 		ok = ok and await _touch_to(func(): return g.where == "district" and g.s.week == 1)
 		expect(ok, "touch, text size %d: title, creator and opening to week 1" % size)
-		ok = ok and await _touch(g, "END THE WEEK") and await _touch_to(func(): return g.where == "district" and g.s.week == 2)
+		ok = ok and await _touch(g, "END THE WEEK") and await _touch(g, "LET THE WEEK GO") and await _touch_to(func(): return g.where == "district" and g.s.week == 2)
 		expect(ok, "touch, text size %d: END WEEK 1, then on to week 2" % size)
 		# Week 2: You lead the Signal Box. Its card, then your face.
 		ok = ok and await _touch(g, "", _tile(g, "THE SIGNAL BOX"))
@@ -1611,8 +1611,10 @@ func _reach_checks() -> void:
 		var seen := 0
 		await _reach(g, "title", bad)
 		g.new_opts = {}
+		g._mark_taught()   # the creator at its longest: with the row for somebody who's been here before
 		g.Screens.new_game(g)
 		await _reach(g, "creator", bad)
+		g.new_opts["tutorial"] = true
 		g._new_run()   # as the creator's BEGIN does, lessons and all
 		await _reach(g, "week 1", bad)
 		expect(g.where == "district" and g.screen.find_child("lesson", true, false) != null, "a new game opens on week 1 with its lesson (text size %d)" % size)
@@ -1620,6 +1622,11 @@ func _reach_checks() -> void:
 		var there := end != null
 		if there:
 			await _click(end.get_global_rect().get_center())
+			await _reach(g, "nobody has a job", bad)
+			var go: Button = _button(g, "LET THE WEEK GO")
+			expect(g.where == "district" and g.s.week == 1 and go != null, "ending a week with nobody on a job asks first (text size %d)" % size)
+			if go != null:
+				await _click(go.get_global_rect().get_center())
 			await _frames(3)
 		expect(there and g.where != "district", "a tap on END WEEK 1 ends week 1 (text size %d, now %s)" % [size, g.where])
 		# Every week of the yards: three free, one hurt, and a cell of six; then each of the pickers.

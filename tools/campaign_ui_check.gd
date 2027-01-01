@@ -160,7 +160,13 @@ func _run() -> void:
 	await _shot("report_into_city")
 	g._start_planning()
 	await _frames(3)
-	expect(g.where == "city", "PLAN WEEK opens the city planner")
+	expect(g.where.begins_with("dialogue "), "the first week in the city opens with Mara and Kesh (%s)" % g.where)
+	await _shot("city_first_scene")
+	for i in 3:
+		if g.where.begins_with("dialogue "):
+			(g.screen.find_child("skip", true, false) as Button).pressed.emit()
+			await _frames(2)
+	expect(g.where == "city", "then PLAN WEEK opens the city planner")
 	var cards: int = g.screen.find_children("go_*", "Button", true, false).size()
 	expect(cards == 4 and g.screen.find_children("shut_*", "", true, false).size() == 8, "four places on the map can be opened in Act 1, eight can't yet (%d)" % cards)
 	await _shot("city_map")

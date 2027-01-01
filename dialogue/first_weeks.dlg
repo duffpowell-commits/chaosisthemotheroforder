@@ -1,0 +1,106 @@
+# The first weeks: Mara and Kesh say why, one idea a week (Duff, Dec 31, 2026: "guidance on why things are necessary ...
+# keep it story driven"). Each plays once, before that week is planned (Story.week_scenes), and can be skipped.
+# Duff picked these lines on Dec 31, 2026 ("Use these lines"). A change to one goes back to him.
+# Words only: nothing here sets anything the rules read, so skipping a scene changes nothing.
+# Facts they lean on (scripts/sim/rules.gd): six weeks; both halves Ready at 61; no footage, no rally; Heat climbs by one
+# a week from week 3; a decoy moves two patrols; what you heard goes stale in two weeks.
+
+== week_1
+> Morning. The dormitory kitchen, or what's left of it. Mara has found another pot.
+KESH: Forty-one yesterday. Thirty-three today.
+YOU: Maybe eight people slept in.
+KESH: Nobody sleeps in here. Sleeping in is for people with doors.
+MARA: The cameras go up in six weeks. After that nobody queues for anything without a file on it.
+MARA: So that's how long this place has to decide it isn't theirs. People don't decide that hungry.
+YOU: It's soup, Mara. It's not a manifesto.
+MARA: They kicked it over on the news. It's a manifesto now.
+-> END
+
+== week_2
+if fed -> week_2_more
+KESH: Twenty-nine. They've stopped asking what's in it.
+-> week_2_phone
+
+== week_2_more
+KESH: Thirty-eight. One of them asked my name. I gave him yours.
+-> week_2_phone
+
+== week_2_phone
+> Mara puts a phone on the table. Cracked screen. There's soup in the charging port.
+MARA: The woman who filmed it left this at the door. She didn't leave a name.
+YOU: So people have seen it.
+MARA: Nine people have seen it. Everybody else saw the news.
+KESH: North end of the depot there's a signal box. Whoever's sitting in it picks what every screen in the yards is showing.
+MARA: Fill the street without that film and they'll gas it, and the forecast will still be mild.
+-> END
+
+== week_3
+if aired -> week_3_aired
+MARA: The film's still in my drawer. It isn't getting any truer in there.
+-> week_3_van
+
+== week_3_aired
+KESH: Every screen in the yards. The one in the canteen got stuck on the soup.
+-> week_3_van
+
+== week_3_van
+KESH: Same white van, three mornings. Different driver. Same newspaper.
+MARA: They've stopped waiting for us to do something. They look every week now, busy or not.
+KESH: They've only got so many men. Light a fire on one side of the yards and they all go and stand round it.
+YOU: And the other side?
+KESH: Ours for the night.
+MARA: Or we stay in, play cards, and let them get bored.
+KESH: I don't lose at cards. Nobody else here cheats.
+-> END
+
+== week_4
+> Mara has drawn the yards on the back of a permit form. Two boxes. The dormitories. The depot.
+MARA: This is how it ends. Both boxes want us. Everyone's seen the film. And they believe we aren't just the next lot. Then we call it, and they all come out.
+KESH: And if they don't all want us?
+MARA: Then it's us and a gas cloud.
+YOU: We could just take it.
+MARA: We could. Then it's the same yard with a new landlord.
+KESH: Two weeks after this one. And listen again before you bet on anything. What I heard a fortnight ago is what they thought a fortnight ago.
+-> END
+
+== week_5
+KESH: They're putting the poles up. Just the poles. The cameras come after.
+-> END
+
+== week_6
+KESH: There's a man on a ladder outside. He waved.
+-> END
+
+# The six weeks ran out with the yards still theirs. The run goes on.
+== yards_lost
+MARA: We didn't get the yards.
+KESH: Three other districts rang to ask how we nearly did.
+-> END
+
+== city_first
+> A bus map. Four places ringed in red pencil.
+MARA: It's the same three things, wherever we go. People who want us. One job that breaks their hold on the place. Then everybody in the street at once.
+KESH: And somebody in each one who could bring the rest. They'll all want something.
+MARA: Tell them the truth and it's slow.
+KESH: Or lie. It works. That's what's wrong with it.
+-> END
+
+# ---- once each, the week after they first matter ----
+
+== ledger_first
+> Mara has a school exercise book open on the table. One line in it. She's blowing on the ink.
+YOU: What's that?
+MARA: What we did.
+YOU: It worked.
+MARA: That's why I'm writing it down.
+KESH: Who's going to read it?
+MARA: Whoever's in charge, after. I'd like them to be embarrassed.
+-> END
+
+== heat_five
+KESH: They stopped me twice today and took the bread. Later on they stop taking bread.
+-> END
+
+== flour_gone
+MARA: That was the last of the flour. Try the scrapyards. We might get food. We might get a gearbox.
+-> END

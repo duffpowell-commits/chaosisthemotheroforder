@@ -53,6 +53,8 @@ jobs:
         run: XDG_DATA_HOME=$(mktemp -d) timeout 300 godot --headless --path . --script tools/sound_check.gd 2>&1 | tee sound.log; grep -q "^SOUND PASS" sound.log && ! grep -q "SCRIPT ERROR" sound.log
       - name: Moves check (bodies move, rules don't)
         run: XDG_DATA_HOME=$(mktemp -d) timeout 300 godot --headless --path . --script tools/moves_check.gd 2>&1 | tee moves.log; grep -q "^MOVES PASS" moves.log && ! grep -q "SCRIPT ERROR" moves.log
+      - name: First weeks check (played by touch, as a new player and a returning one)
+        run: XDG_DATA_HOME=$(mktemp -d) timeout 300 godot --headless --path . --script tools/first_weeks_check.gd 2>&1 | tee weeks.log; grep -q "^FIRST WEEKS PASS" weeks.log && ! grep -q "SCRIPT ERROR" weeks.log
 
   web:
     # Web playtest link (iPhone Safari, Messenger's browser): https://duffpowell-commits.github.io/chaosisthemotheroforder/

@@ -558,13 +558,20 @@ static func endings_seen(g) -> void:
 
 ## NEW GAME: the character creator. Who you are (Duff is the default), what you lost, what you're good at,
 ## and how hard the regime plays. Every row has a default, so BEGIN works on the first tap.
-static func new_game(g) -> void:
+## `redraw`: the same visit, after a tap on a row. Coming in fresh forgets whether the last run asked to be taught.
+static func new_game(g, redraw := false) -> void:
 	var leg := legacy()
 	var o: Dictionary = g.new_opts
 	var hero: Dictionary = o.get("hero", {})
 	if not hero.has("look"):
 		hero = {"look": "duff", "loss": "claim", "cls": "talker"}
+	var walk = o.get("tutorial") if redraw else null   # only the row below sets it
 	o = {"difficulty": str(o.get("difficulty", "standard")), "hero": hero}
+	# Somebody who has been through the yards on this phone isn't walked through them again unless they ask. New Game Plus
+	# never is (Campaign.new_run).
+	var offer: bool = int(leg.runs) == 0 and g.knows_yards()
+	if offer:
+		o["tutorial"] = bool(walk) if walk != null else false
 	g.new_opts = o
 	g.where = "creator"
 	g._clear()
@@ -613,6 +620,8 @@ static func new_game(g) -> void:
 	_creator_row(g, body, "What you lost", Text.LOSSES, "loss", str(hero.loss))
 	_creator_row(g, body, "What you're good at", class_rows, "cls", str(hero.cls))
 	_creator_row(g, body, "How hard they play", diff_rows, "difficulty", str(o.difficulty))
+	if offer:
+		_creator_row(g, body, "The first weeks", Text.WALKS, "walk", "walk" if o.tutorial else "know")
 	var foot: HBoxContainer = g._hbox(14)
 	col.add_child(foot)
 	var back: Button = g._ink_button("BACK", g.show_title, false)
@@ -662,9 +671,11 @@ static func _creator_row(g, parent: VBoxContainer, label: String, options: Array
 static func _creator_pick(g, key: String, id: String) -> void:
 	if key == "difficulty":
 		g.new_opts["difficulty"] = id
+	elif key == "walk":
+		g.new_opts["tutorial"] = id == "walk"
 	else:
 		g.new_opts["hero"][key] = id
-	new_game(g)
+	new_game(g, true)
 
 
 static func _start(g) -> void:

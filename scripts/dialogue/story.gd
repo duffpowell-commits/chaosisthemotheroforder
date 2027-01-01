@@ -9,7 +9,11 @@ const Dialogue = preload("res://scripts/dialogue/dialogue.gd")
 const SCRIPT_PATH := "res://dialogue/teodor.dlg"
 ## Every script file; nodes from all of them share one namespace (lint catches duplicates across files).
 const SCRIPT_PATHS := ["res://dialogue/teodor.dlg", "res://dialogue/chapter1.dlg", "res://dialogue/act1.dlg",
-	"res://dialogue/act2.dlg", "res://dialogue/act3.dlg"]
+	"res://dialogue/act2.dlg", "res://dialogue/act3.dlg", "res://dialogue/first_weeks.dlg"]
+
+## The scenes that open the first weeks (dialogue/first_weeks.dlg).
+const WEEK_NODES := ["week_1", "week_2", "week_3", "week_4", "week_5", "week_6", "yards_lost", "city_first",
+	"ledger_first", "heat_five", "flour_gone"]
 
 ## Every scene the game can start directly.
 const ALL_NODES := ["meet", "talk", "confess", "strike", "confess_stayed", "confess_left", "found_out", "betrayal",
@@ -49,6 +53,7 @@ static func context(s) -> Dictionary:
 		"lied": bool(t.lied), "confessed": bool(t.confessed), "path": str(t.path),
 		"loyalty": str(t.loyalty), "legitimacy": int(s.legitimacy), "heat": int(s.heat),
 		"week": int(s.week), "kills": int(s.kills),
+		"fed": int(s.zones.dorms.aid_runs) + int(s.zones.depot.aid_runs) > 0, "aired": bool(s.broadcast_aired),
 	}
 
 
@@ -56,7 +61,48 @@ static func context_keys() -> Array:
 	return ["wait_for_aid", "aid_runs", "knows_skim", "lied", "confessed", "path", "loyalty", "legitimacy", "heat", "week", "kills",
 		"trust_ok", "knows", "loss", "act", "strain", "free", "occupied",
 		"ally_teodor", "ally_brisa", "ally_juno", "ally_reyk", "ally_corvina", "ally_pryce_hall",
-		"lost_n", "balcony", "immunity", "visors"]
+		"lost_n", "balcony", "immunity", "visors", "fed", "aired"]
+
+
+# ---------- the first weeks: Mara and Kesh say why, before you plan (Dec 31, 2026) ----------
+
+const EXTRAS := ["ledger_first", "heat_five", "flour_gone"]
+
+## The scenes this week opens with, in order: the week's own, then at most one of EXTRAS, about something that has just
+## happened for the first time. A week that has had its extra (flags.extra_week) gets no other: the rest wait their turn. Only a first run has them (flags.tutorial), each plays once (flags.talks), and nothing in them touches
+## the rules. A save from before they existed has no flags.talks and carries on as it was. Both of them have to be alive.
+static func week_scenes(s) -> Array[String]:
+	var out: Array[String] = []
+	var seen = s.flags.get("talks")
+	if not bool(s.flags.get("tutorial", false)) or not seen is Array or s.is_over():
+		return out
+	if s.operatives.any(func(o): return o.name in ["Mara", "Kesh"] and o.dead):
+		return out
+	if s.phase == "yards":
+		out.append("week_%d" % int(s.week))
+	elif s.phase == "city" and int(s.week) == int(s.flags.get("city_week", -1)):
+		if s.yards_outcome == "window_closes":
+			out.append("yards_lost")
+		out.append("city_first")
+	elif s.phase != "city" or int(s.act) > 1:
+		return out
+	if int(s.flags.get("extra_week", -1)) == int(s.week):
+		return out.filter(func(n): return not n in seen and has_node(n))
+	for now in [["ledger_first", not s.ledger.is_empty()], ["heat_five", int(s.heat) >= 5], ["flour_gone", int(s.supplies) < 2]]:
+		if now[1] and not now[0] in seen:
+			out.append(now[0])
+			break
+	return out.filter(func(n): return not n in seen and has_node(n))
+
+
+## Watched or skipped, it is done.
+static func saw(s, node: String) -> void:
+	var seen: Array = s.flags.get("talks", [])
+	if not node in seen:
+		seen.append(node)
+	s.flags["talks"] = seen
+	if node in EXTRAS:
+		s.flags["extra_week"] = int(s.week)
 
 
 # ---------- every other key recruit (NOOT M3): the same three paths, their own scenes ----------

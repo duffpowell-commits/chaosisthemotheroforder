@@ -49,7 +49,10 @@ var jobs: Array = []        # every job here this week, the likeliest first
 var big: Array = []         # the three that get a card of their own
 var state := "regime"       # regime / free / occupied
 var known := false          # do we know how they feel
-var support := 0
+var old := false            # we did, but it was weeks ago
+var support := 0           # as heard: about right when it isn't exact, -1 when nobody has listened
+var exact := false
+var sure := false          # it can be called ready, or not: Confirmed, or the rally is already on the page
 var mood := ""
 var toast: Control
 var shape := Vector2i.ZERO   # the canvas this page was laid out for
@@ -155,16 +158,16 @@ func _build() -> void:
 func _read() -> void:
 	var r: Dictionary
 	if g.in_yards():
-		r = Rules.reading(s, g.zone)
-		support = int(s.zones[g.zone].sentiment)
+		r = Rules.heard(s, g.zone)
 	else:
-		r = Campaign.reading(s, id)
-		support = int(s.districts[id].support)
+		r = Campaign.heard(s, id)
 		state = str(s.districts[id].status)
 	mood = str(r.label)
 	known = r.certainty != "Rumor"
-	if r.certainty == "Likely":
-		support = roundi(support / 5.0) * 5
+	old = r.old
+	exact = r.certainty == "Confirmed"
+	sure = r.sure
+	support = int(r.support)
 	jobs = jobs_here(g, id)
 	big = jobs.slice(0, 3)
 
@@ -519,10 +522,11 @@ func meter(par: Node, from: Vector2, step: Vector2, one: Callable, mark := 26.0)
 ## What the row of ten means, in words.
 func count_line() -> String:
 	if not known:
-		return "Nobody knows. Listen in."
-	if support >= Campaign.READY_AT:
-		return "%d of 100. Ready." % support
-	return "%d of 100. Ready at %d." % [support, Campaign.READY_AT]
+		return "That's old news. Listen again." if old else "Nobody knows. Listen in."
+	var n := "%s%d of 100." % ["" if exact else "~", support]
+	if support < Campaign.READY_AT:
+		return n + " Ready at %d." % Campaign.READY_AT
+	return n + (" Ready." if sure else " Can't be sure.")   # heard, not confirmed: one in five of these is wrong, and next week's listen is no surer
 
 
 ## Patrols, the operation still to run, the person who could bring the place: one short paragraph.
@@ -538,6 +542,8 @@ func facts() -> String:
 	var op := Campaign.next_op(s, id)
 	if op != "":
 		out.append("To do: %s, then a rally." % str(Data.mission(op).get("name", op)))
+	elif not sure:
+		out.append("Their hold is broken.")   # what's left to do depends on something you'd have to listen for
 	elif support < Campaign.READY_AT:
 		out.append("Their hold is broken. Win people over, then rally.")
 	else:
@@ -547,10 +553,10 @@ func facts() -> String:
 
 ## Their name for how a place feels about you.
 func mood_line() -> String:
-	return Text.mood_line(mood)
+	return Text.mood_line(mood, sure or not known)
 
 
-## The one idea the game is teaching this week, pinned to the page. False when there is none.
+## The note that goes with this week, pinned to the page. False when there is none.
 func lesson(r: Rect2) -> bool:
 	var n: String = Campaign.lesson(s)
 	if n == "" or not Text.LESSONS.has(n):
@@ -560,8 +566,15 @@ func lesson(r: Rect2) -> bool:
 	var k := ink(c)
 	k.box(Rect2(7, 8, r.size.x, r.size.y), Color(BLACK, 0.6))
 	k.box(Rect2(Vector2.ZERO, r.size), CREAM, RED, 5.0)
-	head(c, str(Text.LESSONS[n].title), 24, RED, Rect2(16, 8, r.size.x - 32, 32))
-	words(c, str(Text.LESSONS[n].text), 20, BLACK, Rect2(16, 42, r.size.x - 32, r.size.y - 48))
+	var note: Dictionary = Text.note(s, n)
+	# Whoever wrote it, beside it. Nobody signs a note once they're gone.
+	var from := 16.0
+	for i in s.operatives.size():
+		if str(s.operatives[i].name) == str(note.get("by", "")) and not s.operatives[i].dead:
+			face(c, i, Rect2(11, 12, 50, 50), CREAM, RED, 3.0)
+			from = 70.0
+	head(c, str(note.title), 24, RED, Rect2(from, 8, r.size.x - from - 14, 32))
+	words(c, str(note.text), 20, BLACK, Rect2(from, 39, r.size.x - from - 10, r.size.y - 45))
 	return true
 
 
@@ -709,9 +722,11 @@ static func poster_box(game, title: String) -> VBoxContainer:
 	box.add_child(t)
 	var most := room.y - 90.0
 	scroll.custom_minimum_size.y = most
-	(func():
+	var fit := func():   # again whenever a line wraps: measured once, before the width was known, a short sheet stayed tall
 		if is_instance_valid(scroll):
-			scroll.custom_minimum_size.y = minf(most, box.get_combined_minimum_size().y + 4)).call_deferred()
+			scroll.custom_minimum_size.y = minf(most, box.get_combined_minimum_size().y + 4)
+	box.minimum_size_changed.connect(fit)
+	fit.call_deferred()
 	return box
 
 
@@ -953,10 +968,10 @@ func _plate(d: Dictionary, at_: Vector2) -> void:
 	if live and q.status == "regime":
 		var bw := maxf(w, 64.0)
 		k.box(Rect2(0, 42, bw, 11), BLACK)
-		var r: Dictionary = Campaign.reading(s, d.id)
+		var r: Dictionary = Campaign.heard(s, d.id)
 		if r.certainty != "Rumor":
-			var v := int(q.support) if r.certainty == "Confirmed" else roundi(int(q.support) / 5.0) * 5
-			k.box(Rect2(2, 44, (bw - 4) * v / 100.0, 7), RED)
+			var v := int(r.support)
+			k.box(Rect2(2, 44, (bw - 4) * v / 100.0, 7), RED if r.sure else Color(RED, 0.55))   # paler when it's only what was heard
 			k.seg(Vector2(2 + (bw - 4) * 0.61, 41), Vector2(2 + (bw - 4) * 0.61, 54), CREAM, 2.0)
 	if hot:
 		k.disc(Vector2(maxf(w, 64.0) - 2, 8), 9, RED, CREAM, 3.0)

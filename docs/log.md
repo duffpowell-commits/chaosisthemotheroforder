@@ -4,6 +4,29 @@ Design decisions and idea intake, newest first. Build progress lives in `tasks/t
 and the CLAUDE.md handoff; this is the why behind them.
 
 
+## 2026-12-31: the first weeks say why
+Duff: "the first few weeks need a better tutorial and guidance on why things are necessary and etc, keep it story driven". Played as a new
+player, nobody said who you are, what you want, why six weeks, or whose film it is. Now:
+- **Mara and Kesh open each of the first weeks** with a short scene (`dialogue/first_weeks.dlg`, lines picked by Duff the same day: "Use these
+  lines"), and one of them leaves a note on the page. One idea a week: feed people (1), the film (2), being looked for (3), what winning takes,
+  with your own numbers (4), then two lines while the cameras go up (5, 6), and one scene for the first week in the city. The first shortcut,
+  heat 5 and the last of the flour each get a word once.
+- **What you did comes back**: the number of people Kesh counts goes up if somebody was fed and down if nobody was.
+- **No rule changed.** A scene sets nothing (a test reads every one), so skipping them rolls the same dice.
+- **END THE WEEK with nobody on a job asks first.** It sits where CONTINUE was a second before, and one tap too many spent a week in silence.
+- **Returning players**: once this phone has been taught as far as week 3, New Game starts on "I know the yards" and offers "Walk me through it".
+  New Game Plus still skips it all. A save from before this opens on its week, with a note and no scene.
+- The report says what a job really did ("+10 support", less near 100).
+- **How a place feels, when somebody only listened** (review of #65): the word is the rules' own Likely reading, still off by one one time in five
+  (slice-spec 6). The number is about that ("~40 of 100") and stays inside the word, so a misheard word has a misheard number; it used to
+  be the true one, rounded, which gave the mistake away. Nothing says "ready" unless it's Confirmed or the rally can already be called, and then
+  the page and the note both do. Until then it reads as heard: "They sound ready", "~65 of 100. Can't be sure."
+  It used to say "Listen again", but what was heard is never surer than Likely by the time you plan, so that sent people round in circles.
+- **Old news isn't no news** (Vig, playing #65): listen in week 2, give nobody a job in week 3, and week 4 said nobody had ever listened. Now
+  it says "That's old news. Listen again." and the note "old news, listen again"; still no number. Where nobody ever has, it says so.
+- **One extra scene a week** (`flags.extra_week`): the first shortcut, heat 5 and the flour used to be able to play one after another.
+- **A new visit to New Game forgets the last "Walk me through it"**, and New Game Plus is never taught, whatever it's asked for.
+
 ## 2026-12-30: everything done in a fight can be seen being done
 Duff: "Do a combat animation review ... fix as needed, add them where needed". Every move was filmed from the game's own camera
 (`tools/anim_film.gd`). What was wrong, and what it is now:

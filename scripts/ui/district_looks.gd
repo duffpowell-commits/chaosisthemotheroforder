@@ -117,7 +117,7 @@ static func rail_yards(p) -> void:
 		p.words(box, p.facts(), 19, ink, Rect2(16, top + 44, 488, tall - top - 48))
 	settled(p, Rect2(p.L + 40, y + 120, 380, 100))
 	if p.g.in_yards():
-		p.lesson(Rect2(p.L, y + 188, 520, p.B - y - 194))
+		p.lesson(Rect2(p.L, y + 186, 520, p.B - y - 182))
 	# The stack.
 	var w := minf(680.0, p.R - p.L - 566.0)
 	var x: float = p.R - w
