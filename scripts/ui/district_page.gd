@@ -630,6 +630,11 @@ func _explain() -> void:
 	box.add_child(block("Back", g._close_overlay, false))
 
 
+## One job per ready person, up to the weekly cap. Injuries and losses can leave fewer hands.
+func _job_limit() -> int:
+	return mini(Campaign.max_actions(s), s.ready_operatives().size())
+
+
 ## The foot of every page: back to the map, the smaller jobs, END THE WEEK.
 func _foot() -> void:
 	var x := L
@@ -653,7 +658,9 @@ func _foot() -> void:
 	end.size = Vector2(286, 84)
 	end.pressed.connect(g._end_week)
 	var n: int = g.plan.size()
-	head(end, "%d of %d jobs set" % [n, Campaign.max_actions(s)] if n > 0 else "Nobody has a job yet", 18, CREAM, Rect2(8, 50, 262, 24), {"align": HORIZONTAL_ALIGNMENT_CENTER})
+	var limit := _job_limit()
+	var count := "%d of %d jobs set" % [n, limit] if n > 0 else ("Nobody has a job yet" if limit else "Nobody available")
+	head(end, count, 18, CREAM, Rect2(8, 50, 262, 24), {"align": HORIZONTAL_ALIGNMENT_CENTER})
 	for st in ["normal", "hover", "pressed", "focus"]:
 		(end.get_theme_stylebox(st) as StyleBoxFlat).content_margin_bottom = 34
 		(end.get_theme_stylebox(st) as StyleBoxFlat).content_margin_top = 0
@@ -822,10 +829,11 @@ func sheet(j: Dictionary) -> void:
 	back.size = Vector2(360, 70)
 	# Right: who.
 	var used: int = g.plan.size()
-	var most: int = Campaign.max_actions(s)
+	var most: int = _job_limit()
 	head(paper, "Who goes?" if j.action not in ["op", "signal_box"] else "Who leads it?", 40, BLACK, Rect2(424, 14, 420, 56))
 	var left: int = most - used
-	words(paper, "One job each. %s" % ("%d left to give this week." % left if left > 0 else "All %d are given. Take someone off first." % most), 20, BLACK, Rect2(424, 70, m.size.x - 448, 30))
+	var status := "%d left to give this week." % left if left > 0 else "All jobs set. Tap to move or undo."
+	words(paper, "One job each. " + status if most > 0 else "Nobody is available this week.", 20, BLACK, Rect2(424, 70, m.size.x - 448, 30))
 	var sc := ScrollContainer.new()
 	sc.position = Vector2(420, 106)
 	sc.size = Vector2(m.size.x - 436, m.size.y - 122)
@@ -986,7 +994,7 @@ func _roster(r: Rect2) -> void:
 	k.box(Rect2(Vector2.ZERO, r.size), CREAM, BLACK, 5.0)
 	k.box(Rect2(0, 0, r.size.x, 58), BLACK)
 	head(c, "Your people", 30, CREAM, Rect2(16, 4, r.size.x - 150, 50))
-	head(c, "%d / %d jobs" % [g.plan.size(), Campaign.max_actions(s)], 21, Color("f0b428"), Rect2(r.size.x - 126, 4, 110, 50), {"align": HORIZONTAL_ALIGNMENT_RIGHT})
+	head(c, "%d / %d jobs" % [g.plan.size(), _job_limit()], 21, Color("f0b428"), Rect2(r.size.x - 126, 4, 110, 50), {"align": HORIZONTAL_ALIGNMENT_RIGHT})
 	var sc := ScrollContainer.new()
 	sc.position = Vector2(8, 64)
 	sc.size = Vector2(r.size.x - 14, r.size.y - 70)

@@ -266,6 +266,7 @@ func show_report() -> void:
 	_clear()
 	_set_backdrop(_liberation())
 	var col := _page()
+	col.add_theme_constant_override("separation", 8)
 	var head := _hbox(16)
 	col.add_child(head)
 	head.add_child(_stamp("WEEK %d · REPORT" % (s.week - (0 if s.is_over() else 1)), C_STAMP, 30, -2.0))
@@ -294,24 +295,25 @@ func show_report() -> void:
 	# The woodcut TV set, live from the studio; the bulletin reads out under it.
 	var live := CenterContainer.new()
 	live.add_child(_stamp("● LIVE · DISTRICT 7" if in_yards() else "● LIVE · PORT VARGA", C_STAMP, 22, -3.0))
-	tvc.add_child(_framed("res://assets/ui/woodcut/report_frame_cn24.png", Rect2(0.205, 0.30, 0.59, 0.45), live))
+	tvc.add_child(_framed("res://assets/ui/woodcut/report_frame_cn24.png", Rect2(0.205, 0.30, 0.59, 0.45), live, 200))
 	for line in bulletin:
 		tvc.add_child(_label(line, 20, C_INK, true))
-	row.add_child(_on_desk(tv, "report_tv", true))
+	# The scroll range uses the unrotated height. Keep both bottom corners inside the paper margin.
+	row.add_child(_on_desk(tv, "report_tv", true, 0.8))
 	# Pirate radio: what actually happened, typed on a manila sheet.
 	var radio := _paper_panel("manila")
-	var rc := _vbox(10)
+	var rc := _vbox(3)
 	radio.add_child(rc)
 	rc.add_child(_stamp("UNBROKEN RADIO", C_STAMP, 24, -3.0))
 	var onair := CenterContainer.new()
 	onair.add_child(_stamp("● ON AIR", C_STAMP, 22, -4.0))
-	rc.add_child(_framed("res://assets/ui/woodcut/report_frame_unbroken.png", Rect2(0.334, 0.276, 0.36, 0.42), onair))
-	rc.add_child(_typed("what really happened", 20, C_INK_SOFT))
+	rc.add_child(_framed("res://assets/ui/woodcut/report_frame_unbroken.png", Rect2(0.334, 0.276, 0.36, 0.42), onair, 185))
+	rc.add_child(_typed("what really happened", 20, C_INK))
 	if s.report.is_empty():
 		rc.add_child(_typed("A quiet week. Nobody moved.", 22, C_INK, true))
 	for line in s.report:
 		rc.add_child(_typed("— " + line, 22, C_INK, true))
-	row.add_child(_on_desk(radio, "report_radio", true))
+	row.add_child(_on_desk(radio, "report_radio", true, 0.8))
 	var next_label := "PLAN WEEK %d  ▶" % s.week
 	if s.is_over():
 		next_label = "SEE THE ENDING  ▶"
@@ -1154,12 +1156,12 @@ func _page() -> VBoxContainer:
 
 ## A woodcut frame with something written into its blank screen (the TV studio or
 ## the phone in the report). `screen` is the blank area as fractions of the image.
-func _framed(tex_path: String, screen: Rect2, inner: Control) -> AspectRatioContainer:
+func _framed(tex_path: String, screen: Rect2, inner: Control, height: int) -> AspectRatioContainer:
 	var tex: Texture2D = load(tex_path)
 	var arc := AspectRatioContainer.new()
 	arc.ratio = float(tex.get_width()) / tex.get_height()
 	arc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	arc.custom_minimum_size = Vector2(0, 250)
+	arc.custom_minimum_size = Vector2(0, height)
 	var box := Control.new()
 	arc.add_child(box)
 	var t := TextureRect.new()

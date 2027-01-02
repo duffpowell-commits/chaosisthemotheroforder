@@ -1134,7 +1134,7 @@ func _refresh_column() -> void:
 		elif aimed.wavering and aimed.alive():
 			# Talk-down is the point of a wavering guard: show it, and what it needs (8.5 pass).
 			var can_talk: bool = u.is_you or u.cls == "talker"
-			var need := "Get within %d" % (Battle.PERSUADE_RANGE + (1 if u.cls == "talker" else 0)) if can_talk else "Only You or a talker"
+			var need := "Get within %d" % _persuade_reach() if can_talk else "Only You or a talker"
 			var pb := FightHud.choice("Persuade", [need], false, false, _on_persuade, AIM_W)
 			pb.disabled = true
 			column.add_child(pb)
@@ -3842,7 +3842,24 @@ func _exit_note() -> String:
 
 ## The regime's turn, written down: who moved, who saw whom, who shot whom.
 func _show_regime_turn(lines: Array) -> void:
-	var keep: Array = lines.slice(maxi(0, lines.size() - 8))
+	# One shot can alert several guards and push the sighting off the eight-line card.
+	# Fold only consecutive alerts with the same cause. Replay and saves keep the full log.
+	var recap: Array[String] = []
+	var i := 0
+	while i < lines.size():
+		var line: String = lines[i]
+		i += 1
+		var alert := " is alerted: "
+		if alert in line:
+			var why := line.get_slice(alert, 1)
+			var names := [line.get_slice(alert, 0)]
+			while i < lines.size() and lines[i].ends_with(alert + why):
+				names.append(lines[i].get_slice(alert, 0))
+				i += 1
+			if names.size() > 1:
+				line = _and(names) + " are alerted: " + why
+		recap.append(line)
+	var keep: Array = recap.slice(maxi(0, recap.size() - 8))
 	var p := _show_card("REGIME TURN", "\n".join(keep), [["Your move", func(): _close_card()]], 640)
 	brief_panel = null
 	regime_panel = p
@@ -3852,7 +3869,7 @@ func _show_regime_turn(lines: Array) -> void:
 
 const TIPS := {
 	"patrol": "? = on patrol: he hasn't seen you. Tap Sneak and the red crosses show where he'd notice you.",
-	"waver": "Wavering: he's close to switching sides. Get You within %d and Persuade.",
+	"waver": "Wavering: he's close to switching sides. Get %s within %d and Persuade.",
 	"alarm": "ALARM: more guards are coming. Finish the upload or get out.",
 	"nerve": "◆ = nerve. Hits and fallen partners drain it; at none he runs or gives up.",
 	"fox": "A three-eyed fox, sprayed on the steel. Somebody in this yard is on your side.",
@@ -3870,7 +3887,9 @@ func _tips() -> void:
 	if key == "" or _tip_seen(key):
 		key = ""
 		if aimed != null and aimed.wavering:
-			key = "waver"
+			# Save the one-time instruction for someone who can actually persuade.
+			if selected != null and selected.alive() and (selected.is_you or selected.cls == "talker"):
+				key = "waver"
 		elif aimed != null and aimed.state == Battle.PATROL:
 			key = "patrol"
 		elif aimed != null and battle.white_flag:
@@ -3888,10 +3907,9 @@ func _tip_seen(key: String) -> bool:
 	return tip_seen.get(key, false)
 
 
-## How close You have to be to talk a guard over, the same number the greyed-out Persuade gives.
+## Use the same operative and range as the Persuade button.
 func _persuade_reach() -> int:
-	var talks: bool = battle.units.any(func(u): return u.is_you and u.cls == "talker")
-	return Battle.PERSUADE_RANGE + (1 if talks else 0)
+	return Battle.PERSUADE_RANGE + (1 if selected.cls == "talker" else 0)
 
 
 ## A tip about a tapped guard belongs to him and to whoever was picked: tap someone else and it goes (Vig, Dec 22: the
@@ -3917,7 +3935,7 @@ func _show_tip(key: String) -> void:
 		hud_layer.add_child(tip_label)
 	tip_label.text = TIPS[key]
 	if key == "waver":
-		tip_label.text = tip_label.text % _persuade_reach()
+		tip_label.text = tip_label.text % [selected.name, _persuade_reach()]
 	tip_label.visible = true
 	tip_label.modulate.a = 1.0
 	_tip_for = [selected, aimed] if key in ["waver", "patrol", "nerve"] else []
